@@ -101,7 +101,15 @@ from sherlock.lifecycle import (
     update_profile,
     validate,
 )
+from sherlock.manifest import (
+    build_manifest,
+    inspect_manifest,
+    list_manifest_entries,
+    validate_manifest,
+)
 from sherlock.models import (
+    EvidenceManifest,
+    ManifestEntry,
     SherlockApplication,
     SherlockConfiguration,
     SherlockProfile,
@@ -162,6 +170,11 @@ __all__ = [
     "list_sources",
     "get_source",
     "inspect_source",
+    # Manifest
+    "build_manifest",
+    "list_manifest_entries",
+    "inspect_manifest",
+    "validate_manifest",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
@@ -185,6 +198,8 @@ __all__ = [
     "SherlockProfile",
     "SherlockSource",
     "SherlockSummary",
+    "ManifestEntry",
+    "EvidenceManifest",
     # Lifecycle
     "create_application",
     "create_identity",

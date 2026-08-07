@@ -74,6 +74,13 @@ owns them. No application code lives inside the ERIE repository.
     losslessly as base64 within ERIE's str Evidence contract
   - Canonical identity is ERIE-produced; filename/location never determine identity
   - Optional Evidence Source attachment; atomic, explicit failure behavior
+- Evidence Manifest (OCME-009) — Complete
+  - `build_manifest`/`inspect_manifest`/`list_manifest_entries`/
+    `validate_manifest` produce Sherlock's authoritative, read-only view of the
+    investigation's evidence inventory
+  - Derived from workspace + sources and verified against the ERIE EvidenceStore;
+    detects orphaned/duplicate/inconsistent references explicitly
+  - Integrity surfaced in investigation inspection
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -97,8 +104,8 @@ into a source:
 python -m sherlock investigate \
   --create-source Documents \
   --register-file ./fixture.txt --source Documents \
-  --list-sources --inspect-source \
-  --retrieve "canonical_..."
+  --build-manifest --validate-manifest \
+  --inspect-source
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

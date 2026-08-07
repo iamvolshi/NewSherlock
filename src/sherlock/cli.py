@@ -25,6 +25,11 @@ from sherlock.investigation import (
     inspect_investigation,
     open_investigation,
 )
+from sherlock.manifest import (
+    build_manifest,
+    inspect_manifest,
+    validate_manifest,
+)
 from sherlock.sources import (
     attach_evidence_to_source,
     create_source,
@@ -166,6 +171,21 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="SOURCE_ID",
         help="Print a status summary of a source (default: the active source).",
     )
+    investigate.add_argument(
+        "--build-manifest",
+        action="store_true",
+        help="Build and print the investigation's evidence manifest.",
+    )
+    investigate.add_argument(
+        "--inspect-manifest",
+        action="store_true",
+        help="Print a status summary of the evidence manifest.",
+    )
+    investigate.add_argument(
+        "--validate-manifest",
+        action="store_true",
+        help="Validate the evidence manifest and report integrity.",
+    )
     return parser
 
 
@@ -285,6 +305,25 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
         if args.inspect_source is not None:
             source_id = args.inspect_source or context.workspace.active_source_id
             print(f"sherlock: {inspect_source(context, source_id)}")
+        if args.build_manifest:
+            manifest = build_manifest(context)
+            print(f"sherlock: {inspect_manifest(context)}")
+            for entry in manifest.entries:
+                print(
+                    f"sherlock:   {entry.evidence_id} "
+                    f"available={entry.available} registered={entry.registered} "
+                    f"sources={entry.source_ids}"
+                )
+        elif args.inspect_manifest:
+            print(f"sherlock: {inspect_manifest(context)}")
+        if args.validate_manifest:
+            result = validate_manifest(context)
+            if result.valid:
+                print("sherlock: manifest is valid.")
+            else:
+                for issue in result.issues:
+                    print(f"sherlock: manifest issue: {issue.message}")
+                raise SherlockValidationError("evidence manifest is inconsistent.")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)

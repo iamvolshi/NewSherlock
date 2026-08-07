@@ -126,6 +126,36 @@ class SherlockSummary:
 
 
 @dataclass(frozen=True)
+class ManifestEntry:
+    """One investigator-facing row of the evidence inventory.
+
+    Contains only inventory facts: the canonical evidence identity, the Sherlock
+    Evidence Sources that reference it, whether the evidence is available in the
+    ERIE EvidenceStore, and whether it is registered in the workspace. It never
+    embeds ERIE ``Evidence`` and never duplicates ERIE metadata.
+    """
+
+    evidence_id: str
+    source_ids: tuple[str, ...] = ()
+    available: bool = False
+    registered: bool = False
+
+
+@dataclass(frozen=True)
+class EvidenceManifest:
+    """Sherlock's authoritative, read-only view of the evidence inventory.
+
+    Derived entirely from Sherlock application state and verified against the
+    ERIE EvidenceStore. It is an inventory, not a cache and not a store.
+    """
+
+    entries: tuple[ManifestEntry, ...] = ()
+    evidence_count: int = 0
+    source_count: int = 0
+    integrity: bool = False
+
+
+@dataclass(frozen=True)
 class SherlockIdentity:
     """The deterministic identity bundle for a Sherlock application.
 
@@ -162,6 +192,8 @@ class SherlockApplication:
 
 
 __all__ = [
+    "EvidenceManifest",
+    "ManifestEntry",
     "SherlockApplication",
     "SherlockConfiguration",
     "SherlockIdentity",

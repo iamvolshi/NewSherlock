@@ -364,12 +364,17 @@ def inspect_investigation(context: InvestigationContext | None) -> str:
     """Return a concise one-line status summary of an investigation context."""
     if context is None:
         raise SherlockValidationError("Cannot inspect a None investigation context.")
+
+    from sherlock.manifest import build_manifest
+
+    manifest = build_manifest(context)
+    integrity = "valid" if manifest.integrity else "inconsistent"
     return (
         f"investigation {context.investigation.canonical_id!r} "
         f"session {context.session.session_id!r} "
         f"[{context.session.state.value}] "
         f"workspace {context.workspace.workspace_name!r} "
-        f"with {len(context.workspace.sources)} source(s) and "
-        f"{len(context.workspace.evidence_ids)} evidence reference(s) "
+        f"with {len(context.workspace.sources)} source(s), "
+        f"{manifest.evidence_count} manifest entry/ies (integrity {integrity}) "
         f"application {context.application.application_id!r}."
     )
