@@ -81,6 +81,7 @@ class SherlockWorkspace:
     findings: tuple[SherlockFinding, ...] = ()
     claims: tuple[SherlockClaim, ...] = ()
     relationships: tuple[SherlockRelationship, ...] = ()
+    collections: tuple[SherlockCollection, ...] = ()
     timeline_events: tuple[TimelineEvent, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -163,6 +164,12 @@ class TimelineEventType(StrEnum):
     RELATIONSHIP_CREATED = "relationship_created"
     RELATIONSHIP_UPDATED = "relationship_updated"
     RELATIONSHIP_CLOSED = "relationship_closed"
+    COLLECTION_CREATED = "collection_created"
+    COLLECTION_RENAMED = "collection_renamed"
+    COLLECTION_DESCRIPTION_UPDATED = "collection_description_updated"
+    COLLECTION_MEMBER_ADDED = "collection_member_added"
+    COLLECTION_MEMBER_REMOVED = "collection_member_removed"
+    COLLECTION_CLOSED = "collection_closed"
 
 
 class FindingStatus(StrEnum):
@@ -173,6 +180,66 @@ class FindingStatus(StrEnum):
     CLOSED = "closed"
 
 
+class CollectionMemberKind(StrEnum):
+    """Kinds of objects a collection may organize."""
+
+    CLAIM = "claim"
+    FINDING = "finding"
+    RELATIONSHIP = "relationship"
+    EVIDENCE = "evidence"
+    SOURCE = "source"
+
+
+@dataclass(frozen=True)
+class CollectionMember:
+    """One collection member: an object kind and a referenced identity.
+
+    Evidence members reference canonical ERIE evidence identities only; other
+    members reference Sherlock object identities. Nothing more is stored.
+    """
+
+    kind: CollectionMemberKind
+    reference: str
+
+    def __post_init__(self) -> None:
+        if self.kind not in CollectionMemberKind:
+            raise ValueError(f"CollectionMember.kind is invalid: {self.kind!r}.")
+        if not self.reference or not str(self.reference).strip():
+            raise ValueError("CollectionMember.reference is required.")
+
+
+class CollectionStatus(StrEnum):
+    """Lifecycle states for a Collection."""
+
+    ACTIVE = "active"
+    CLOSED = "closed"
+
+
+@dataclass(frozen=True)
+class SherlockCollection:
+    """An investigator-owned grouping of investigation objects.
+
+    A Collection is created for organization and workflow; it does not imply
+    semantic meaning. It contains references only — never embedded ERIE
+    Evidence. The ``collection_id`` is deterministic and immutable.
+    """
+
+    collection_id: str
+    name: str
+    description: str = ""
+    members: tuple[CollectionMember, ...] = ()
+    status: CollectionStatus = CollectionStatus.ACTIVE
+    notes: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.collection_id or not str(self.collection_id).strip():
+            raise ValueError("SherlockCollection.collection_id is required.")
+        if not self.name or not str(self.name).strip():
+            raise ValueError("SherlockCollection.name is required.")
+
+
+@dataclass(frozen=True)
 class RelationshipType(StrEnum):
     """Investigator-defined relationship kinds.
 
@@ -325,6 +392,7 @@ class TimelineEvent:
     finding_id: str = ""
     claim_id: str = ""
     relationship_id: str = ""
+    collection_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -404,6 +472,9 @@ class SherlockApplication:
 
 __all__ = [
     "ClaimStatus",
+    "CollectionMember",
+    "CollectionMemberKind",
+    "CollectionStatus",
     "EvidenceManifest",
     "FindingStatus",
     "ManifestEntry",
@@ -413,6 +484,7 @@ __all__ = [
     "RelationshipType",
     "SherlockApplication",
     "SherlockClaim",
+    "SherlockCollection",
     "SherlockConfiguration",
     "SherlockFinding",
     "SherlockIdentity",

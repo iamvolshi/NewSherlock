@@ -27,6 +27,7 @@ __all__ = [
     "FINDING_PREFIX",
     "CLAIM_PREFIX",
     "RELATIONSHIP_PREFIX",
+    "COLLECTION_PREFIX",
     "TIMELINE_EVENT_PREFIX",
     "SEPARATOR",
     "SCHEMA_VERSION",
@@ -37,6 +38,7 @@ __all__ = [
     "canonical_finding_id",
     "canonical_claim_id",
     "canonical_relationship_id",
+    "canonical_collection_id",
     "canonical_event_id",
     "sherlock_identity",
     "is_sherlock_id",
@@ -46,6 +48,7 @@ __all__ = [
     "is_finding_id",
     "is_claim_id",
     "is_relationship_id",
+    "is_collection_id",
     "is_timeline_event_id",
     "normalize_application_name",
     "SherlockIdentity",
@@ -59,6 +62,7 @@ SOURCE_PREFIX = "evidence_source_"
 FINDING_PREFIX = "finding_"
 CLAIM_PREFIX = "claim_"
 RELATIONSHIP_PREFIX = "relationship_"
+COLLECTION_PREFIX = "collection_"
 TIMELINE_EVENT_PREFIX = "timeline_event_"
 SCHEMA_VERSION = 1
 SEPARATOR = "|"
@@ -110,6 +114,11 @@ def is_claim_id(cid: str | None) -> bool:
 def is_relationship_id(rid: str | None) -> bool:
     """True if ``rid`` looks like a relationship id (``relationship_``)."""
     return bool(rid) and isinstance(rid, str) and rid.startswith(RELATIONSHIP_PREFIX)
+
+
+def is_collection_id(cid: str | None) -> bool:
+    """True if ``cid`` looks like a collection id (``collection_``)."""
+    return bool(cid) and isinstance(cid, str) and cid.startswith(COLLECTION_PREFIX)
 
 
 def normalize_application_name(application_name: str | None) -> str:
@@ -265,6 +274,27 @@ def canonical_relationship_id(
         f"{SEPARATOR}{workspace_id}"
     )
     return f"{RELATIONSHIP_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_collection_id(name: str, workspace_id: str) -> str:
+    """Deterministic collection id from name + workspace id.
+
+    The id is immutable: renaming a collection changes its ``name``, never its
+    identity.
+    """
+    normalized = normalize_application_name(name)
+
+    if not normalized:
+        raise SherlockValidationError(
+            "A name is required for collection_id derivation."
+        )
+    if not is_workspace_id(workspace_id):
+        raise SherlockValidationError(
+            "Collection identity requires a 'workspace_' workspace id."
+        )
+
+    payload = f"{normalized}{SEPARATOR}{workspace_id}"
+    return f"{COLLECTION_PREFIX}{_truncate(_sha256_hex(payload))}"
 
 
 def sherlock_identity(

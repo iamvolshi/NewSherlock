@@ -21,12 +21,16 @@ from sherlock.identity import (
 )
 from sherlock.identity import (
     is_claim_id,
+    is_collection_id,
     is_finding_id,
     is_relationship_id,
     is_timeline_event_id,
 )
 from sherlock.models import (
     ClaimStatus,
+    CollectionMember,
+    CollectionMemberKind,
+    CollectionStatus,
     FindingStatus,
     RelationshipEndpoint,
     RelationshipEndpointKind,
@@ -34,6 +38,7 @@ from sherlock.models import (
     RelationshipType,
     SherlockApplication,
     SherlockClaim,
+    SherlockCollection,
     SherlockConfiguration,
     SherlockFinding,
     SherlockIdentity,
@@ -59,6 +64,7 @@ __all__ = [
     "validate_sherlock_finding",
     "validate_sherlock_claim",
     "validate_sherlock_relationship",
+    "validate_sherlock_collection",
     "validate_timeline_event",
     "validate_timeline_events",
     "validate_sherlock_profile",
@@ -531,6 +537,33 @@ def validate_sherlock_workspace(
                 )
             )
 
+    collection_names: set[str] = set()
+    for collection in workspace.collections:
+        collection_result = validate_sherlock_collection(collection)
+        for issue in collection_result.issues:
+            issues.append(issue)
+
+        if collection.name in collection_names:
+            issues.append(
+                _issue(
+                    "duplicate_collection_name",
+                    f"collection name {collection.name!r} is used more than "
+                    "once in the workspace.",
+                )
+            )
+        collection_names.add(collection.name)
+
+        for member in collection.members:
+            if not _collection_member_exists(member, workspace):
+                issues.append(
+                    _issue(
+                        "unresolved_collection_member",
+                        f"collection {collection.collection_id!r} member "
+                        f"{member.kind.value}:{member.reference} does not "
+                        "resolve in the workspace.",
+                    )
+                )
+
     return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
 
 
@@ -862,6 +895,96 @@ def _validate_endpoint(
         )
 
 
+def _collection_member_exists(
+    member: CollectionMember, workspace: SherlockWorkspace
+) -> bool:
+    """Return whether a collection member references an existing workspace object."""
+    reference = member.reference
+    if member.kind == CollectionMemberKind.CLAIM:
+        return any(claim.claim_id == reference for claim in workspace.claims)
+    if member.kind == CollectionMemberKind.FINDING:
+        return any(finding.finding_id == reference for finding in workspace.findings)
+    if member.kind == CollectionMemberKind.RELATIONSHIP:
+        return any(
+            relationship.relationship_id == reference
+            for relationship in workspace.relationships
+        )
+    if member.kind == CollectionMemberKind.EVIDENCE:
+        return reference in workspace.evidence_ids
+    if member.kind == CollectionMemberKind.SOURCE:
+        return any(source.source_id == reference for source in workspace.sources)
+    return False
+
+
+def validate_sherlock_collection(
+    collection: SherlockCollection | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockCollection`: identity, status, and members."""
+    if collection is None:
+        return ValidationResult.fail(
+            _issue("missing_collection", "SherlockCollection must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    if not collection.collection_id or not is_collection_id(collection.collection_id):
+        issues.append(
+            _issue(
+                "invalid_collection_id",
+                "collection_id must be a 'collection_' id.",
+            )
+        )
+
+    if not collection.name or not str(collection.name).strip():
+        issues.append(
+            _issue(
+                "missing_collection_name",
+                "collection name must be non-empty.",
+            )
+        )
+
+    if collection.status not in CollectionStatus:
+        issues.append(
+            _issue(
+                "invalid_collection_status",
+                f"Unknown collection status {collection.status!r}.",
+            )
+        )
+
+    seen_members: set[tuple[str, str]] = set()
+    for i, member in enumerate(collection.members):
+        if member.kind not in CollectionMemberKind:
+            issues.append(
+                _issue(
+                    "invalid_member_kind",
+                    f"collection.members[{i}] has an unsupported kind "
+                    f"{member.kind!r}.",
+                )
+            )
+        if member.kind == CollectionMemberKind.EVIDENCE and not is_evidence_id(
+            member.reference
+        ):
+            issues.append(
+                _issue(
+                    "invalid_evidence_reference",
+                    f"collection.members[{i}] must reference a canonical ERIE "
+                    f"evidence identity, got {member.reference!r}.",
+                )
+            )
+        key = (member.kind.value, member.reference)
+        if key in seen_members:
+            issues.append(
+                _issue(
+                    "duplicate_member",
+                    f"collection contains duplicate member {member.kind.value}:"
+                    f"{member.reference}.",
+                )
+            )
+        seen_members.add(key)
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
 def validate_timeline_event(
     event: TimelineEvent | None,
 ) -> ValidationResult:
@@ -942,6 +1065,14 @@ def validate_timeline_event(
             _issue(
                 "invalid_relationship_reference",
                 "relationship_id must be a 'relationship_' id when set.",
+            )
+        )
+
+    if event.collection_id and not is_collection_id(event.collection_id):
+        issues.append(
+            _issue(
+                "invalid_collection_reference",
+                "collection_id must be a 'collection_' id when set.",
             )
         )
 

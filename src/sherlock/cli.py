@@ -18,6 +18,13 @@ from sherlock.claims import (
     inspect_claim,
     list_claims,
 )
+from sherlock.collections import (
+    add_member,
+    close_collection,
+    create_collection,
+    inspect_collection,
+    list_collections,
+)
 from sherlock.evidence import (
     inspect_evidence,
     register_investigator_evidence,
@@ -328,6 +335,38 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="RELATIONSHIP_ID",
         help="Close a relationship. Repeatable.",
     )
+    investigate.add_argument(
+        "--create-collection",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "Create an investigator collection (becomes the active collection). "
+            "Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--collection-member",
+        action="append",
+        default=[],
+        metavar="KIND:REFERENCE",
+        help="Add a member (kind:reference) to the active collection. Repeatable.",
+    )
+    investigate.add_argument(
+        "--list-collections",
+        action="store_true",
+        help="Print the ordered collection identities in the workspace.",
+    )
+    investigate.add_argument(
+        "--inspect-collection",
+        action="store_true",
+        help="Print a status summary of the active collection.",
+    )
+    investigate.add_argument(
+        "--close-collection",
+        action="store_true",
+        help="Close the active collection.",
+    )
     return parser
 
 
@@ -363,6 +402,8 @@ def _ordered_evidence_ops(argv: list[str] | None) -> list[tuple[str, str]]:
             "--create-claim",
             "--claim-evidence",
             "--finding-claim",
+            "--create-collection",
+            "--collection-member",
         ):
             mapping = {
                 "--create-source": "create_source",
@@ -373,6 +414,8 @@ def _ordered_evidence_ops(argv: list[str] | None) -> list[tuple[str, str]]:
                 "--create-claim": "claim",
                 "--claim-evidence": "claim_evidence",
                 "--finding-claim": "finding_claim",
+                "--create-collection": "collection",
+                "--collection-member": "collection_member",
             }
             op = mapping[argv[i]]
             i += 1
@@ -412,6 +455,7 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
 
     active_finding: str | None = None
     active_claim: str | None = None
+    active_collection: str | None = None
     try:
         for op, value in _ordered_evidence_ops(argv):
             if op == "create_source":
@@ -479,6 +523,23 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                     )
                 context = attach_claim_to_finding(context, active_finding, value)
                 print(f"sherlock: attached claim {value} to finding {active_finding}")
+            elif op == "collection":
+                before_collections = set(list_collections(context))
+                context = create_collection(context, value)
+                new_collections = set(list_collections(context)) - before_collections
+                active_collection = new_collections.pop()
+                print(f"sherlock: created collection {active_collection}")
+            elif op == "collection_member":
+                if active_collection is None:
+                    raise SherlockValidationError(
+                        "no active collection to add a member to."
+                    )
+                kind, _, reference = value.partition(":")
+                context = add_member(context, active_collection, kind, reference)
+                print(
+                    f"sherlock: added member {kind}:{reference} to collection "
+                    f"{active_collection}"
+                )
         for evidence_id in args.retrieve:
             evidence = retrieve_evidence(context, evidence_id)
             print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
@@ -573,6 +634,13 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
         for relationship_id in args.close_relationship:
             context = close_relationship(context, relationship_id)
             print(f"sherlock: closed relationship {relationship_id}")
+        if args.list_collections:
+            print(f"sherlock: collections: {list_collections(context)}")
+        if args.inspect_collection and active_collection is not None:
+            print(f"sherlock: {inspect_collection(context, active_collection)}")
+        if args.close_collection and active_collection is not None:
+            context = close_collection(context, active_collection)
+            print(f"sherlock: closed collection {active_collection}")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)

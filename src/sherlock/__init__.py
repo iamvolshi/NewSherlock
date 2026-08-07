@@ -53,6 +53,17 @@ from sherlock.claims import (
     list_claims,
     update_claim,
 )
+from sherlock.collections import (
+    add_member,
+    close_collection,
+    create_collection,
+    get_collection,
+    inspect_collection,
+    list_collections,
+    remove_member,
+    rename_collection,
+    update_collection_description,
+)
 from sherlock.contracts import (
     SherlockIdentityProvider,
     SherlockRepository,
@@ -135,6 +146,9 @@ from sherlock.manifest import (
 )
 from sherlock.models import (
     ClaimStatus,
+    CollectionMember,
+    CollectionMemberKind,
+    CollectionStatus,
     EvidenceManifest,
     FindingStatus,
     ManifestEntry,
@@ -144,6 +158,7 @@ from sherlock.models import (
     RelationshipType,
     SherlockApplication,
     SherlockClaim,
+    SherlockCollection,
     SherlockConfiguration,
     SherlockFinding,
     SherlockProfile,
@@ -260,6 +275,16 @@ __all__ = [
     "get_relationship",
     "list_relationships",
     "inspect_relationship",
+    # Collections
+    "create_collection",
+    "rename_collection",
+    "update_collection_description",
+    "add_member",
+    "remove_member",
+    "close_collection",
+    "get_collection",
+    "list_collections",
+    "inspect_collection",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
@@ -296,6 +321,10 @@ __all__ = [
     "RelationshipStatus",
     "RelationshipEndpoint",
     "RelationshipEndpointKind",
+    "SherlockCollection",
+    "CollectionStatus",
+    "CollectionMember",
+    "CollectionMemberKind",
     # Lifecycle
     "create_application",
     "create_identity",

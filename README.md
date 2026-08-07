@@ -119,6 +119,16 @@ owns them. No application code lives inside the ERIE repository.
     canonical evidence, no self-reference, and duplicate rejection enforced
   - Relationship count surfaced in investigation inspection; ERIE never infers
     relationships
+- Collections (OCME-014) — Complete
+  - Investigator-owned working sets organizing Claims, Findings, Relationships,
+    Evidence, and Evidence Sources (`create_collection`, `rename_collection`,
+    `update_collection_description`, `add_member`/`remove_member`,
+    `close_collection`, `inspect`/`list`)
+  - `CollectionMember` stores only a kind and a referenced identity; never
+    embeds ERIE Evidence
+  - Deterministic `collection_` ids, unique names, member existence, and
+    duplicate rejection enforced; collections imply no semantic meaning
+  - Collection count surfaced in investigation inspection
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -146,19 +156,16 @@ python -m sherlock investigate \
   --list-events --inspect-timeline --validate-timeline
 ```
 
-Record a factual assertion, support it with evidence, build a finding, and relate
-objects:
+Group investigation objects into an investigator collection:
 
 ```
 python -m sherlock investigate \
+  --create-collection "Financial" \
   --evidence "ledger shows a transfer" \
   --create-claim "The transfer occurred." \
-  --claim-evidence "canonical_..." \
-  --create-finding "The account was altered." \
-  --finding-claim "claim_..." \
-  --relationship derived_from claim "claim_..." evidence "canonical_..." \
-  --list-relationships --inspect-relationship "relationship_..." \
-  --close-relationship "relationship_..."
+  --collection-member "evidence:canonical_..." \
+  --collection-member "claim:claim_..." \
+  --list-collections --inspect-collection --close-collection
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.
