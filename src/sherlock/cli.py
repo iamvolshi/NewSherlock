@@ -23,6 +23,13 @@ from sherlock.investigation import (
     inspect_investigation,
     open_investigation,
 )
+from sherlock.sources import (
+    attach_evidence_to_source,
+    create_source,
+    detach_evidence_from_source,
+    inspect_source,
+    list_sources,
+)
 
 __all__ = ["main"]
 
@@ -76,13 +83,23 @@ def _build_parser() -> argparse.ArgumentParser:
         help="ERIE investigation name (default: default).",
     )
     investigate.add_argument(
+        "--create-source",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "Create an evidence source (becomes the active source). "
+            "Repeatable."
+        ),
+    )
+    investigate.add_argument(
         "--evidence",
         action="append",
         default=[],
         metavar="CONTENT",
         help=(
-            "Register investigator-supplied text content as new ERIE evidence. "
-            "Repeatable."
+            "Register investigator-supplied text content as new ERIE evidence, "
+            "attaching it to the active source when one exists. Repeatable."
         ),
     )
     investigate.add_argument(
@@ -105,6 +122,28 @@ def _build_parser() -> argparse.ArgumentParser:
             "after registering. Repeatable."
         ),
     )
+    investigate.add_argument(
+        "--detach",
+        action="append",
+        default=[],
+        metavar="EVIDENCE_ID",
+        help=(
+            "Detach an evidence reference from the active source. Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--list-sources",
+        action="store_true",
+        help="Print the ordered source identities in the workspace.",
+    )
+    investigate.add_argument(
+        "--inspect-source",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="SOURCE_ID",
+        help="Print a status summary of a source (default: the active source).",
+    )
     return parser
 
 
@@ -124,7 +163,23 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _investigate(args: argparse.Namespace) -> int:
+def _ordered_evidence_ops(argv: list[str] | None) -> list[tuple[str, str]]:
+    """Return ``(op, value)`` pairs for create-source/evidence in argv order."""
+    ops: list[tuple[str, str]] = []
+    if not argv:
+        return ops
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--create-source", "--evidence"):
+            op = "create_source" if argv[i] == "--create-source" else "evidence"
+            i += 1
+            if i < len(argv):
+                ops.append((op, argv[i]))
+        i += 1
+    return ops
+
+
+def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
     try:
         binding = start(args.name, platform_name=args.platform)
     except SherlockError as exc:
@@ -146,23 +201,43 @@ def _investigate(args: argparse.Namespace) -> int:
     print(f"sherlock: opened {inspect_investigation(context)}")
 
     try:
-        for descriptor in args.evidence:
+        for op, value in _ordered_evidence_ops(argv):
+            if op == "create_source":
+                context = create_source(context, value)
+                print(f"sherlock: created source {value!r}")
+                continue
+            before = set(context.workspace.evidence_ids)
             context = register_investigator_evidence(
                 context,
-                content=descriptor,
+                content=value,
                 source_type="investigator",
-                location=descriptor,
+                location=value,
             )
-            print(f"sherlock: registered investigator evidence from {descriptor!r}")
-        print(f"sherlock: {inspect_evidence(context)}")
+            new_ids = set(context.workspace.evidence_ids) - before
+            evidence_id = new_ids.pop()
+            active_source = context.workspace.active_source_id
+            if active_source:
+                context = attach_evidence_to_source(context, active_source, evidence_id)
+                print(f"sherlock: registered + attached {evidence_id}")
+            else:
+                print(f"sherlock: registered {evidence_id}")
         for evidence_id in args.retrieve:
             evidence = retrieve_evidence(context, evidence_id)
             print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
+        for evidence_id in args.detach:
+            context = detach_evidence_from_source(
+                context, context.workspace.active_source_id, evidence_id
+            )
+            print(f"sherlock: detached {evidence_id} from active source")
         for evidence_id in args.remove:
             context = remove_evidence(context, evidence_id)
             print(f"sherlock: removed {evidence_id}")
-        if args.remove:
-            print(f"sherlock: {inspect_evidence(context)}")
+        print(f"sherlock: {inspect_evidence(context)}")
+        if args.list_sources:
+            print(f"sherlock: sources: {list_sources(context)}")
+        if args.inspect_source is not None:
+            source_id = args.inspect_source or context.workspace.active_source_id
+            print(f"sherlock: {inspect_source(context, source_id)}")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)
@@ -182,11 +257,13 @@ def _investigate(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the Sherlock CLI, returning a process exit code."""
+    if argv is None:
+        argv = sys.argv[1:]
     args = _build_parser().parse_args(argv)
     if args.command == "run":
         return _run(args)
     if args.command == "investigate":
-        return _investigate(args)
+        return _investigate(args, argv)
     _build_parser().print_help(sys.stderr)
     return 2
 

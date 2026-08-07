@@ -38,6 +38,32 @@ class SherlockConfiguration:
 
 
 @dataclass(frozen=True)
+class SherlockSource:
+    """One investigator-facing evidence source.
+
+    A source is an application organization mechanism only — it is neither
+    storage nor evidence. It groups canonical ERIE evidence identities into a
+    logical origin for the investigator. ERIE remains the authoritative owner
+    of evidence and evidence semantics.
+
+    ``source_id`` is deterministic and immutable; renaming a source changes its
+    ``source_name`` but never its identity.
+    """
+
+    source_id: str
+    source_name: str
+    source_type: str = ""
+    evidence_ids: tuple[str, ...] = ()
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.source_id or not str(self.source_id).strip():
+            raise ValueError("SherlockSource.source_id is required.")
+        if not self.source_name or not str(self.source_name).strip():
+            raise ValueError("SherlockSource.source_name is required.")
+
+
+@dataclass(frozen=True)
 class SherlockWorkspace:
     """One investigative workspace.
 
@@ -49,6 +75,8 @@ class SherlockWorkspace:
     investigation_ids: tuple[str, ...] = ()
     active_session_id: str = ""
     evidence_ids: tuple[str, ...] = ()
+    sources: tuple[SherlockSource, ...] = ()
+    active_source_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -138,6 +166,7 @@ __all__ = [
     "SherlockConfiguration",
     "SherlockIdentity",
     "SherlockProfile",
+    "SherlockSource",
     "SherlockSummary",
     "SherlockWorkspace",
 ]

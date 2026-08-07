@@ -104,8 +104,18 @@ from sherlock.models import (
     SherlockApplication,
     SherlockConfiguration,
     SherlockProfile,
+    SherlockSource,
     SherlockSummary,
     SherlockWorkspace,
+)
+from sherlock.sources import (
+    attach_evidence_to_source,
+    create_source,
+    detach_evidence_from_source,
+    get_source,
+    inspect_source,
+    list_sources,
+    rename_source,
 )
 from sherlock.validation import (
     ValidationIssue,
@@ -142,6 +152,14 @@ __all__ = [
     "remove_evidence",
     "inspect_evidence",
     "evidence_count",
+    # Sources
+    "create_source",
+    "rename_source",
+    "attach_evidence_to_source",
+    "detach_evidence_from_source",
+    "list_sources",
+    "get_source",
+    "inspect_source",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
@@ -163,6 +181,7 @@ __all__ = [
     "SherlockConfiguration",
     "SherlockWorkspace",
     "SherlockProfile",
+    "SherlockSource",
     "SherlockSummary",
     # Lifecycle
     "create_application",

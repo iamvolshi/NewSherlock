@@ -24,6 +24,7 @@ from sherlock.models import (
     SherlockConfiguration,
     SherlockIdentity,
     SherlockProfile,
+    SherlockSource,
     SherlockSummary,
     SherlockWorkspace,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "validate_sherlock_identity",
     "validate_sherlock_configuration",
     "validate_sherlock_workspace",
+    "validate_sherlock_source",
     "validate_sherlock_profile",
     "validate_sherlock_summary",
 ]
@@ -111,6 +113,10 @@ def _is_strategy_id(sid: str | None) -> bool:
 
 def _is_specialist_id(sid: str | None) -> bool:
     return bool(sid) and isinstance(sid, str) and sid.startswith("specialist_")
+
+
+def _is_source_id(sid: str | None) -> bool:
+    return bool(sid) and isinstance(sid, str) and sid.startswith("evidence_source_")
 
 
 def is_evidence_id(eid: str | None) -> bool:
@@ -329,6 +335,76 @@ def validate_sherlock_workspace(
             )
         )
 
+    if workspace.active_source_id and not _is_source_id(workspace.active_source_id):
+        issues.append(
+            _issue(
+                "invalid_active_source",
+                "active_source_id must be an 'evidence_source_' id.",
+            )
+        )
+
+    for source in workspace.sources:
+        source_result = validate_sherlock_source(source)
+        for issue in source_result.issues:
+            issues.append(issue)
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
+def validate_sherlock_source(
+    source: SherlockSource | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockSource`: identity and evidence references."""
+    if source is None:
+        return ValidationResult.fail(
+            _issue("missing_source", "SherlockSource must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    if not source.source_id or not _is_source_id(source.source_id):
+        issues.append(
+            _issue(
+                "invalid_source_id",
+                "source_id must be an 'evidence_source_' id.",
+            )
+        )
+
+    if not source.source_name or not str(source.source_name).strip():
+        issues.append(
+            _issue(
+                "missing_source_name",
+                "source_name must be non-empty.",
+            )
+        )
+
+    seen_evidence: set[str] = set()
+    for i, evidence_id in enumerate(source.evidence_ids):
+        if not is_evidence_id(evidence_id):
+            issues.append(
+                _issue(
+                    "invalid_evidence_reference",
+                    f"source.evidence_ids[{i}] must be a canonical ERIE "
+                    f"evidence identity, got {evidence_id!r}.",
+                )
+            )
+        if evidence_id in seen_evidence:
+            issues.append(
+                _issue(
+                    "duplicate_evidence_reference",
+                    f"source.evidence_ids contains duplicate {evidence_id!r}.",
+                )
+            )
+        seen_evidence.add(evidence_id)
+
+    if tuple(sorted(source.evidence_ids)) != source.evidence_ids:
+        issues.append(
+            _issue(
+                "evidence_ids_not_ordered",
+                "source.evidence_ids must be in deterministic sorted order.",
+            )
+        )
+
     return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
 
 
@@ -521,6 +597,37 @@ def validate_sherlock_application(
                 )
             )
         workspace_names.add(workspace.workspace_name)
+
+        source_ids: set[str] = set()
+        source_names: set[str] = set()
+        for source in workspace.sources:
+            if source.source_id in source_ids:
+                issues.append(
+                    _issue(
+                        "duplicate_source",
+                        f"duplicate source {source.source_id!r} in workspace "
+                        f"{workspace.workspace_id!r}.",
+                    )
+                )
+            source_ids.add(source.source_id)
+
+            if source.source_name in source_names:
+                issues.append(
+                    _issue(
+                        "duplicate_source_name",
+                        f"source name {source.source_name!r} is used more than "
+                        f"once in workspace {workspace.workspace_id!r}.",
+                    )
+                )
+            source_names.add(source.source_name)
+
+        if workspace.active_source_id and workspace.active_source_id not in source_ids:
+            issues.append(
+                _issue(
+                    "unresolved_active_source",
+                    "active_source_id must reference an existing source.",
+                )
+            )
 
     if (
         application.configuration.default_workspace

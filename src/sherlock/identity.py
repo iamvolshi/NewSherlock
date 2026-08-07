@@ -23,15 +23,18 @@ __all__ = [
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
     "PROFILE_PREFIX",
+    "SOURCE_PREFIX",
     "SEPARATOR",
     "SCHEMA_VERSION",
     "canonical_sherlock_id",
     "canonical_workspace_id",
     "canonical_profile_id",
+    "canonical_source_id",
     "sherlock_identity",
     "is_sherlock_id",
     "is_workspace_id",
     "is_profile_id",
+    "is_source_id",
     "normalize_application_name",
     "SherlockIdentity",
 ]
@@ -40,6 +43,7 @@ IDENTITY_HASH_LENGTH = 16
 SHERLOCK_PREFIX = "sherlock_"
 WORKSPACE_PREFIX = "workspace_"
 PROFILE_PREFIX = "profile_"
+SOURCE_PREFIX = "evidence_source_"
 SCHEMA_VERSION = 1
 SEPARATOR = "|"
 
@@ -65,6 +69,11 @@ def is_workspace_id(wid: str | None) -> bool:
 def is_profile_id(pid: str | None) -> bool:
     """True if ``pid`` looks like a profile id (``profile_``)."""
     return bool(pid) and isinstance(pid, str) and pid.startswith(PROFILE_PREFIX)
+
+
+def is_source_id(sid: str | None) -> bool:
+    """True if ``sid`` looks like a source id (``evidence_source_``)."""
+    return bool(sid) and isinstance(sid, str) and sid.startswith(SOURCE_PREFIX)
 
 
 def normalize_application_name(application_name: str | None) -> str:
@@ -121,6 +130,27 @@ def canonical_profile_id(
 
     payload = f"{application_id}{SEPARATOR}{schema_version}"
     return f"{PROFILE_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_source_id(source_name: str, workspace_id: str) -> str:
+    """Deterministic source id from source name + workspace id.
+
+    The id is immutable: renaming a source changes its ``source_name`` but
+    never its identity.
+    """
+    normalized_name = normalize_application_name(source_name)
+
+    if not normalized_name:
+        raise SherlockValidationError(
+            "Source name is required for source_id derivation."
+        )
+    if not is_workspace_id(workspace_id):
+        raise SherlockValidationError(
+            "Source identity requires a 'workspace_' workspace id."
+        )
+
+    payload = f"{normalized_name}{SEPARATOR}{workspace_id}"
+    return f"{SOURCE_PREFIX}{_truncate(_sha256_hex(payload))}"
 
 
 def sherlock_identity(

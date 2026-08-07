@@ -60,6 +60,12 @@ owns them. No application code lives inside the ERIE repository.
   - Canonical identity comes from ERIE's construction; Sherlock never derives
     or rewrites canonical ids
   - Duplicate registration surfaced explicitly
+- Evidence Sources (OCME-007) — Complete
+  - Investigator-facing `SherlockSource` organization (create/rename/attach/
+    detach/list/inspect) grouping canonical ERIE evidence identities
+  - Workspace maintains ordered sources and an active source; evidence
+    membership is organized through sources
+  - ERIE remains the authoritative owner of evidence and evidence semantics
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -76,12 +82,16 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
-Register investigator-supplied text as new ERIE evidence, then retrieve/remove:
+Register investigator-supplied text as new ERIE evidence, organize it into
+sources, then retrieve/remove:
 
 ```
 python -m sherlock investigate \
-  --evidence "bank statement Jan" --evidence "ledger excerpt" \
+  --create-source Email --evidence "bank statement Jan" \
+  --create-source Slack --evidence "ledger excerpt" \
+  --list-sources --inspect-source \
   --retrieve "canonical_..." \
+  --detach "canonical_..." \
   --remove "canonical_..."
 ```
 

@@ -244,6 +244,18 @@ def validate_investigation_context(
                 )
             )
 
+    for source in context.workspace.sources:
+        for evidence_id in source.evidence_ids:
+            if find_evidence_in_store(context.evidence_store, evidence_id) is None:
+                issues.append(
+                    ValidationIssue(
+                        "source_evidence_missing_from_store",
+                        f"Source {source.source_name!r} references evidence "
+                        f"{evidence_id!r} that is not present in the ERIE "
+                        "Evidence Store.",
+                    )
+                )
+
     return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
 
 
@@ -357,5 +369,7 @@ def inspect_investigation(context: InvestigationContext | None) -> str:
         f"session {context.session.session_id!r} "
         f"[{context.session.state.value}] "
         f"workspace {context.workspace.workspace_name!r} "
+        f"with {len(context.workspace.sources)} source(s) and "
+        f"{len(context.workspace.evidence_ids)} evidence reference(s) "
         f"application {context.application.application_id!r}."
     )
