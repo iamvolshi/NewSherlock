@@ -41,6 +41,18 @@ from sherlock.binding import (
     start,
     status,
 )
+from sherlock.claims import (
+    attach_evidence_to_claim,
+    attach_source_to_claim,
+    close_claim,
+    create_claim,
+    detach_evidence_from_claim,
+    detach_source_from_claim,
+    get_claim,
+    inspect_claim,
+    list_claims,
+    update_claim,
+)
 from sherlock.contracts import (
     SherlockIdentityProvider,
     SherlockRepository,
@@ -67,10 +79,12 @@ from sherlock.exceptions import (
     UnknownWorkspaceError,
 )
 from sherlock.findings import (
+    attach_claim_to_finding,
     attach_evidence_to_finding,
     attach_source_to_finding,
     close_finding,
     create_finding,
+    detach_claim_from_finding,
     detach_evidence_from_finding,
     detach_source_from_finding,
     get_finding,
@@ -120,10 +134,12 @@ from sherlock.manifest import (
     validate_manifest,
 )
 from sherlock.models import (
+    ClaimStatus,
     EvidenceManifest,
     FindingStatus,
     ManifestEntry,
     SherlockApplication,
+    SherlockClaim,
     SherlockConfiguration,
     SherlockFinding,
     SherlockProfile,
@@ -207,10 +223,23 @@ __all__ = [
     "detach_evidence_from_finding",
     "attach_source_to_finding",
     "detach_source_from_finding",
+    "attach_claim_to_finding",
+    "detach_claim_from_finding",
     "close_finding",
     "get_finding",
     "list_findings",
     "inspect_finding",
+    # Claims
+    "create_claim",
+    "update_claim",
+    "attach_evidence_to_claim",
+    "detach_evidence_from_claim",
+    "attach_source_to_claim",
+    "detach_source_from_claim",
+    "close_claim",
+    "get_claim",
+    "list_claims",
+    "inspect_claim",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
@@ -240,6 +269,8 @@ __all__ = [
     "TimelineEventType",
     "SherlockFinding",
     "FindingStatus",
+    "SherlockClaim",
+    "ClaimStatus",
     # Lifecycle
     "create_application",
     "create_identity",

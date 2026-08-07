@@ -79,6 +79,7 @@ class SherlockWorkspace:
     sources: tuple[SherlockSource, ...] = ()
     active_source_id: str = ""
     findings: tuple[SherlockFinding, ...] = ()
+    claims: tuple[SherlockClaim, ...] = ()
     timeline_events: tuple[TimelineEvent, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -149,6 +150,15 @@ class TimelineEventType(StrEnum):
     FINDING_SOURCE_ATTACHED = "finding_source_attached"
     FINDING_SOURCE_DETACHED = "finding_source_detached"
     FINDING_CLOSED = "finding_closed"
+    CLAIM_CREATED = "claim_created"
+    CLAIM_UPDATED = "claim_updated"
+    CLAIM_EVIDENCE_ATTACHED = "claim_evidence_attached"
+    CLAIM_EVIDENCE_DETACHED = "claim_evidence_detached"
+    CLAIM_SOURCE_ATTACHED = "claim_source_attached"
+    CLAIM_SOURCE_DETACHED = "claim_source_detached"
+    CLAIM_ATTACHED_TO_FINDING = "claim_attached_to_finding"
+    CLAIM_DETACHED_FROM_FINDING = "claim_detached_from_finding"
+    CLAIM_CLOSED = "claim_closed"
 
 
 class FindingStatus(StrEnum):
@@ -157,6 +167,42 @@ class FindingStatus(StrEnum):
     DRAFT = "draft"
     ACTIVE = "active"
     CLOSED = "closed"
+
+
+class ClaimStatus(StrEnum):
+    """Investigator lifecycle states for a Claim."""
+
+    DRAFT = "draft"
+    ACTIVE = "active"
+    CLOSED = "closed"
+
+
+@dataclass(frozen=True)
+class SherlockClaim:
+    """An investigator-owned factual assertion supported by evidence.
+
+    A Claim is a specific factual assertion. Findings reference Claims; Claims
+    reference evidence. Claims never embed ERIE ``Evidence`` — they reference
+    canonical ERIE evidence identities and Sherlock Evidence Source references
+    only.
+
+    ``claim_id`` is deterministic and immutable; updating the statement changes
+    the statement, never the identity.
+    """
+
+    claim_id: str
+    statement: str
+    status: ClaimStatus = ClaimStatus.DRAFT
+    evidence_ids: tuple[str, ...] = ()
+    source_ids: tuple[str, ...] = ()
+    notes: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.claim_id or not str(self.claim_id).strip():
+            raise ValueError("SherlockClaim.claim_id is required.")
+        if not self.statement or not str(self.statement).strip():
+            raise ValueError("SherlockClaim.statement is required.")
 
 
 @dataclass(frozen=True)
@@ -176,6 +222,7 @@ class SherlockFinding:
     status: FindingStatus = FindingStatus.DRAFT
     evidence_ids: tuple[str, ...] = ()
     source_ids: tuple[str, ...] = ()
+    claim_ids: tuple[str, ...] = ()
     notes: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -202,6 +249,7 @@ class TimelineEvent:
     source_id: str = ""
     evidence_id: str = ""
     finding_id: str = ""
+    claim_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -280,10 +328,12 @@ class SherlockApplication:
 
 
 __all__ = [
+    "ClaimStatus",
     "EvidenceManifest",
     "FindingStatus",
     "ManifestEntry",
     "SherlockApplication",
+    "SherlockClaim",
     "SherlockConfiguration",
     "SherlockFinding",
     "SherlockIdentity",

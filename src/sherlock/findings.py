@@ -28,6 +28,9 @@ from sherlock.lifecycle import (
     append_timeline_event as _append_timeline_event,
 )
 from sherlock.lifecycle import (
+    attach_claim_to_finding as _attach_claim_to_finding,
+)
+from sherlock.lifecycle import (
     attach_finding_evidence as _attach_finding_evidence,
 )
 from sherlock.lifecycle import (
@@ -35,6 +38,9 @@ from sherlock.lifecycle import (
 )
 from sherlock.lifecycle import (
     change_finding_status as _change_finding_status,
+)
+from sherlock.lifecycle import (
+    detach_claim_from_finding as _detach_claim_from_finding,
 )
 from sherlock.lifecycle import (
     detach_finding_evidence as _detach_finding_evidence,
@@ -59,6 +65,8 @@ __all__ = [
     "detach_evidence_from_finding",
     "attach_source_to_finding",
     "detach_source_from_finding",
+    "attach_claim_to_finding",
+    "detach_claim_from_finding",
     "close_finding",
     "get_finding",
     "list_findings",
@@ -265,6 +273,61 @@ def detach_source_from_finding(
         investigation_id=context.investigation.canonical_id,
         finding_id=finding_id,
         source_id=source_id,
+    )
+    return _rebuilt_context(context, application)
+
+
+def attach_claim_to_finding(
+    context: InvestigationContext | None,
+    finding_id: str,
+    claim_id: str,
+) -> InvestigationContext:
+    """Attach an existing claim to a finding (evidence flows through claims).
+
+    Idempotent for an already-attached claim.
+    """
+    if context is None:
+        raise SherlockValidationError("Cannot attach a claim on a None context.")
+
+    application = _attach_claim_to_finding(
+        context.application,
+        workspace_id=context.workspace.workspace_id,
+        finding_id=finding_id,
+        claim_id=claim_id,
+    )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.CLAIM_ATTACHED_TO_FINDING,
+        investigation_id=context.investigation.canonical_id,
+        finding_id=finding_id,
+        claim_id=claim_id,
+    )
+    return _rebuilt_context(context, application)
+
+
+def detach_claim_from_finding(
+    context: InvestigationContext | None,
+    finding_id: str,
+    claim_id: str,
+) -> InvestigationContext:
+    """Detach a claim from a finding. Idempotent."""
+    if context is None:
+        raise SherlockValidationError("Cannot detach a claim on a None context.")
+
+    application = _detach_claim_from_finding(
+        context.application,
+        workspace_id=context.workspace.workspace_id,
+        finding_id=finding_id,
+        claim_id=claim_id,
+    )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.CLAIM_DETACHED_FROM_FINDING,
+        investigation_id=context.investigation.canonical_id,
+        finding_id=finding_id,
+        claim_id=claim_id,
     )
     return _rebuilt_context(context, application)
 

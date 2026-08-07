@@ -20,12 +20,15 @@ from sherlock.identity import (
     canonical_workspace_id as _canonical_workspace_id,
 )
 from sherlock.identity import (
+    is_claim_id,
     is_finding_id,
     is_timeline_event_id,
 )
 from sherlock.models import (
+    ClaimStatus,
     FindingStatus,
     SherlockApplication,
+    SherlockClaim,
     SherlockConfiguration,
     SherlockFinding,
     SherlockIdentity,
@@ -48,6 +51,7 @@ __all__ = [
     "validate_sherlock_workspace",
     "validate_sherlock_source",
     "validate_sherlock_finding",
+    "validate_sherlock_claim",
     "validate_timeline_event",
     "validate_timeline_events",
     "validate_sherlock_profile",
@@ -364,6 +368,7 @@ def validate_sherlock_workspace(
         issues.append(issue)
 
     source_ids = {source.source_id for source in workspace.sources}
+    claim_ids = {claim.claim_id for claim in workspace.claims}
     finding_statements: set[str] = set()
     for finding in workspace.findings:
         finding_result = validate_sherlock_finding(finding)
@@ -396,6 +401,79 @@ def validate_sherlock_workspace(
                     _issue(
                         "finding_source_not_in_workspace",
                         f"finding {finding.finding_id!r} references source "
+                        f"{source_id!r} that is not in the workspace.",
+                    )
+                )
+
+        seen_claims: set[str] = set()
+        for claim_id in finding.claim_ids:
+            if not is_claim_id(claim_id):
+                issues.append(
+                    _issue(
+                        "invalid_claim_reference",
+                        f"finding {finding.finding_id!r} references an invalid "
+                        f"claim id {claim_id!r}.",
+                    )
+                )
+            if claim_id not in claim_ids:
+                issues.append(
+                    _issue(
+                        "finding_claim_not_in_workspace",
+                        f"finding {finding.finding_id!r} references claim "
+                        f"{claim_id!r} that is not in the workspace.",
+                    )
+                )
+            if claim_id in seen_claims:
+                issues.append(
+                    _issue(
+                        "duplicate_claim_reference",
+                        f"finding {finding.finding_id!r} references claim "
+                        f"{claim_id!r} more than once.",
+                    )
+                )
+            seen_claims.add(claim_id)
+
+        if tuple(sorted(finding.claim_ids)) != finding.claim_ids:
+            issues.append(
+                _issue(
+                    "claim_ids_not_ordered",
+                    f"finding {finding.finding_id!r} claim_ids must be in "
+                    "deterministic sorted order.",
+                )
+            )
+
+    claim_statements: set[str] = set()
+    for claim in workspace.claims:
+        claim_result = validate_sherlock_claim(claim)
+        for issue in claim_result.issues:
+            issues.append(issue)
+
+        if claim.statement in claim_statements:
+            issues.append(
+                _issue(
+                    "duplicate_claim_statement",
+                    f"claim statement {claim.statement!r} is used more than "
+                    "once in the workspace.",
+                )
+            )
+        claim_statements.add(claim.statement)
+
+        for evidence_id in claim.evidence_ids:
+            if evidence_id not in workspace.evidence_ids:
+                issues.append(
+                    _issue(
+                        "claim_evidence_not_in_workspace",
+                        f"claim {claim.claim_id!r} references evidence "
+                        f"{evidence_id!r} that is not in the workspace.",
+                    )
+                )
+
+        for source_id in claim.source_ids:
+            if source_id not in source_ids:
+                issues.append(
+                    _issue(
+                        "claim_source_not_in_workspace",
+                        f"claim {claim.claim_id!r} references source "
                         f"{source_id!r} that is not in the workspace.",
                     )
                 )
@@ -551,6 +629,97 @@ def validate_sherlock_finding(
     return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
 
 
+def validate_sherlock_claim(
+    claim: SherlockClaim | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockClaim`: identity, status, and references."""
+    if claim is None:
+        return ValidationResult.fail(
+            _issue("missing_claim", "SherlockClaim must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    if not claim.claim_id or not is_claim_id(claim.claim_id):
+        issues.append(
+            _issue(
+                "invalid_claim_id",
+                "claim_id must be a 'claim_' id.",
+            )
+        )
+
+    if not claim.statement or not str(claim.statement).strip():
+        issues.append(
+            _issue(
+                "missing_statement",
+                "claim statement must be non-empty.",
+            )
+        )
+
+    if claim.status not in ClaimStatus:
+        issues.append(
+            _issue(
+                "invalid_claim_status",
+                f"Unknown claim status {claim.status!r}.",
+            )
+        )
+
+    seen_evidence: set[str] = set()
+    for i, evidence_id in enumerate(claim.evidence_ids):
+        if not is_evidence_id(evidence_id):
+            issues.append(
+                _issue(
+                    "invalid_evidence_reference",
+                    f"claim.evidence_ids[{i}] must be a canonical ERIE "
+                    f"evidence identity, got {evidence_id!r}.",
+                )
+            )
+        if evidence_id in seen_evidence:
+            issues.append(
+                _issue(
+                    "duplicate_evidence_reference",
+                    f"claim.evidence_ids contains duplicate {evidence_id!r}.",
+                )
+            )
+        seen_evidence.add(evidence_id)
+
+    if tuple(sorted(claim.evidence_ids)) != claim.evidence_ids:
+        issues.append(
+            _issue(
+                "evidence_ids_not_ordered",
+                "claim.evidence_ids must be in deterministic sorted order.",
+            )
+        )
+
+    seen_sources: set[str] = set()
+    for i, source_id in enumerate(claim.source_ids):
+        if not _is_source_id(source_id):
+            issues.append(
+                _issue(
+                    "invalid_source_reference",
+                    f"claim.source_ids[{i}] must be an 'evidence_source_' id.",
+                )
+            )
+        if source_id in seen_sources:
+            issues.append(
+                _issue(
+                    "duplicate_source_reference",
+                    f"claim.source_ids contains duplicate {source_id!r}.",
+                )
+            )
+        seen_sources.add(source_id)
+
+    if tuple(sorted(claim.source_ids)) != claim.source_ids:
+        issues.append(
+            _issue(
+                "source_ids_not_ordered",
+                "claim.source_ids must be in deterministic sorted order.",
+            )
+        )
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
 def validate_timeline_event(
     event: TimelineEvent | None,
 ) -> ValidationResult:
@@ -615,6 +784,14 @@ def validate_timeline_event(
             _issue(
                 "invalid_finding_reference",
                 "finding_id must be a 'finding_' id when set.",
+            )
+        )
+
+    if event.claim_id and not is_claim_id(event.claim_id):
+        issues.append(
+            _issue(
+                "invalid_claim_reference",
+                "claim_id must be a 'claim_' id when set.",
             )
         )
 

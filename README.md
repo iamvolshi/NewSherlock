@@ -99,6 +99,16 @@ owns them. No application code lives inside the ERIE repository.
   - Draft/active/closed lifecycle; every operation records a timeline event
   - Validation enforces deterministic ids, valid status, canonical evidence,
     existing sources, duplicate rejection, and store consistency
+- Claims (OCME-012) — Complete
+  - Investigator-owned factual assertions: `create_claim`, `update_claim`,
+    `attach_evidence_to_claim`/`detach`, `attach_source_to_claim`/`detach`,
+    `close_claim`, `inspect`/`list`
+  - Findings reference Claims (`attach_claim_to_finding`/`detach`); Claims
+    reference evidence — evidence is observed, Claims are asserted, Findings
+    conclude
+  - Claims reference canonical ERIE evidence and Sherlock Sources only; never
+    embed ERIE Evidence
+  - Every operation records a timeline event; draft/active/closed lifecycle
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -126,14 +136,17 @@ python -m sherlock investigate \
   --list-events --inspect-timeline --validate-timeline
 ```
 
-Record an investigator conclusion and support it with evidence:
+Record a factual assertion, support it with evidence, and build a finding upon it:
 
 ```
 python -m sherlock investigate \
   --evidence "ledger shows a transfer" \
-  --create-finding "The ledger was altered." \
-  --finding-evidence "canonical_..." \
-  --list-findings --inspect-finding --close-finding
+  --create-claim "The transfer occurred." \
+  --claim-evidence "canonical_..." \
+  --create-finding "The account was altered." \
+  --finding-claim "claim_..." \
+  --list-claims --inspect-claim --close-claim \
+  --list-findings
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

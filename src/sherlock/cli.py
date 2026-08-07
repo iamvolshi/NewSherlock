@@ -11,6 +11,13 @@ import argparse
 import sys
 
 from sherlock.binding import shutdown, start, status
+from sherlock.claims import (
+    attach_evidence_to_claim,
+    close_claim,
+    create_claim,
+    inspect_claim,
+    list_claims,
+)
 from sherlock.evidence import (
     inspect_evidence,
     register_investigator_evidence,
@@ -19,6 +26,7 @@ from sherlock.evidence import (
 )
 from sherlock.exceptions import SherlockError, SherlockValidationError
 from sherlock.findings import (
+    attach_claim_to_finding,
     attach_evidence_to_finding,
     close_finding,
     create_finding,
@@ -245,6 +253,45 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Close the active finding.",
     )
+    investigate.add_argument(
+        "--create-claim",
+        action="append",
+        default=[],
+        metavar="STATEMENT",
+        help=(
+            "Create an investigator claim (becomes the active claim). "
+            "Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--claim-evidence",
+        action="append",
+        default=[],
+        metavar="EVIDENCE_ID",
+        help="Attach evidence to the active claim. Repeatable.",
+    )
+    investigate.add_argument(
+        "--finding-claim",
+        action="append",
+        default=[],
+        metavar="CLAIM_ID",
+        help="Attach a claim to the active finding. Repeatable.",
+    )
+    investigate.add_argument(
+        "--list-claims",
+        action="store_true",
+        help="Print the ordered claim identities in the workspace.",
+    )
+    investigate.add_argument(
+        "--inspect-claim",
+        action="store_true",
+        help="Print a status summary of the active claim.",
+    )
+    investigate.add_argument(
+        "--close-claim",
+        action="store_true",
+        help="Close the active claim.",
+    )
     return parser
 
 
@@ -271,13 +318,25 @@ def _ordered_evidence_ops(argv: list[str] | None) -> list[tuple[str, str]]:
         return ops
     i = 0
     while i < len(argv):
-        if argv[i] in ("--create-source", "--evidence", "--register-file", "--create-finding", "--finding-evidence"):
+        if argv[i] in (
+            "--create-source",
+            "--evidence",
+            "--register-file",
+            "--create-finding",
+            "--finding-evidence",
+            "--create-claim",
+            "--claim-evidence",
+            "--finding-claim",
+        ):
             mapping = {
                 "--create-source": "create_source",
                 "--evidence": "evidence",
                 "--register-file": "file",
                 "--create-finding": "finding",
                 "--finding-evidence": "finding_evidence",
+                "--create-claim": "claim",
+                "--claim-evidence": "claim_evidence",
+                "--finding-claim": "finding_claim",
             }
             op = mapping[argv[i]]
             i += 1
@@ -316,6 +375,7 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
     print(f"sherlock: opened {inspect_investigation(context)}")
 
     active_finding: str | None = None
+    active_claim: str | None = None
     try:
         for op, value in _ordered_evidence_ops(argv):
             if op == "create_source":
@@ -363,6 +423,26 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                     )
                 context = attach_evidence_to_finding(context, active_finding, value)
                 print(f"sherlock: attached evidence {value} to finding {active_finding}")
+            elif op == "claim":
+                before_claims = set(list_claims(context))
+                context = create_claim(context, value)
+                new_claims = set(list_claims(context)) - before_claims
+                active_claim = new_claims.pop()
+                print(f"sherlock: created claim {active_claim}")
+            elif op == "claim_evidence":
+                if active_claim is None:
+                    raise SherlockValidationError(
+                        "no active claim to attach evidence to."
+                    )
+                context = attach_evidence_to_claim(context, active_claim, value)
+                print(f"sherlock: attached evidence {value} to claim {active_claim}")
+            elif op == "finding_claim":
+                if active_finding is None:
+                    raise SherlockValidationError(
+                        "no active finding to attach a claim to."
+                    )
+                context = attach_claim_to_finding(context, active_finding, value)
+                print(f"sherlock: attached claim {value} to finding {active_finding}")
         for evidence_id in args.retrieve:
             evidence = retrieve_evidence(context, evidence_id)
             print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
@@ -430,6 +510,13 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
         if args.close_finding and active_finding is not None:
             context = close_finding(context, active_finding)
             print(f"sherlock: closed finding {active_finding}")
+        if args.list_claims:
+            print(f"sherlock: claims: {list_claims(context)}")
+        if args.inspect_claim and active_claim is not None:
+            print(f"sherlock: {inspect_claim(context, active_claim)}")
+        if args.close_claim and active_claim is not None:
+            context = close_claim(context, active_claim)
+            print(f"sherlock: closed claim {active_claim}")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)
