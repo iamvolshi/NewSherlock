@@ -37,6 +37,11 @@ owns them. No application code lives inside the ERIE repository.
   - Binds to ERIE Platform, Application Host, and Application Runtime through
     public interfaces only
   - Application startup, ERIE runtime context, validation, and clean shutdown
+- Investigation Context (OCME-003) — Complete
+  - Open/inspect/close an investigation context backed by real ERIE
+    investigation and session objects (`sherlock investigate`)
+  - Sherlock workspace references ERIE `investigation_`/`session_` ids only
+  - Complete-boundary validation; deterministic and immutable
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -45,6 +50,12 @@ Start Sherlock bound to ERIE, verify its binding, then shut down cleanly:
 
 ```
 python -m sherlock run
+```
+
+Open an ERIE-backed investigation context (start, open, inspect, close, shut down):
+
+```
+python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

@@ -72,6 +72,13 @@ from sherlock.identity import (
     normalize_application_name,
     sherlock_identity,
 )
+from sherlock.investigation import (
+    InvestigationContext,
+    close_investigation,
+    inspect_investigation,
+    open_investigation,
+    validate_investigation_context,
+)
 from sherlock.lifecycle import (
     add_workspace,
     change_configuration,
@@ -110,6 +117,12 @@ __all__ = [
     "status",
     "is_running",
     "is_stopped",
+    # Investigation
+    "InvestigationContext",
+    "open_investigation",
+    "inspect_investigation",
+    "close_investigation",
+    "validate_investigation_context",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

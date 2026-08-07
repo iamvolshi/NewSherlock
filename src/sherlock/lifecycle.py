@@ -46,6 +46,8 @@ __all__ = [
     "create_identity",
     "add_workspace",
     "remove_workspace",
+    "attach_investigation",
+    "clear_active_session",
     "change_configuration",
     "update_profile",
     "derive_summary",
@@ -110,6 +112,12 @@ def _find_workspace(
     raise UnknownWorkspaceError(
         f"workspace {workspace_id!r} is not in this application."
     )
+
+
+def _append_unique(values: tuple[str, ...], value: str) -> tuple[str, ...]:
+    if value in values:
+        return values
+    return values + (value,)
 
 
 def create_application(
@@ -233,6 +241,116 @@ def remove_workspace(
             configuration=configuration,
         )
     )
+
+
+def attach_investigation(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    investigation_id: str,
+    session_id: str,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with an investigation bound.
+
+    Associates the given ``investigation_id`` with the workspace (appending it
+    to ``investigation_ids`` if not already present) and sets ``session_id`` as
+    the workspace's active session.
+
+    The workspace references ERIE investigation/session identities only; it
+    never duplicates their semantics.
+
+    Raises :class:`SherlockValidationError` for invalid reference ids and
+    :class:`UnknownWorkspaceError` when the workspace is not present.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot attach an investigation to None.")
+
+    _find_workspace(application, workspace_id)
+
+    if not investigation_id or not str(investigation_id).startswith("investigation_"):
+        raise SherlockValidationError(
+            "investigation_id must be an 'investigation_' id."
+        )
+    if not session_id or not str(session_id).startswith("session_"):
+        raise SherlockValidationError("session_id must be a 'session_' id.")
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                investigation_ids=_append_unique(
+                    _find_workspace(application, workspace_id).investigation_ids,
+                    investigation_id,
+                ),
+                active_session_id=session_id,
+            ),
+        )
+    )
+
+
+def clear_active_session(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with the active session cleared.
+
+    Removes the workspace's ``active_session_id`` while preserving its
+    ``investigation_ids`` (historical investigation references are never
+    rewritten when an investigation context is closed).
+
+    Raises :class:`UnknownWorkspaceError` when the workspace is not present.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot clear a session on None.")
+
+    _find_workspace(application, workspace_id)
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                active_session_id="",
+            ),
+        )
+    )
+
+
+def _with_workspace(
+    workspaces: tuple[SherlockWorkspace, ...],
+    workspace_id: str,
+    *,
+    investigation_ids: tuple[str, ...] | None = None,
+    active_session_id: str | None = None,
+) -> tuple[SherlockWorkspace, ...]:
+    """Return ``workspaces`` with the selected workspace rebuilt with overrides."""
+    updated: list[SherlockWorkspace] = []
+    for workspace in workspaces:
+        if workspace.workspace_id != workspace_id:
+            updated.append(workspace)
+            continue
+        updated.append(
+            SherlockWorkspace(
+                workspace_id=workspace.workspace_id,
+                workspace_name=workspace.workspace_name,
+                investigation_ids=(
+                    investigation_ids
+                    if investigation_ids is not None
+                    else workspace.investigation_ids
+                ),
+                active_session_id=(
+                    active_session_id
+                    if active_session_id is not None
+                    else workspace.active_session_id
+                ),
+                metadata=dict(workspace.metadata),
+            )
+        )
+    return tuple(updated)
 
 
 def change_configuration(
