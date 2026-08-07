@@ -10,7 +10,14 @@ from __future__ import annotations
 import argparse
 import sys
 
+from erie.evidence import canonical_id as evidence_canonical_id
+
 from sherlock.binding import shutdown, start, status
+from sherlock.evidence import (
+    attach_evidence,
+    detach_evidence,
+    inspect_evidence,
+)
 from sherlock.exceptions import SherlockError
 from sherlock.investigation import (
     close_investigation,
@@ -69,6 +76,26 @@ def _build_parser() -> argparse.ArgumentParser:
         default="default",
         help="ERIE investigation name (default: default).",
     )
+    investigate.add_argument(
+        "--evidence",
+        action="append",
+        default=[],
+        metavar="DESCRIPTOR",
+        help=(
+            "Attach evidence by deriving a canonical ERIE evidence identity "
+            "from DESCRIPTOR. Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--detach-evidence",
+        action="append",
+        default=[],
+        metavar="EVIDENCE_ID",
+        help=(
+            "Detach evidence by canonical ERIE evidence identity after "
+            "attaching. Repeatable."
+        ),
+    )
     return parser
 
 
@@ -108,6 +135,24 @@ def _investigate(args: argparse.Namespace) -> int:
         return 1
 
     print(f"sherlock: opened {inspect_investigation(context)}")
+
+    try:
+        for descriptor in args.evidence:
+            evidence_id = evidence_canonical_id(descriptor)
+            context = attach_evidence(context, evidence_id)
+            print(f"sherlock: attached {evidence_id}")
+        print(f"sherlock: {inspect_evidence(context)}")
+        for evidence_id in args.detach_evidence:
+            context = detach_evidence(context, evidence_id)
+            print(f"sherlock: detached {evidence_id}")
+        if args.detach_evidence:
+            print(f"sherlock: {inspect_evidence(context)}")
+    except SherlockError as exc:
+        print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
+        close_investigation(context)
+        shutdown(binding)
+        return 1
+
     context = close_investigation(context)
     print(f"sherlock: closed {inspect_investigation(context)}")
 

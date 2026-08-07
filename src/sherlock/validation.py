@@ -31,6 +31,7 @@ from sherlock.models import (
 __all__ = [
     "ValidationIssue",
     "ValidationResult",
+    "is_evidence_id",
     "compute_summary",
     "validate_sherlock_application",
     "validate_sherlock_identity",
@@ -110,6 +111,19 @@ def _is_strategy_id(sid: str | None) -> bool:
 
 def _is_specialist_id(sid: str | None) -> bool:
     return bool(sid) and isinstance(sid, str) and sid.startswith("specialist_")
+
+
+def is_evidence_id(eid: str | None) -> bool:
+    """True if ``eid`` is a canonical ERIE evidence identity.
+
+    Accepts the deterministic evidence entity identities ERIE produces
+    (``artifact_`` for a raw artifact and ``canonical_`` for a deduplicated
+    canonical artifact). A ``source_`` id identifies a source, not evidence, so
+    it is not accepted.
+    """
+    return bool(eid) and isinstance(eid, str) and (
+        eid.startswith("artifact_") or eid.startswith("canonical_")
+    )
 
 
 def compute_summary(application: SherlockApplication) -> SherlockSummary:
@@ -285,6 +299,33 @@ def validate_sherlock_workspace(
             _issue(
                 "invalid_session_reference",
                 "active_session_id must be a 'session_' id.",
+            )
+        )
+
+    seen_evidence: set[str] = set()
+    for i, evidence_id in enumerate(workspace.evidence_ids):
+        if not is_evidence_id(evidence_id):
+            issues.append(
+                _issue(
+                    "invalid_evidence_reference",
+                    f"evidence_ids[{i}] must be a canonical ERIE evidence "
+                    f"identity, got {evidence_id!r}.",
+                )
+            )
+        if evidence_id in seen_evidence:
+            issues.append(
+                _issue(
+                    "duplicate_evidence_reference",
+                    f"evidence_ids contains duplicate {evidence_id!r}.",
+                )
+            )
+        seen_evidence.add(evidence_id)
+
+    if tuple(sorted(workspace.evidence_ids)) != workspace.evidence_ids:
+        issues.append(
+            _issue(
+                "evidence_ids_not_ordered",
+                "evidence_ids must be in deterministic sorted order.",
             )
         )
 

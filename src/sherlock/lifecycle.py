@@ -48,6 +48,8 @@ __all__ = [
     "remove_workspace",
     "attach_investigation",
     "clear_active_session",
+    "add_evidence_reference",
+    "remove_evidence_reference",
     "change_configuration",
     "update_profile",
     "derive_summary",
@@ -320,12 +322,98 @@ def clear_active_session(
     )
 
 
+def add_evidence_reference(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    evidence_id: str,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with an evidence reference added.
+
+    Appends the canonical ERIE evidence identity to the workspace's
+    ``evidence_ids``, preserving deterministic sorted order and rejecting
+    duplicates.
+
+    Raises :class:`SherlockValidationError` for an invalid evidence identity and
+    :class:`UnknownWorkspaceError` when the workspace is not present.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot add evidence to None.")
+
+    workspace = _find_workspace(application, workspace_id)
+
+    from sherlock.validation import is_evidence_id
+
+    if not is_evidence_id(evidence_id):
+        raise SherlockValidationError(
+            "evidence_id must be a canonical ERIE evidence identity "
+            "(an 'artifact_' or 'canonical_' id)."
+        )
+
+    evidence_ids = workspace.evidence_ids
+    if evidence_id in evidence_ids:
+        return application
+
+    evidence_ids = tuple(sorted(evidence_ids + (evidence_id,)))
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                evidence_ids=evidence_ids,
+            ),
+        )
+    )
+
+
+def remove_evidence_reference(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    evidence_id: str,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with an evidence reference removed.
+
+    Removes the canonical ERIE evidence identity from the workspace's
+    ``evidence_ids``, preserving deterministic sorted order. Idempotent: removing
+    an absent reference returns the application unchanged.
+
+    Raises :class:`UnknownWorkspaceError` when the workspace is not present.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot remove evidence from None.")
+
+    _find_workspace(application, workspace_id)
+
+    workspace = _find_workspace(application, workspace_id)
+    if evidence_id not in workspace.evidence_ids:
+        return application
+
+    evidence_ids = tuple(
+        candidate for candidate in workspace.evidence_ids if candidate != evidence_id
+    )
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                evidence_ids=evidence_ids,
+            ),
+        )
+    )
+
+
 def _with_workspace(
     workspaces: tuple[SherlockWorkspace, ...],
     workspace_id: str,
     *,
     investigation_ids: tuple[str, ...] | None = None,
     active_session_id: str | None = None,
+    evidence_ids: tuple[str, ...] | None = None,
 ) -> tuple[SherlockWorkspace, ...]:
     """Return ``workspaces`` with the selected workspace rebuilt with overrides."""
     updated: list[SherlockWorkspace] = []
@@ -346,6 +434,11 @@ def _with_workspace(
                     active_session_id
                     if active_session_id is not None
                     else workspace.active_session_id
+                ),
+                evidence_ids=(
+                    evidence_ids
+                    if evidence_ids is not None
+                    else workspace.evidence_ids
                 ),
                 metadata=dict(workspace.metadata),
             )

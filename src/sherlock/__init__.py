@@ -49,6 +49,13 @@ from sherlock.contracts import (
     get_application,
     upsert_application,
 )
+from sherlock.evidence import (
+    attach_evidence,
+    detach_evidence,
+    evidence_count,
+    inspect_evidence,
+    list_evidence,
+)
 from sherlock.exceptions import (
     DuplicateWorkspaceError,
     SherlockError,
@@ -123,6 +130,12 @@ __all__ = [
     "inspect_investigation",
     "close_investigation",
     "validate_investigation_context",
+    # Evidence
+    "attach_evidence",
+    "detach_evidence",
+    "list_evidence",
+    "inspect_evidence",
+    "evidence_count",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

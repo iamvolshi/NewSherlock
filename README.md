@@ -42,6 +42,11 @@ owns them. No application code lives inside the ERIE repository.
     investigation and session objects (`sherlock investigate`)
   - Sherlock workspace references ERIE `investigation_`/`session_` ids only
   - Complete-boundary validation; deterministic and immutable
+- Evidence Workspace (OCME-004) — Complete
+  - Attach/detach/inspect/list canonical ERIE evidence references in a workspace
+  - Sherlock stores references only (canonical `artifact_`/`canonical_` ids);
+    ERIE remains the source of truth for evidence
+  - Duplicate rejection, deterministic ordering, explicit validation
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -56,6 +61,14 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 
 ```
 python -m sherlock investigate --workspace default --investigation "case name"
+```
+
+Attach and manage canonical ERIE evidence references in the investigation:
+
+```
+python -m sherlock investigate \
+  --evidence "bank statement Jan" --evidence "ledger excerpt" \
+  --detach-evidence "canonical_..."
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

@@ -48,6 +48,7 @@ class SherlockWorkspace:
     workspace_name: str
     investigation_ids: tuple[str, ...] = ()
     active_session_id: str = ""
+    evidence_ids: tuple[str, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
