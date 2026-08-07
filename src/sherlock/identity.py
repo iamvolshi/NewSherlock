@@ -1,0 +1,138 @@
+"""Deterministic Sherlock application identity.
+
+ERIE-authoritative identity strategy — Sherlock identities are derived from
+names and application ids + schema version, never from execution state:
+
+  - ``sherlock_id = "sherlock_" + sha256(application_name + "|" + schema_version)[:16]``
+  - ``workspace_id = "workspace_" + sha256(workspace_name + "|" + application_id)[:16]``
+  - ``profile_id = "profile_" + sha256(application_id + "|" + schema_version)[:16]``
+
+No UUIDs, no execution timestamps, no runtime state, no randomness participate
+in identity. Results are reproducible from identical inputs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+from sherlock.exceptions import SherlockValidationError
+from sherlock.models import SherlockIdentity
+
+__all__ = [
+    "IDENTITY_HASH_LENGTH",
+    "SHERLOCK_PREFIX",
+    "WORKSPACE_PREFIX",
+    "PROFILE_PREFIX",
+    "SEPARATOR",
+    "SCHEMA_VERSION",
+    "canonical_sherlock_id",
+    "canonical_workspace_id",
+    "canonical_profile_id",
+    "sherlock_identity",
+    "is_sherlock_id",
+    "is_workspace_id",
+    "is_profile_id",
+    "normalize_application_name",
+    "SherlockIdentity",
+]
+
+IDENTITY_HASH_LENGTH = 16
+SHERLOCK_PREFIX = "sherlock_"
+WORKSPACE_PREFIX = "workspace_"
+PROFILE_PREFIX = "profile_"
+SCHEMA_VERSION = 1
+SEPARATOR = "|"
+
+
+def _sha256_hex(data: str) -> str:
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def _truncate(digest: str, length: int = IDENTITY_HASH_LENGTH) -> str:
+    return digest[:length]
+
+
+def is_sherlock_id(sid: str | None) -> bool:
+    """True if ``sid`` looks like a Sherlock application id (``sherlock_``)."""
+    return bool(sid) and isinstance(sid, str) and sid.startswith(SHERLOCK_PREFIX)
+
+
+def is_workspace_id(wid: str | None) -> bool:
+    """True if ``wid`` looks like a workspace id (``workspace_``)."""
+    return bool(wid) and isinstance(wid, str) and wid.startswith(WORKSPACE_PREFIX)
+
+
+def is_profile_id(pid: str | None) -> bool:
+    """True if ``pid`` looks like a profile id (``profile_``)."""
+    return bool(pid) and isinstance(pid, str) and pid.startswith(PROFILE_PREFIX)
+
+
+def normalize_application_name(application_name: str | None) -> str:
+    """Normalize an application name for identity derivation."""
+    if not application_name:
+        return ""
+    return str(application_name).strip()
+
+
+def canonical_sherlock_id(
+    application_name: str,
+    *,
+    schema_version: int = SCHEMA_VERSION,
+) -> str:
+    """Deterministic Sherlock application id from name + schema version."""
+    normalized_name = normalize_application_name(application_name)
+
+    if not normalized_name:
+        raise SherlockValidationError(
+            "Application name is required for sherlock_id derivation."
+        )
+
+    payload = f"{normalized_name}{SEPARATOR}{schema_version}"
+    return f"{SHERLOCK_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_workspace_id(workspace_name: str, application_id: str) -> str:
+    """Deterministic workspace id from workspace name + application id."""
+    normalized_name = normalize_application_name(workspace_name)
+
+    if not normalized_name:
+        raise SherlockValidationError(
+            "Workspace name is required for workspace_id derivation."
+        )
+    if not is_sherlock_id(application_id):
+        raise SherlockValidationError(
+            "Workspace identity requires a 'sherlock_' application id."
+        )
+
+    payload = f"{normalized_name}{SEPARATOR}{application_id}"
+    return f"{WORKSPACE_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_profile_id(
+    application_id: str,
+    *,
+    schema_version: int = SCHEMA_VERSION,
+) -> str:
+    """Deterministic profile id from application id + schema version."""
+    if not is_sherlock_id(application_id):
+        raise SherlockValidationError(
+            "Profile identity requires a 'sherlock_' application id."
+        )
+
+    payload = f"{application_id}{SEPARATOR}{schema_version}"
+    return f"{PROFILE_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def sherlock_identity(
+    application_name: str,
+    *,
+    schema_version: int = SCHEMA_VERSION,
+) -> SherlockIdentity:
+    """Compute the deterministic identity bundle for a Sherlock application."""
+    return SherlockIdentity(
+        application_id=canonical_sherlock_id(
+            application_name,
+            schema_version=schema_version,
+        ),
+        application_name=normalize_application_name(application_name),
+    )

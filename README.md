@@ -1,0 +1,51 @@
+# Sherlock
+
+> **Sherlock — Epistemic investigation application.**
+>
+> **Powered by ERIE.**
+
+Sherlock is the flagship application built on ERIE, the Epistemic Reasoning &
+Investigation Engine. It is an application, not the platform. It consumes
+ERIE through stable interfaces — it never modifies ERIE.
+
+## Relationship to ERIE
+
+```
+Sherlock
+        │
+────────────────────────────────────
+ERIE Platform
+────────────────────────────────────
+ERIE Runtime
+────────────────────────────────────
+ERIE Engine
+```
+
+Sherlock owns application semantics only. A Sherlock application references a
+Platform, an Application Host, and an Application Runtime by id — it never
+owns them. No application code lives inside the ERIE repository.
+
+## Status
+
+- Sherlock Application Foundation — Complete
+  - Deterministic identity (`sherlock_`/`workspace_`/`profile_` ids)
+  - Immutable application models
+  - Pure lifecycle operations
+  - Non-raising validation
+- Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
+
+## Repository Layout
+
+```
+README.md        entry point
+LICENSE
+.gitignore
+pyproject.toml   package manifest
+src/sherlock/    application source (package root)
+tests/           all tests
+```
+
+## License
+
+Closed-source proprietary. All rights reserved. Commercial licensing only.
+See [LICENSE](LICENSE).

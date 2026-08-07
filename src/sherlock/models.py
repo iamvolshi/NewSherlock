@@ -1,0 +1,142 @@
+"""Sherlock-domain models.
+
+Sherlock is the first ERIE application: a canonical investigative application
+built on the frozen ERIE Engine v1.0, Runtime v1.0, and Platform v1.0. Sherlock
+consumes them — it never modifies them.
+
+Sherlock owns application semantics only. A :class:`SherlockApplication`
+references a Platform, an Application Host, and an Application Runtime by id,
+and owns descriptive configuration, workspaces, and a capability profile.
+Sherlock never owns Engine objects, never owns Runtime objects, and never
+executes anything.
+
+All models are frozen dataclasses with ``__post_init__`` bounds checking.
+Identity never depends on UUIDs, timestamps, runtime state, or randomness.
+Configuration, workspaces, and profiles are descriptive only — they never
+perform configuration, never instantiate services, and never invoke the
+Platform or the Runtime.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class SherlockConfiguration:
+    """Descriptive application configuration.
+
+    Configuration is descriptive only — it never configures services.
+    """
+
+    default_workspace: str = ""
+    enabled_modules: tuple[str, ...] = ()
+    enabled_specialists: tuple[str, ...] = ()
+    default_strategy: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SherlockWorkspace:
+    """One investigative workspace.
+
+    Workspaces own references only — no investigation copies.
+    """
+
+    workspace_id: str
+    workspace_name: str
+    investigation_ids: tuple[str, ...] = ()
+    active_session_id: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.workspace_id or not str(self.workspace_id).strip():
+            raise ValueError("SherlockWorkspace.workspace_id is required.")
+        if not self.workspace_name or not str(self.workspace_name).strip():
+            raise ValueError("SherlockWorkspace.workspace_name is required.")
+
+
+@dataclass(frozen=True)
+class SherlockProfile:
+    """Sherlock capabilities: references Capability and Objective ids only."""
+
+    profile_id: str
+    supported_capabilities: tuple[str, ...] = ()
+    supported_objectives: tuple[str, ...] = ()
+    supported_workflows: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.profile_id or not str(self.profile_id).strip():
+            raise ValueError("SherlockProfile.profile_id is required.")
+
+
+@dataclass(frozen=True)
+class SherlockSummary:
+    """Immutable, derived summary of a Sherlock application."""
+
+    application_id: str = ""
+    workspace_count: int = 0
+    investigation_count: int = 0
+    active_session_count: int = 0
+    enabled_module_count: int = 0
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        for name in (
+            "workspace_count",
+            "investigation_count",
+            "active_session_count",
+            "enabled_module_count",
+        ):
+            val = getattr(self, name)
+            if val < 0:
+                raise ValueError(
+                    f"SherlockSummary.{name} must be non-negative, got {val}."
+                )
+
+
+@dataclass(frozen=True)
+class SherlockIdentity:
+    """The deterministic identity bundle for a Sherlock application.
+
+    ``application_id`` is derived from the application name + schema version.
+    Never a UUID, timestamp, runtime state, or randomness.
+    """
+
+    application_id: str
+    application_name: str
+
+
+@dataclass(frozen=True)
+class SherlockApplication:
+    """A complete, immutable representation of one Sherlock application.
+
+    References a Platform, an Application Host, and an Application Runtime by
+    id. Sherlock owns application semantics only — it never modifies the
+    Platform, the Runtime, or the Engine.
+    """
+
+    application_id: str
+    application_name: str
+    platform_id: str
+    host_id: str
+    runtime_id: str
+    configuration: SherlockConfiguration = field(default_factory=SherlockConfiguration)
+    workspaces: tuple[SherlockWorkspace, ...] = ()
+    profile: SherlockProfile | None = None
+    summary: SherlockSummary = field(default_factory=SherlockSummary)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __str__(self) -> str:
+        return self.application_id
+
+
+__all__ = [
+    "SherlockApplication",
+    "SherlockConfiguration",
+    "SherlockIdentity",
+    "SherlockProfile",
+    "SherlockSummary",
+    "SherlockWorkspace",
+]

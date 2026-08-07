@@ -1,0 +1,522 @@
+"""Sherlock-domain validation.
+
+Application invariants only. No infrastructure validation. Validation
+recomputes deterministic identity and checks structural invariants: valid
+platform/host/runtime references, unique workspaces, workspace integrity,
+profile consistency, and summary consistency.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from sherlock.identity import (
+    canonical_profile_id as _canonical_profile_id,
+)
+from sherlock.identity import (
+    canonical_sherlock_id as _canonical_sherlock_id,
+)
+from sherlock.identity import (
+    canonical_workspace_id as _canonical_workspace_id,
+)
+from sherlock.models import (
+    SherlockApplication,
+    SherlockConfiguration,
+    SherlockIdentity,
+    SherlockProfile,
+    SherlockSummary,
+    SherlockWorkspace,
+)
+
+__all__ = [
+    "ValidationIssue",
+    "ValidationResult",
+    "compute_summary",
+    "validate_sherlock_application",
+    "validate_sherlock_identity",
+    "validate_sherlock_configuration",
+    "validate_sherlock_workspace",
+    "validate_sherlock_profile",
+    "validate_sherlock_summary",
+]
+
+
+@dataclass(frozen=True)
+class ValidationIssue:
+    """A single validation finding."""
+
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class ValidationResult:
+    """Outcome of validating a Sherlock object."""
+
+    valid: bool
+    issues: tuple[ValidationIssue, ...] = field(default_factory=tuple)
+
+    def __bool__(self) -> bool:
+        return self.valid
+
+    @classmethod
+    def ok(cls) -> ValidationResult:
+        return cls(valid=True)
+
+    @classmethod
+    def fail(cls, *issues: ValidationIssue) -> ValidationResult:
+        return cls(valid=False, issues=tuple(issues))
+
+
+def _issue(code: str, message: str) -> ValidationIssue:
+    return ValidationIssue(code=code, message=message)
+
+
+def _is_platform_id(pid: str | None) -> bool:
+    return bool(pid) and isinstance(pid, str) and pid.startswith("platform_")
+
+
+def _is_host_id(hid: str | None) -> bool:
+    return bool(hid) and isinstance(hid, str) and hid.startswith("host_")
+
+
+def _is_runtime_id(rid: str | None) -> bool:
+    return bool(rid) and isinstance(rid, str) and rid.startswith("application_runtime_")
+
+
+def _is_investigation_id(iid: str | None) -> bool:
+    return bool(iid) and isinstance(iid, str) and iid.startswith("investigation_")
+
+
+def _is_session_id(sid: str | None) -> bool:
+    return bool(sid) and isinstance(sid, str) and sid.startswith("session_")
+
+
+def _is_capability_id(cid: str | None) -> bool:
+    return bool(cid) and isinstance(cid, str) and cid.startswith("capability_")
+
+
+def _is_objective_id(oid: str | None) -> bool:
+    return bool(oid) and isinstance(oid, str) and oid.startswith("objective_")
+
+
+def _is_workflow_id(wid: str | None) -> bool:
+    return bool(wid) and isinstance(wid, str) and wid.startswith("workflow_")
+
+
+def _is_strategy_id(sid: str | None) -> bool:
+    return bool(sid) and isinstance(sid, str) and sid.startswith("strategy_")
+
+
+def _is_specialist_id(sid: str | None) -> bool:
+    return bool(sid) and isinstance(sid, str) and sid.startswith("specialist_")
+
+
+def compute_summary(application: SherlockApplication) -> SherlockSummary:
+    """Derive the application summary deterministically."""
+    investigation_count = sum(
+        len(workspace.investigation_ids) for workspace in application.workspaces
+    )
+    active_session_count = sum(
+        1 for workspace in application.workspaces if workspace.active_session_id
+    )
+    return SherlockSummary(
+        application_id=application.application_id,
+        workspace_count=len(application.workspaces),
+        investigation_count=investigation_count,
+        active_session_count=active_session_count,
+        enabled_module_count=len(application.configuration.enabled_modules),
+    )
+
+
+def validate_sherlock_identity(
+    identity: SherlockIdentity | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockIdentity`."""
+    if identity is None:
+        return ValidationResult.fail(
+            _issue("missing_identity", "SherlockIdentity must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    from sherlock.identity import is_sherlock_id
+
+    if not is_sherlock_id(identity.application_id):
+        issues.append(
+            _issue(
+                "invalid_application_id",
+                "application_id must be a 'sherlock_' id.",
+            )
+        )
+
+    if not identity.application_name or not str(identity.application_name).strip():
+        issues.append(
+            _issue(
+                "missing_application_name",
+                "application_name must be non-empty.",
+            )
+        )
+
+    if identity.application_name and str(identity.application_name).strip():
+        expected = _canonical_sherlock_id(identity.application_name)
+        if identity.application_id != expected:
+            issues.append(
+                _issue(
+                    "application_id_mismatch",
+                    f"application_id {identity.application_id!r} does not match "
+                    f"deterministic id {expected!r}.",
+                )
+            )
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
+def validate_sherlock_configuration(
+    configuration: SherlockConfiguration | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockConfiguration`: refs and uniqueness."""
+    if configuration is None:
+        return ValidationResult.fail(
+            _issue("missing_configuration", "SherlockConfiguration must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    if (
+        configuration.default_workspace
+        and not configuration.default_workspace.startswith("workspace_")
+    ):
+        issues.append(
+            _issue(
+                "invalid_default_workspace",
+                "default_workspace must be a 'workspace_' id.",
+            )
+        )
+
+    seen_modules: set[str] = set()
+    for i, module in enumerate(configuration.enabled_modules):
+        if not module or not str(module).strip():
+            issues.append(
+                _issue(
+                    "invalid_enabled_module",
+                    f"enabled_modules[{i}] must be non-empty.",
+                )
+            )
+        if module in seen_modules:
+            issues.append(
+                _issue(
+                    "duplicate_enabled_module",
+                    f"enabled_modules contains duplicate {module!r}.",
+                )
+            )
+        seen_modules.add(module)
+
+    seen_specialists: set[str] = set()
+    for i, specialist in enumerate(configuration.enabled_specialists):
+        if not _is_specialist_id(specialist):
+            issues.append(
+                _issue(
+                    "invalid_enabled_specialist",
+                    f"enabled_specialists[{i}] must be a 'specialist_' id.",
+                )
+            )
+        if specialist in seen_specialists:
+            issues.append(
+                _issue(
+                    "duplicate_enabled_specialist",
+                    f"enabled_specialists contains duplicate {specialist!r}.",
+                )
+            )
+        seen_specialists.add(specialist)
+
+    if configuration.default_strategy and not _is_strategy_id(
+        configuration.default_strategy
+    ):
+        issues.append(
+            _issue(
+                "invalid_default_strategy",
+                "default_strategy must be a 'strategy_' id.",
+            )
+        )
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
+def validate_sherlock_workspace(
+    workspace: SherlockWorkspace | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockWorkspace`: identity and references."""
+    if workspace is None:
+        return ValidationResult.fail(
+            _issue("missing_workspace", "SherlockWorkspace must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    if not workspace.workspace_id or not str(workspace.workspace_id).strip():
+        issues.append(
+            _issue(
+                "missing_workspace_id",
+                "workspace_id must be non-empty.",
+            )
+        )
+
+    if not workspace.workspace_name or not str(workspace.workspace_name).strip():
+        issues.append(
+            _issue(
+                "missing_workspace_name",
+                "workspace_name must be non-empty.",
+            )
+        )
+
+    for i, investigation_id in enumerate(workspace.investigation_ids):
+        if not _is_investigation_id(investigation_id):
+            issues.append(
+                _issue(
+                    "invalid_investigation_reference",
+                    f"investigation_ids[{i}] has an invalid reference "
+                    f"{investigation_id!r}.",
+                )
+            )
+
+    if workspace.active_session_id and not _is_session_id(workspace.active_session_id):
+        issues.append(
+            _issue(
+                "invalid_session_reference",
+                "active_session_id must be a 'session_' id.",
+            )
+        )
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
+def validate_sherlock_profile(
+    profile: SherlockProfile | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockProfile`: identity and references."""
+    if profile is None:
+        return ValidationResult.ok()
+
+    issues: list[ValidationIssue] = []
+
+    if not profile.profile_id or not str(profile.profile_id).strip():
+        issues.append(
+            _issue(
+                "missing_profile_id",
+                "profile_id must be non-empty.",
+            )
+        )
+
+    for i, capability in enumerate(profile.supported_capabilities):
+        if not _is_capability_id(capability):
+            issues.append(
+                _issue(
+                    "invalid_capability_reference",
+                    f"supported_capabilities[{i}] has an invalid reference "
+                    f"{capability!r}.",
+                )
+            )
+
+    for i, objective in enumerate(profile.supported_objectives):
+        if not _is_objective_id(objective):
+            issues.append(
+                _issue(
+                    "invalid_objective_reference",
+                    f"supported_objectives[{i}] has an invalid reference "
+                    f"{objective!r}.",
+                )
+            )
+
+    for i, workflow in enumerate(profile.supported_workflows):
+        if not _is_workflow_id(workflow):
+            issues.append(
+                _issue(
+                    "invalid_workflow_reference",
+                    f"supported_workflows[{i}] has an invalid reference {workflow!r}.",
+                )
+            )
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
+def validate_sherlock_summary(
+    summary: SherlockSummary | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockSummary`: derived counts."""
+    if summary is None:
+        return ValidationResult.ok()
+
+    issues: list[ValidationIssue] = []
+
+    for name in (
+        "workspace_count",
+        "investigation_count",
+        "active_session_count",
+        "enabled_module_count",
+    ):
+        val = getattr(summary, name)
+        if val < 0:
+            issues.append(
+                _issue(
+                    "negative_count",
+                    f"SherlockSummary.{name} must be non-negative.",
+                )
+            )
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
+
+
+def validate_sherlock_application(
+    application: SherlockApplication | None,
+) -> ValidationResult:
+    """Validate a :class:`SherlockApplication`.
+
+    Checks deterministic identity, unique workspaces, valid platform/host/
+    runtime references, workspace integrity, profile consistency, and summary
+    consistency.
+    """
+    if application is None:
+        return ValidationResult.fail(
+            _issue("missing_application", "SherlockApplication must not be null.")
+        )
+
+    issues: list[ValidationIssue] = []
+
+    if not application.application_id or not application.application_id.startswith(
+        "sherlock_"
+    ):
+        issues.append(
+            _issue(
+                "invalid_application_id",
+                "application_id must be a 'sherlock_' id.",
+            )
+        )
+
+    if (
+        not application.application_name
+        or not str(application.application_name).strip()
+    ):
+        issues.append(
+            _issue(
+                "missing_application_name",
+                "application_name must be non-empty.",
+            )
+        )
+
+    if application.application_name and str(application.application_name).strip():
+        expected = _canonical_sherlock_id(application.application_name)
+        if application.application_id != expected:
+            issues.append(
+                _issue(
+                    "application_id_mismatch",
+                    f"application_id {application.application_id!r} does not "
+                    f"match deterministic id {expected!r}.",
+                )
+            )
+
+    if not _is_platform_id(application.platform_id):
+        issues.append(
+            _issue(
+                "invalid_platform_reference",
+                "platform_id must be a 'platform_' id.",
+            )
+        )
+
+    if not _is_host_id(application.host_id):
+        issues.append(
+            _issue(
+                "invalid_host_reference",
+                "host_id must be a 'host_' id.",
+            )
+        )
+
+    if not _is_runtime_id(application.runtime_id):
+        issues.append(
+            _issue(
+                "invalid_runtime_reference",
+                "runtime_id must be an 'application_runtime_' id.",
+            )
+        )
+
+    config_result = validate_sherlock_configuration(application.configuration)
+    for issue in config_result.issues:
+        issues.append(issue)
+
+    workspace_ids: set[str] = set()
+    workspace_names: set[str] = set()
+    for workspace in application.workspaces:
+        workspace_result = validate_sherlock_workspace(workspace)
+        for issue in workspace_result.issues:
+            issues.append(issue)
+
+        expected_workspace_id = _canonical_workspace_id(
+            workspace.workspace_name, application.application_id
+        )
+        if workspace.workspace_id != expected_workspace_id:
+            issues.append(
+                _issue(
+                    "workspace_id_mismatch",
+                    f"workspace {workspace.workspace_name!r} has an incorrect "
+                    f"workspace_id {workspace.workspace_id!r}.",
+                )
+            )
+
+        if workspace.workspace_id in workspace_ids:
+            issues.append(
+                _issue(
+                    "duplicate_workspace",
+                    f"duplicate workspace {workspace.workspace_id!r}.",
+                )
+            )
+        workspace_ids.add(workspace.workspace_id)
+
+        if workspace.workspace_name in workspace_names:
+            issues.append(
+                _issue(
+                    "duplicate_workspace_name",
+                    f"workspace name {workspace.workspace_name!r} is used more "
+                    "than once.",
+                )
+            )
+        workspace_names.add(workspace.workspace_name)
+
+    if (
+        application.configuration.default_workspace
+        and application.configuration.default_workspace not in workspace_ids
+    ):
+        issues.append(
+            _issue(
+                "unresolved_default_workspace",
+                "default_workspace must reference an existing workspace.",
+            )
+        )
+
+    profile_result = validate_sherlock_profile(application.profile)
+    for issue in profile_result.issues:
+        issues.append(issue)
+
+    if application.profile is not None:
+        expected_profile_id = _canonical_profile_id(application.application_id)
+        if application.profile.profile_id != expected_profile_id:
+            issues.append(
+                _issue(
+                    "profile_id_mismatch",
+                    f"profile_id {application.profile.profile_id!r} does not "
+                    f"match deterministic id {expected_profile_id!r}.",
+                )
+            )
+
+    computed_summary = compute_summary(application)
+    if application.summary != computed_summary:
+        issues.append(
+            _issue(
+                "summary_consistency",
+                "SherlockApplication.summary must match the derived summary.",
+            )
+        )
+    summary_result = validate_sherlock_summary(application.summary)
+    for issue in summary_result.issues:
+        issues.append(issue)
+
+    return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))

@@ -1,0 +1,49 @@
+# Operating system junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.zed/
+.cursor/
+
+# Secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+credentials*
+secrets*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node/TypeScript (if adopted)
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Rust (if adopted)
+/target/
+
+# Build, cache, and log artifacts
+*.log
+.cache/
+.tmp/
+tmp/

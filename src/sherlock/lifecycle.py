@@ -1,0 +1,392 @@
+"""Sherlock-domain lifecycle operations.
+
+Pure functions: they never mutate. Each operation returns a new immutable
+object and validates its result. No I/O, no storage, no LLMs, no dependency
+injection, no service locators, no provider invocation.
+
+Sherlock consumes the Platform, the Runtime, and the Engine. Lifecycle
+operations never execute investigations, never invoke the Runtime, and never
+invoke Platform services.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sherlock.exceptions import (
+    DuplicateWorkspaceError,
+    SherlockValidationError,
+    UnknownWorkspaceError,
+)
+from sherlock.identity import (
+    canonical_profile_id as _canonical_profile_id,
+)
+from sherlock.identity import (
+    canonical_sherlock_id as _canonical_sherlock_id,
+)
+from sherlock.identity import (
+    canonical_workspace_id as _canonical_workspace_id,
+)
+from sherlock.models import (
+    SherlockApplication,
+    SherlockConfiguration,
+    SherlockIdentity,
+    SherlockProfile,
+    SherlockSummary,
+    SherlockWorkspace,
+)
+from sherlock.validation import (
+    compute_summary,
+    validate_sherlock_application,
+    validate_sherlock_profile,
+)
+
+__all__ = [
+    "create_application",
+    "create_identity",
+    "add_workspace",
+    "remove_workspace",
+    "change_configuration",
+    "update_profile",
+    "derive_summary",
+    "validate",
+]
+
+
+def create_identity(
+    application_name: str,
+    *,
+    schema_version: int = 1,
+) -> str:
+    """Compute the deterministic Sherlock application id.
+
+    Raises :class:`SherlockValidationError` if the inputs are not stable.
+    """
+    return _canonical_sherlock_id(
+        application_name,
+        schema_version=schema_version,
+    )
+
+
+def _rebuild_application(
+    application: SherlockApplication, **overrides: Any
+) -> SherlockApplication:
+    """Return a new SherlockApplication with selected fields overridden."""
+    return SherlockApplication(
+        application_id=overrides.get("application_id", application.application_id),
+        application_name=overrides.get(
+            "application_name", application.application_name
+        ),
+        platform_id=overrides.get("platform_id", application.platform_id),
+        host_id=overrides.get("host_id", application.host_id),
+        runtime_id=overrides.get("runtime_id", application.runtime_id),
+        configuration=overrides.get("configuration", application.configuration),
+        workspaces=overrides.get("workspaces", application.workspaces),
+        profile=overrides.get("profile", application.profile),
+        summary=overrides.get("summary", application.summary),
+        metadata=overrides.get("metadata", dict(application.metadata)),
+    )
+
+
+def _finalize(application: SherlockApplication) -> SherlockApplication:
+    """Rebuild an application with its derived summary and validate it."""
+    rebuilt = _rebuild_application(
+        application,
+        summary=compute_summary(application),
+    )
+
+    result = validate_sherlock_application(rebuilt)
+    if not result.valid:
+        raise SherlockValidationError("; ".join(i.message for i in result.issues))
+    return rebuilt
+
+
+def _find_workspace(
+    application: SherlockApplication, workspace_id: str
+) -> SherlockWorkspace:
+    for workspace in application.workspaces:
+        if workspace.workspace_id == workspace_id:
+            return workspace
+    raise UnknownWorkspaceError(
+        f"workspace {workspace_id!r} is not in this application."
+    )
+
+
+def create_application(
+    application_name: str,
+    *,
+    platform_id: str,
+    host_id: str,
+    runtime_id: str,
+    configuration: SherlockConfiguration | None = None,
+    metadata: dict[str, Any] | None = None,
+    schema_version: int = 1,
+) -> SherlockApplication:
+    """Create a deterministic :class:`SherlockApplication`.
+
+    Sherlock references a Platform, an Application Host, and an Application
+    Runtime by id — it never owns them.
+
+    Raises :class:`SherlockValidationError` for invalid references.
+    """
+    if not application_name or not str(application_name).strip():
+        raise SherlockValidationError(
+            "A Sherlock application requires an application name."
+        )
+
+    application_id = _canonical_sherlock_id(
+        application_name,
+        schema_version=schema_version,
+    )
+
+    application = SherlockApplication(
+        application_id=application_id,
+        application_name=str(application_name).strip(),
+        platform_id=str(platform_id).strip(),
+        host_id=str(host_id).strip(),
+        runtime_id=str(runtime_id).strip(),
+        configuration=(
+            configuration if configuration is not None else SherlockConfiguration()
+        ),
+        workspaces=(),
+        profile=SherlockProfile(profile_id=_canonical_profile_id(application_id)),
+        summary=SherlockSummary(),
+        metadata=dict(metadata or {}),
+    )
+
+    return _finalize(application)
+
+
+def add_workspace(
+    application: SherlockApplication,
+    workspace_name: str,
+    *,
+    investigation_ids: tuple[str, ...] = (),
+    active_session_id: str = "",
+    metadata: dict[str, Any] | None = None,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with a workspace added.
+
+    Raises :class:`DuplicateWorkspaceError` when the workspace name or its
+    deterministic id already exists.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot add a workspace to None.")
+    if not workspace_name or not str(workspace_name).strip():
+        raise SherlockValidationError("A workspace requires a workspace name.")
+
+    workspace_id = _canonical_workspace_id(workspace_name, application.application_id)
+
+    for workspace in application.workspaces:
+        if workspace.workspace_id == workspace_id:
+            raise DuplicateWorkspaceError(
+                f"workspace {workspace_name!r} is already in this application."
+            )
+
+    workspace = SherlockWorkspace(
+        workspace_id=workspace_id,
+        workspace_name=str(workspace_name).strip(),
+        investigation_ids=tuple(investigation_ids),
+        active_session_id=str(active_session_id).strip(),
+        metadata=dict(metadata or {}),
+    )
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=application.workspaces + (workspace,),
+        )
+    )
+
+
+def remove_workspace(
+    application: SherlockApplication, workspace_id: str
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` without a workspace.
+
+    Raises :class:`UnknownWorkspaceError` when the workspace is not present.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot remove a workspace from None.")
+    _find_workspace(application, workspace_id)
+
+    workspaces = tuple(
+        workspace
+        for workspace in application.workspaces
+        if workspace.workspace_id != workspace_id
+    )
+
+    configuration = application.configuration
+    if configuration.default_workspace == workspace_id:
+        configuration = SherlockConfiguration(
+            default_workspace="",
+            enabled_modules=configuration.enabled_modules,
+            enabled_specialists=configuration.enabled_specialists,
+            default_strategy=configuration.default_strategy,
+            metadata=dict(configuration.metadata),
+        )
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=workspaces,
+            configuration=configuration,
+        )
+    )
+
+
+def change_configuration(
+    application: SherlockApplication,
+    *,
+    default_workspace: str | None = None,
+    enabled_modules: tuple[str, ...] | None = None,
+    enabled_specialists: tuple[str, ...] | None = None,
+    default_strategy: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with updated configuration.
+
+    Configuration is descriptive only — it never configures services.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot configure None.")
+
+    current = application.configuration
+    resolved_default_workspace = (
+        str(default_workspace).strip()
+        if default_workspace is not None
+        else current.default_workspace
+    )
+    if resolved_default_workspace and not any(
+        workspace.workspace_id == resolved_default_workspace
+        for workspace in application.workspaces
+    ):
+        raise SherlockValidationError(
+            f"default_workspace {resolved_default_workspace!r} is not in "
+            "this application."
+        )
+
+    configuration = SherlockConfiguration(
+        default_workspace=resolved_default_workspace,
+        enabled_modules=(
+            tuple(enabled_modules)
+            if enabled_modules is not None
+            else current.enabled_modules
+        ),
+        enabled_specialists=(
+            tuple(enabled_specialists)
+            if enabled_specialists is not None
+            else current.enabled_specialists
+        ),
+        default_strategy=(
+            str(default_strategy).strip()
+            if default_strategy is not None
+            else current.default_strategy
+        ),
+        metadata=dict(metadata if metadata is not None else current.metadata),
+    )
+
+    return _finalize(_rebuild_application(application, configuration=configuration))
+
+
+def update_profile(
+    application: SherlockApplication,
+    *,
+    supported_capabilities: tuple[str, ...] | None = None,
+    supported_objectives: tuple[str, ...] | None = None,
+    supported_workflows: tuple[str, ...] | None = None,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with an updated profile.
+
+    The profile references Capability, Objective, and Workflow ids only.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot update a profile on None.")
+
+    current = application.profile
+    if current is None:
+        raise SherlockValidationError("This application has no profile to update.")
+
+    profile = SherlockProfile(
+        profile_id=current.profile_id,
+        supported_capabilities=(
+            tuple(supported_capabilities)
+            if supported_capabilities is not None
+            else current.supported_capabilities
+        ),
+        supported_objectives=(
+            tuple(supported_objectives)
+            if supported_objectives is not None
+            else current.supported_objectives
+        ),
+        supported_workflows=(
+            tuple(supported_workflows)
+            if supported_workflows is not None
+            else current.supported_workflows
+        ),
+    )
+
+    profile_result = validate_sherlock_profile(profile)
+    if not profile_result.valid:
+        raise SherlockValidationError(
+            "; ".join(i.message for i in profile_result.issues)
+        )
+
+    return _finalize(_rebuild_application(application, profile=profile))
+
+
+def derive_summary(application: SherlockApplication) -> SherlockSummary:
+    """Derive the immutable :class:`SherlockSummary`.
+
+    Summary is derived only.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot derive a summary for None.")
+    return compute_summary(application)
+
+
+def validate(
+    obj: (
+        SherlockApplication
+        | SherlockConfiguration
+        | SherlockWorkspace
+        | SherlockProfile
+        | SherlockSummary
+        | SherlockIdentity
+        | None
+    ),
+) -> Any:
+    """Validate a Sherlock object (convenience wrapper).
+
+    Returns :class:`ValidationResult`.
+    """
+    from sherlock.validation import (
+        ValidationIssue,
+        ValidationResult,
+    )
+
+    if obj is None:
+        return ValidationResult.fail(
+            ValidationIssue(code="missing_object", message="Object must not be null.")
+        )
+    if isinstance(obj, SherlockApplication):
+        return validate_sherlock_application(obj)
+    if isinstance(obj, SherlockConfiguration):
+        from sherlock.validation import validate_sherlock_configuration
+
+        return validate_sherlock_configuration(obj)
+    if isinstance(obj, SherlockWorkspace):
+        from sherlock.validation import validate_sherlock_workspace
+
+        return validate_sherlock_workspace(obj)
+    if isinstance(obj, SherlockProfile):
+        return validate_sherlock_profile(obj)
+    if isinstance(obj, SherlockSummary):
+        from sherlock.validation import validate_sherlock_summary
+
+        return validate_sherlock_summary(obj)
+    if isinstance(obj, SherlockIdentity):
+        from sherlock.validation import validate_sherlock_identity
+
+        return validate_sherlock_identity(obj)
+    return ValidationResult.ok()
