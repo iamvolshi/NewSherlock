@@ -80,6 +80,7 @@ class SherlockWorkspace:
     active_source_id: str = ""
     findings: tuple[SherlockFinding, ...] = ()
     claims: tuple[SherlockClaim, ...] = ()
+    relationships: tuple[SherlockRelationship, ...] = ()
     timeline_events: tuple[TimelineEvent, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -159,6 +160,9 @@ class TimelineEventType(StrEnum):
     CLAIM_ATTACHED_TO_FINDING = "claim_attached_to_finding"
     CLAIM_DETACHED_FROM_FINDING = "claim_detached_from_finding"
     CLAIM_CLOSED = "claim_closed"
+    RELATIONSHIP_CREATED = "relationship_created"
+    RELATIONSHIP_UPDATED = "relationship_updated"
+    RELATIONSHIP_CLOSED = "relationship_closed"
 
 
 class FindingStatus(StrEnum):
@@ -167,6 +171,76 @@ class FindingStatus(StrEnum):
     DRAFT = "draft"
     ACTIVE = "active"
     CLOSED = "closed"
+
+
+class RelationshipType(StrEnum):
+    """Investigator-defined relationship kinds.
+
+    Extensible by convention: new relationship kinds are added as new members.
+    """
+
+    SUPPORTS = "supports"
+    CONTRADICTS = "contradicts"
+    RELATED_TO = "related_to"
+    DERIVED_FROM = "derived_from"
+    REFERENCES = "references"
+    SUPERSEDES = "supersedes"
+
+
+class RelationshipStatus(StrEnum):
+    """Lifecycle states for a Relationship."""
+
+    ACTIVE = "active"
+    CLOSED = "closed"
+
+
+class RelationshipEndpointKind(StrEnum):
+    """Kinds of objects a relationship endpoint may reference."""
+
+    CLAIM = "claim"
+    FINDING = "finding"
+    EVIDENCE = "evidence"
+    SOURCE = "source"
+
+
+@dataclass(frozen=True)
+class RelationshipEndpoint:
+    """One endpoint of a relationship: a kind and an object reference.
+
+    Evidence endpoints reference canonical ERIE evidence identities only; other
+    endpoints reference Sherlock object identities. No ERIE objects are embedded.
+    """
+
+    kind: RelationshipEndpointKind
+    reference: str
+
+    def __post_init__(self) -> None:
+        if self.kind not in RelationshipEndpointKind:
+            raise ValueError(f"RelationshipEndpoint.kind is invalid: {self.kind!r}.")
+        if not self.reference or not str(self.reference).strip():
+            raise ValueError("RelationshipEndpoint.reference is required.")
+
+
+@dataclass(frozen=True)
+class SherlockRelationship:
+    """An explicit investigator-defined relationship between two objects.
+
+    Sherlock records how things relate; it never infers relationships. Endpoints
+    may reference a Claim, Finding, Evidence (canonical identity only), or
+    Evidence Source. The ``relationship_id`` is deterministic and immutable.
+    """
+
+    relationship_id: str
+    relationship_type: RelationshipType
+    source: RelationshipEndpoint
+    target: RelationshipEndpoint
+    status: RelationshipStatus = RelationshipStatus.ACTIVE
+    notes: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.relationship_id or not str(self.relationship_id).strip():
+            raise ValueError("SherlockRelationship.relationship_id is required.")
 
 
 class ClaimStatus(StrEnum):
@@ -250,6 +324,7 @@ class TimelineEvent:
     evidence_id: str = ""
     finding_id: str = ""
     claim_id: str = ""
+    relationship_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -332,12 +407,17 @@ __all__ = [
     "EvidenceManifest",
     "FindingStatus",
     "ManifestEntry",
+    "RelationshipEndpoint",
+    "RelationshipEndpointKind",
+    "RelationshipStatus",
+    "RelationshipType",
     "SherlockApplication",
     "SherlockClaim",
     "SherlockConfiguration",
     "SherlockFinding",
     "SherlockIdentity",
     "SherlockProfile",
+    "SherlockRelationship",
     "SherlockSource",
     "SherlockSummary",
     "SherlockWorkspace",

@@ -33,12 +33,14 @@ from sherlock.identity import (
 from sherlock.models import (
     ClaimStatus,
     FindingStatus,
+    RelationshipStatus,
     SherlockApplication,
     SherlockClaim,
     SherlockConfiguration,
     SherlockFinding,
     SherlockIdentity,
     SherlockProfile,
+    SherlockRelationship,
     SherlockSource,
     SherlockSummary,
     SherlockWorkspace,
@@ -81,6 +83,9 @@ __all__ = [
     "attach_claim_source",
     "detach_claim_source",
     "change_claim_status",
+    "add_relationship",
+    "update_relationship_notes",
+    "change_relationship_status",
     "change_configuration",
     "update_profile",
     "derive_summary",
@@ -1444,6 +1449,148 @@ def detach_claim_from_finding(
     )
 
 
+def _sorted_relationships(
+    relationships: tuple[SherlockRelationship, ...],
+) -> tuple[SherlockRelationship, ...]:
+    """Return ``relationships`` sorted deterministically by relationship id."""
+    return tuple(sorted(relationships, key=lambda relationship: relationship.relationship_id))
+
+
+def _find_relationship(
+    workspace: SherlockWorkspace, relationship_id: str
+) -> SherlockRelationship:
+    for relationship in workspace.relationships:
+        if relationship.relationship_id == relationship_id:
+            return relationship
+    raise SherlockValidationError(
+        f"relationship {relationship_id!r} is not in the workspace."
+    )
+
+
+def add_relationship(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    relationship: SherlockRelationship,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with a relationship added.
+
+    Raises :class:`SherlockValidationError` when a relationship with the same
+    deterministic identity (type + endpoints) already exists.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot add a relationship to None.")
+
+    workspace = _find_workspace(application, workspace_id)
+    for existing in workspace.relationships:
+        if existing.relationship_id == relationship.relationship_id:
+            raise SherlockValidationError(
+                f"relationship {relationship.relationship_id!r} already exists "
+                "in this workspace."
+            )
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                relationships=_sorted_relationships(
+                    workspace.relationships + (relationship,)
+                ),
+            ),
+        )
+    )
+
+
+def update_relationship_notes(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    relationship_id: str,
+    new_notes: str,
+) -> SherlockApplication:
+    """Return a new application with a relationship's notes updated."""
+    if application is None:
+        raise SherlockValidationError("Cannot update a relationship on None.")
+
+    workspace = _find_workspace(application, workspace_id)
+    relationship = _find_relationship(workspace, relationship_id)
+
+    updated = SherlockRelationship(
+        relationship_id=relationship.relationship_id,
+        relationship_type=relationship.relationship_type,
+        source=relationship.source,
+        target=relationship.target,
+        status=relationship.status,
+        notes=str(new_notes),
+        metadata=dict(relationship.metadata),
+    )
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                relationships=_sorted_relationships(
+                    tuple(
+                        updated
+                        if candidate.relationship_id == relationship_id
+                        else candidate
+                        for candidate in workspace.relationships
+                    )
+                ),
+            ),
+        )
+    )
+
+
+def change_relationship_status(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    relationship_id: str,
+    status: RelationshipStatus,
+) -> SherlockApplication:
+    """Return a new application with a relationship's status changed (explicit)."""
+    if application is None:
+        raise SherlockValidationError("Cannot change status on None.")
+    if not isinstance(status, RelationshipStatus):
+        raise SherlockValidationError(
+            f"status must be a RelationshipStatus, got {status!r}."
+        )
+
+    workspace = _find_workspace(application, workspace_id)
+    relationship = _find_relationship(workspace, relationship_id)
+
+    updated = SherlockRelationship(
+        relationship_id=relationship.relationship_id,
+        relationship_type=relationship.relationship_type,
+        source=relationship.source,
+        target=relationship.target,
+        status=status,
+        notes=relationship.notes,
+        metadata=dict(relationship.metadata),
+    )
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                relationships=_sorted_relationships(
+                    tuple(
+                        updated
+                        if candidate.relationship_id == relationship_id
+                        else candidate
+                        for candidate in workspace.relationships
+                    )
+                ),
+            ),
+        )
+    )
+
+
 def append_timeline_event(
     application: SherlockApplication,
     *,
@@ -1454,6 +1601,7 @@ def append_timeline_event(
     evidence_id: str = "",
     finding_id: str = "",
     claim_id: str = "",
+    relationship_id: str = "",
     metadata: dict[str, Any] | None = None,
 ) -> SherlockApplication:
     """Return a new :class:`SherlockApplication` with a timeline event appended.
@@ -1486,6 +1634,7 @@ def append_timeline_event(
         evidence_id=str(evidence_id).strip(),
         finding_id=str(finding_id).strip(),
         claim_id=str(claim_id).strip(),
+        relationship_id=str(relationship_id).strip(),
         metadata=dict(metadata or {}),
     )
 
@@ -1512,6 +1661,7 @@ def _with_workspace(
     active_source_id: str | None = None,
     findings: tuple[SherlockFinding, ...] | None = None,
     claims: tuple[SherlockClaim, ...] | None = None,
+    relationships: tuple[SherlockRelationship, ...] | None = None,
     timeline_events: tuple[TimelineEvent, ...] | None = None,
 ) -> tuple[SherlockWorkspace, ...]:
     """Return ``workspaces`` with the selected workspace rebuilt with overrides."""
@@ -1552,6 +1702,11 @@ def _with_workspace(
                 ),
                 findings=findings if findings is not None else workspace.findings,
                 claims=claims if claims is not None else workspace.claims,
+                relationships=(
+                    relationships
+                    if relationships is not None
+                    else workspace.relationships
+                ),
                 metadata=dict(workspace.metadata),
             )
         )

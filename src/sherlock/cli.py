@@ -45,6 +45,12 @@ from sherlock.manifest import (
     inspect_manifest,
     validate_manifest,
 )
+from sherlock.relationships import (
+    close_relationship,
+    create_relationship,
+    inspect_relationship,
+    list_relationships,
+)
 from sherlock.sources import (
     attach_evidence_to_source,
     create_source,
@@ -292,6 +298,36 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Close the active claim.",
     )
+    investigate.add_argument(
+        "--relationship",
+        nargs=5,
+        action="append",
+        default=[],
+        metavar=("TYPE", "SOURCE_KIND", "SOURCE_REF", "TARGET_KIND", "TARGET_REF"),
+        help=(
+            "Create an explicit relationship: TYPE SOURCE_KIND SOURCE_REF "
+            "TARGET_KIND TARGET_REF. Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--inspect-relationship",
+        action="append",
+        default=[],
+        metavar="RELATIONSHIP_ID",
+        help="Print a status summary of a relationship. Repeatable.",
+    )
+    investigate.add_argument(
+        "--list-relationships",
+        action="store_true",
+        help="Print the ordered relationship identities in the workspace.",
+    )
+    investigate.add_argument(
+        "--close-relationship",
+        action="append",
+        default=[],
+        metavar="RELATIONSHIP_ID",
+        help="Close a relationship. Repeatable.",
+    )
     return parser
 
 
@@ -517,6 +553,26 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
         if args.close_claim and active_claim is not None:
             context = close_claim(context, active_claim)
             print(f"sherlock: closed claim {active_claim}")
+        for rel in args.relationship:
+            rtype, source_kind, source_ref, target_kind, target_ref = rel
+            context = create_relationship(
+                context,
+                rtype,
+                source_kind,
+                source_ref,
+                target_kind,
+                target_ref,
+            )
+            print(
+                f"sherlock: created relationship {list_relationships(context)[-1]}"
+            )
+        for relationship_id in args.inspect_relationship:
+            print(f"sherlock: {inspect_relationship(context, relationship_id)}")
+        if args.list_relationships:
+            print(f"sherlock: relationships: {list_relationships(context)}")
+        for relationship_id in args.close_relationship:
+            context = close_relationship(context, relationship_id)
+            print(f"sherlock: closed relationship {relationship_id}")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)

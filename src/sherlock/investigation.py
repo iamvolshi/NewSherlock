@@ -287,6 +287,38 @@ def validate_investigation_context(
                     )
                 )
 
+    for relationship in context.workspace.relationships:
+        if (
+            relationship.source.kind.value == "evidence"
+            and find_evidence_in_store(
+                context.evidence_store, relationship.source.reference
+            )
+            is None
+        ):
+            issues.append(
+                ValidationIssue(
+                    "relationship_evidence_missing_from_store",
+                    f"Relationship {relationship.relationship_id!r} source "
+                    f"references evidence {relationship.source.reference!r} that "
+                    "is not present in the ERIE Evidence Store.",
+                )
+            )
+        if (
+            relationship.target.kind.value == "evidence"
+            and find_evidence_in_store(
+                context.evidence_store, relationship.target.reference
+            )
+            is None
+        ):
+            issues.append(
+                ValidationIssue(
+                    "relationship_evidence_missing_from_store",
+                    f"Relationship {relationship.relationship_id!r} target "
+                    f"references evidence {relationship.target.reference!r} that "
+                    "is not present in the ERIE Evidence Store.",
+                )
+            )
+
     return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
 
 
@@ -421,6 +453,7 @@ def inspect_investigation(context: InvestigationContext | None) -> str:
         f"{manifest.evidence_count} manifest entry/ies (integrity {integrity}), "
         f"{len(context.workspace.timeline_events)} timeline event(s), "
         f"{len(context.workspace.findings)} finding(s), "
-        f"{len(context.workspace.claims)} claim(s) "
+        f"{len(context.workspace.claims)} claim(s), "
+        f"{len(context.workspace.relationships)} relationship(s) "
         f"application {context.application.application_id!r}."
     )

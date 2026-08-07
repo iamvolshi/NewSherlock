@@ -109,6 +109,16 @@ owns them. No application code lives inside the ERIE repository.
   - Claims reference canonical ERIE evidence and Sherlock Sources only; never
     embed ERIE Evidence
   - Every operation records a timeline event; draft/active/closed lifecycle
+- Relationships (OCME-013) — Complete
+  - Explicit investigator-defined relationships between Claims, Findings,
+    Evidence, and Evidence Sources (`create_relationship`,
+    `update_relationship_notes`, `close_relationship`, `inspect`/`list`)
+  - Relationship types: supports, contradicts, related_to, derived_from,
+    references, supersedes (extensible)
+  - Deterministic `relationship_` ids; endpoint existence, supported kinds,
+    canonical evidence, no self-reference, and duplicate rejection enforced
+  - Relationship count surfaced in investigation inspection; ERIE never infers
+    relationships
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -136,7 +146,8 @@ python -m sherlock investigate \
   --list-events --inspect-timeline --validate-timeline
 ```
 
-Record a factual assertion, support it with evidence, and build a finding upon it:
+Record a factual assertion, support it with evidence, build a finding, and relate
+objects:
 
 ```
 python -m sherlock investigate \
@@ -145,8 +156,9 @@ python -m sherlock investigate \
   --claim-evidence "canonical_..." \
   --create-finding "The account was altered." \
   --finding-claim "claim_..." \
-  --list-claims --inspect-claim --close-claim \
-  --list-findings
+  --relationship derived_from claim "claim_..." evidence "canonical_..." \
+  --list-relationships --inspect-relationship "relationship_..." \
+  --close-relationship "relationship_..."
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

@@ -26,6 +26,7 @@ __all__ = [
     "SOURCE_PREFIX",
     "FINDING_PREFIX",
     "CLAIM_PREFIX",
+    "RELATIONSHIP_PREFIX",
     "TIMELINE_EVENT_PREFIX",
     "SEPARATOR",
     "SCHEMA_VERSION",
@@ -35,6 +36,7 @@ __all__ = [
     "canonical_source_id",
     "canonical_finding_id",
     "canonical_claim_id",
+    "canonical_relationship_id",
     "canonical_event_id",
     "sherlock_identity",
     "is_sherlock_id",
@@ -43,6 +45,7 @@ __all__ = [
     "is_source_id",
     "is_finding_id",
     "is_claim_id",
+    "is_relationship_id",
     "is_timeline_event_id",
     "normalize_application_name",
     "SherlockIdentity",
@@ -55,6 +58,7 @@ PROFILE_PREFIX = "profile_"
 SOURCE_PREFIX = "evidence_source_"
 FINDING_PREFIX = "finding_"
 CLAIM_PREFIX = "claim_"
+RELATIONSHIP_PREFIX = "relationship_"
 TIMELINE_EVENT_PREFIX = "timeline_event_"
 SCHEMA_VERSION = 1
 SEPARATOR = "|"
@@ -101,6 +105,11 @@ def is_finding_id(fid: str | None) -> bool:
 def is_claim_id(cid: str | None) -> bool:
     """True if ``cid`` looks like a claim id (``claim_``)."""
     return bool(cid) and isinstance(cid, str) and cid.startswith(CLAIM_PREFIX)
+
+
+def is_relationship_id(rid: str | None) -> bool:
+    """True if ``rid`` looks like a relationship id (``relationship_``)."""
+    return bool(rid) and isinstance(rid, str) and rid.startswith(RELATIONSHIP_PREFIX)
 
 
 def normalize_application_name(application_name: str | None) -> str:
@@ -234,6 +243,28 @@ def canonical_claim_id(statement: str, workspace_id: str) -> str:
 
     payload = f"{normalized}{SEPARATOR}{workspace_id}"
     return f"{CLAIM_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_relationship_id(
+    relationship_type: str,
+    source_kind: str,
+    source_reference: str,
+    target_kind: str,
+    target_reference: str,
+    workspace_id: str,
+) -> str:
+    """Deterministic relationship id from type + endpoints + workspace.
+
+    The id is a function of the relationship content (type and endpoints), so
+    identical relationships resolve to one identity and are rejected as
+    duplicates.
+    """
+    payload = (
+        f"{relationship_type}{SEPARATOR}{source_kind}{SEPARATOR}{source_reference}"
+        f"{SEPARATOR}{target_kind}{SEPARATOR}{target_reference}"
+        f"{SEPARATOR}{workspace_id}"
+    )
+    return f"{RELATIONSHIP_PREFIX}{_truncate(_sha256_hex(payload))}"
 
 
 def sherlock_identity(
