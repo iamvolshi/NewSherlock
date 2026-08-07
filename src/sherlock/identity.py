@@ -24,6 +24,7 @@ __all__ = [
     "WORKSPACE_PREFIX",
     "PROFILE_PREFIX",
     "SOURCE_PREFIX",
+    "FINDING_PREFIX",
     "TIMELINE_EVENT_PREFIX",
     "SEPARATOR",
     "SCHEMA_VERSION",
@@ -31,12 +32,14 @@ __all__ = [
     "canonical_workspace_id",
     "canonical_profile_id",
     "canonical_source_id",
+    "canonical_finding_id",
     "canonical_event_id",
     "sherlock_identity",
     "is_sherlock_id",
     "is_workspace_id",
     "is_profile_id",
     "is_source_id",
+    "is_finding_id",
     "is_timeline_event_id",
     "normalize_application_name",
     "SherlockIdentity",
@@ -47,6 +50,7 @@ SHERLOCK_PREFIX = "sherlock_"
 WORKSPACE_PREFIX = "workspace_"
 PROFILE_PREFIX = "profile_"
 SOURCE_PREFIX = "evidence_source_"
+FINDING_PREFIX = "finding_"
 TIMELINE_EVENT_PREFIX = "timeline_event_"
 SCHEMA_VERSION = 1
 SEPARATOR = "|"
@@ -83,6 +87,11 @@ def is_source_id(sid: str | None) -> bool:
 def is_timeline_event_id(eid: str | None) -> bool:
     """True if ``eid`` looks like a timeline event id (``timeline_event_``)."""
     return bool(eid) and isinstance(eid, str) and eid.startswith(TIMELINE_EVENT_PREFIX)
+
+
+def is_finding_id(fid: str | None) -> bool:
+    """True if ``fid`` looks like a finding id (``finding_``)."""
+    return bool(fid) and isinstance(fid, str) and fid.startswith(FINDING_PREFIX)
 
 
 def normalize_application_name(application_name: str | None) -> str:
@@ -174,6 +183,27 @@ def canonical_event_id(
     """
     payload = f"{sequence}{SEPARATOR}{event_type}{SEPARATOR}{investigation_id}"
     return f"{TIMELINE_EVENT_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_finding_id(statement: str, workspace_id: str) -> str:
+    """Deterministic finding id from statement + workspace id.
+
+    The id is immutable: updating a finding's statement changes the statement,
+    never its identity.
+    """
+    normalized = normalize_application_name(statement)
+
+    if not normalized:
+        raise SherlockValidationError(
+            "A statement is required for finding_id derivation."
+        )
+    if not is_workspace_id(workspace_id):
+        raise SherlockValidationError(
+            "Finding identity requires a 'workspace_' workspace id."
+        )
+
+    payload = f"{normalized}{SEPARATOR}{workspace_id}"
+    return f"{FINDING_PREFIX}{_truncate(_sha256_hex(payload))}"
 
 
 def sherlock_identity(

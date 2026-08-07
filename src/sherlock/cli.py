@@ -18,6 +18,13 @@ from sherlock.evidence import (
     retrieve_evidence,
 )
 from sherlock.exceptions import SherlockError, SherlockValidationError
+from sherlock.findings import (
+    attach_evidence_to_finding,
+    close_finding,
+    create_finding,
+    inspect_finding,
+    list_findings,
+)
 from sherlock.intake import register_file
 from sherlock.investigation import (
     InvestigationContext,
@@ -206,6 +213,38 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate the investigation timeline and report integrity.",
     )
+    investigate.add_argument(
+        "--create-finding",
+        action="append",
+        default=[],
+        metavar="STATEMENT",
+        help=(
+            "Create an investigator finding (becomes the active finding). "
+            "Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--finding-evidence",
+        action="append",
+        default=[],
+        metavar="EVIDENCE_ID",
+        help="Attach evidence to the active finding. Repeatable.",
+    )
+    investigate.add_argument(
+        "--list-findings",
+        action="store_true",
+        help="Print the ordered finding identities in the workspace.",
+    )
+    investigate.add_argument(
+        "--inspect-finding",
+        action="store_true",
+        help="Print a status summary of the active finding.",
+    )
+    investigate.add_argument(
+        "--close-finding",
+        action="store_true",
+        help="Close the active finding.",
+    )
     return parser
 
 
@@ -226,19 +265,21 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _ordered_evidence_ops(argv: list[str] | None) -> list[tuple[str, str]]:
-    """Return ``(op, value)`` pairs for create-source/evidence/file in order."""
+    """Return ``(op, value)`` pairs for ordered application operations."""
     ops: list[tuple[str, str]] = []
     if not argv:
         return ops
     i = 0
     while i < len(argv):
-        if argv[i] in ("--create-source", "--evidence", "--register-file"):
-            if argv[i] == "--create-source":
-                op = "create_source"
-            elif argv[i] == "--register-file":
-                op = "file"
-            else:
-                op = "evidence"
+        if argv[i] in ("--create-source", "--evidence", "--register-file", "--create-finding", "--finding-evidence"):
+            mapping = {
+                "--create-source": "create_source",
+                "--evidence": "evidence",
+                "--register-file": "file",
+                "--create-finding": "finding",
+                "--finding-evidence": "finding_evidence",
+            }
+            op = mapping[argv[i]]
             i += 1
             if i < len(argv):
                 ops.append((op, argv[i]))
@@ -274,6 +315,7 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
 
     print(f"sherlock: opened {inspect_investigation(context)}")
 
+    active_finding: str | None = None
     try:
         for op, value in _ordered_evidence_ops(argv):
             if op == "create_source":
@@ -291,7 +333,7 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                 new_ids = set(context.workspace.evidence_ids) - before
                 evidence_id = new_ids.pop()
                 print(f"sherlock: registered file {value!r} as {evidence_id}")
-            else:
+            elif op == "evidence":
                 context = register_investigator_evidence(
                     context,
                     content=value,
@@ -308,6 +350,19 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                     print(f"sherlock: registered + attached {evidence_id}")
                 else:
                     print(f"sherlock: registered evidence {evidence_id}")
+            elif op == "finding":
+                before_findings = set(list_findings(context))
+                context = create_finding(context, value)
+                new_findings = set(list_findings(context)) - before_findings
+                active_finding = new_findings.pop()
+                print(f"sherlock: created finding {active_finding}")
+            elif op == "finding_evidence":
+                if active_finding is None:
+                    raise SherlockValidationError(
+                        "no active finding to attach evidence to."
+                    )
+                context = attach_evidence_to_finding(context, active_finding, value)
+                print(f"sherlock: attached evidence {value} to finding {active_finding}")
         for evidence_id in args.retrieve:
             evidence = retrieve_evidence(context, evidence_id)
             print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
@@ -368,6 +423,13 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                 for issue in result.issues:
                     print(f"sherlock: timeline issue: {issue.message}")
                 raise SherlockValidationError("investigation timeline is inconsistent.")
+        if args.list_findings:
+            print(f"sherlock: findings: {list_findings(context)}")
+        if args.inspect_finding and active_finding is not None:
+            print(f"sherlock: {inspect_finding(context, active_finding)}")
+        if args.close_finding and active_finding is not None:
+            context = close_finding(context, active_finding)
+            print(f"sherlock: closed finding {active_finding}")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)

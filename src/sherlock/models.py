@@ -78,6 +78,7 @@ class SherlockWorkspace:
     evidence_ids: tuple[str, ...] = ()
     sources: tuple[SherlockSource, ...] = ()
     active_source_id: str = ""
+    findings: tuple[SherlockFinding, ...] = ()
     timeline_events: tuple[TimelineEvent, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -141,6 +142,48 @@ class TimelineEventType(StrEnum):
     EVIDENCE_ATTACHED = "evidence_attached"
     EVIDENCE_DETACHED = "evidence_detached"
     FILE_REGISTERED = "file_registered"
+    FINDING_CREATED = "finding_created"
+    FINDING_UPDATED = "finding_updated"
+    FINDING_EVIDENCE_ATTACHED = "finding_evidence_attached"
+    FINDING_EVIDENCE_DETACHED = "finding_evidence_detached"
+    FINDING_SOURCE_ATTACHED = "finding_source_attached"
+    FINDING_SOURCE_DETACHED = "finding_source_detached"
+    FINDING_CLOSED = "finding_closed"
+
+
+class FindingStatus(StrEnum):
+    """Investigator lifecycle states for a Finding."""
+
+    DRAFT = "draft"
+    ACTIVE = "active"
+    CLOSED = "closed"
+
+
+@dataclass(frozen=True)
+class SherlockFinding:
+    """An investigator-owned conclusion supported by evidence.
+
+    A Finding is a structured statement made by the investigator, explicitly
+    supported by canonical ERIE evidence references and Sherlock Evidence Source
+    references. It never embeds ERIE ``Evidence`` and never owns sources.
+
+    ``finding_id`` is deterministic and immutable; updating the statement
+    changes the statement, never the identity.
+    """
+
+    finding_id: str
+    statement: str
+    status: FindingStatus = FindingStatus.DRAFT
+    evidence_ids: tuple[str, ...] = ()
+    source_ids: tuple[str, ...] = ()
+    notes: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.finding_id or not str(self.finding_id).strip():
+            raise ValueError("SherlockFinding.finding_id is required.")
+        if not self.statement or not str(self.statement).strip():
+            raise ValueError("SherlockFinding.statement is required.")
 
 
 @dataclass(frozen=True)
@@ -158,6 +201,7 @@ class TimelineEvent:
     investigation_id: str
     source_id: str = ""
     evidence_id: str = ""
+    finding_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -237,9 +281,11 @@ class SherlockApplication:
 
 __all__ = [
     "EvidenceManifest",
+    "FindingStatus",
     "ManifestEntry",
     "SherlockApplication",
     "SherlockConfiguration",
+    "SherlockFinding",
     "SherlockIdentity",
     "SherlockProfile",
     "SherlockSource",

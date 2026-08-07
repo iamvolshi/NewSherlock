@@ -90,6 +90,15 @@ owns them. No application code lives inside the ERIE repository.
   - Validation enforces unique event ids, gapless monotonic ordering, valid
     references, and investigation consistency
   - Timeline event count surfaced in investigation inspection
+- Findings (OCME-011) — Complete
+  - Investigator-owned conclusions supported by evidence: `create_finding`,
+    `update_finding_statement`, `attach_evidence_to_finding`/`detach`,
+    `attach_source_to_finding`/`detach`, `close_finding`, `inspect`/`list`
+  - Findings reference canonical ERIE evidence and Sherlock Evidence Sources
+    only; evidence stays owned by ERIE, and conclusions are never automatic
+  - Draft/active/closed lifecycle; every operation records a timeline event
+  - Validation enforces deterministic ids, valid status, canonical evidence,
+    existing sources, duplicate rejection, and store consistency
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -115,6 +124,16 @@ python -m sherlock investigate \
   --register-file ./fixture.txt --source Documents \
   --build-manifest --validate-manifest \
   --list-events --inspect-timeline --validate-timeline
+```
+
+Record an investigator conclusion and support it with evidence:
+
+```
+python -m sherlock investigate \
+  --evidence "ledger shows a transfer" \
+  --create-finding "The ledger was altered." \
+  --finding-evidence "canonical_..." \
+  --list-findings --inspect-finding --close-finding
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

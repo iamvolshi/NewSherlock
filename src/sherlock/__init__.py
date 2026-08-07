@@ -66,6 +66,18 @@ from sherlock.exceptions import (
     UnknownEvidenceError,
     UnknownWorkspaceError,
 )
+from sherlock.findings import (
+    attach_evidence_to_finding,
+    attach_source_to_finding,
+    close_finding,
+    create_finding,
+    detach_evidence_from_finding,
+    detach_source_from_finding,
+    get_finding,
+    inspect_finding,
+    list_findings,
+    update_finding_statement,
+)
 from sherlock.identity import (
     IDENTITY_HASH_LENGTH,
     PROFILE_PREFIX,
@@ -109,9 +121,11 @@ from sherlock.manifest import (
 )
 from sherlock.models import (
     EvidenceManifest,
+    FindingStatus,
     ManifestEntry,
     SherlockApplication,
     SherlockConfiguration,
+    SherlockFinding,
     SherlockProfile,
     SherlockSource,
     SherlockSummary,
@@ -186,6 +200,17 @@ __all__ = [
     "list_events",
     "inspect_timeline",
     "validate_timeline",
+    # Findings
+    "create_finding",
+    "update_finding_statement",
+    "attach_evidence_to_finding",
+    "detach_evidence_from_finding",
+    "attach_source_to_finding",
+    "detach_source_from_finding",
+    "close_finding",
+    "get_finding",
+    "list_findings",
+    "inspect_finding",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
@@ -213,6 +238,8 @@ __all__ = [
     "EvidenceManifest",
     "TimelineEvent",
     "TimelineEventType",
+    "SherlockFinding",
+    "FindingStatus",
     # Lifecycle
     "create_application",
     "create_identity",
