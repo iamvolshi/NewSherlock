@@ -42,9 +42,12 @@ from sherlock.lifecycle import (
     add_evidence_reference as _add_evidence_reference,
 )
 from sherlock.lifecycle import (
+    append_timeline_event as _append_timeline_event,
+)
+from sherlock.lifecycle import (
     remove_evidence_reference as _remove_evidence_reference,
 )
-from sherlock.models import SherlockApplication
+from sherlock.models import SherlockApplication, TimelineEventType
 
 __all__ = [
     "register_investigator_evidence",
@@ -133,6 +136,13 @@ def register_investigator_evidence(
         workspace_id=context.workspace.workspace_id,
         evidence_id=evidence_id,
     )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.EVIDENCE_REGISTERED,
+        investigation_id=context.investigation.canonical_id,
+        evidence_id=evidence_id,
+    )
     return _rebuilt_context(context, application)
 
 
@@ -162,6 +172,13 @@ def register_evidence(
     application = _add_evidence_reference(
         context.application,
         workspace_id=context.workspace.workspace_id,
+        evidence_id=evidence_id,
+    )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.EVIDENCE_REGISTERED,
+        investigation_id=context.investigation.canonical_id,
         evidence_id=evidence_id,
     )
     return _rebuilt_context(context, application)

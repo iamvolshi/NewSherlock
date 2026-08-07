@@ -19,6 +19,9 @@ from sherlock.exceptions import (
     UnknownWorkspaceError,
 )
 from sherlock.identity import (
+    canonical_event_id as _canonical_event_id,
+)
+from sherlock.identity import (
     canonical_profile_id as _canonical_profile_id,
 )
 from sherlock.identity import (
@@ -35,6 +38,8 @@ from sherlock.models import (
     SherlockSource,
     SherlockSummary,
     SherlockWorkspace,
+    TimelineEvent,
+    TimelineEventType,
 )
 from sherlock.validation import (
     compute_summary,
@@ -55,6 +60,7 @@ __all__ = [
     "rename_source",
     "attach_source_evidence",
     "detach_source_evidence",
+    "append_timeline_event",
     "change_configuration",
     "update_profile",
     "derive_summary",
@@ -644,6 +650,59 @@ def detach_source_evidence(
     )
 
 
+def append_timeline_event(
+    application: SherlockApplication,
+    *,
+    workspace_id: str,
+    event_type: TimelineEventType,
+    investigation_id: str,
+    source_id: str = "",
+    evidence_id: str = "",
+    metadata: dict[str, Any] | None = None,
+) -> SherlockApplication:
+    """Return a new :class:`SherlockApplication` with a timeline event appended.
+
+    Assigns the next monotonic sequence number and a deterministic event
+    identity. The timeline is an immutable application record; it never alters
+    ERIE evidence.
+
+    Raises :class:`SherlockValidationError` for an invalid event type.
+    """
+    if application is None:
+        raise SherlockValidationError("Cannot append a timeline event to None.")
+    if not isinstance(event_type, TimelineEventType):
+        raise SherlockValidationError(
+            f"event_type must be a TimelineEventType, got {event_type!r}."
+        )
+    if not investigation_id or not str(investigation_id).strip():
+        raise SherlockValidationError("A timeline event requires an investigation id.")
+
+    workspace = _find_workspace(application, workspace_id)
+    sequence = len(workspace.timeline_events) + 1
+    event = TimelineEvent(
+        event_id=_canonical_event_id(
+            sequence, event_type.value, investigation_id
+        ),
+        sequence=sequence,
+        event_type=event_type,
+        investigation_id=str(investigation_id).strip(),
+        source_id=str(source_id).strip(),
+        evidence_id=str(evidence_id).strip(),
+        metadata=dict(metadata or {}),
+    )
+
+    return _finalize(
+        _rebuild_application(
+            application,
+            workspaces=_with_workspace(
+                application.workspaces,
+                workspace_id,
+                timeline_events=workspace.timeline_events + (event,),
+            ),
+        )
+    )
+
+
 def _with_workspace(
     workspaces: tuple[SherlockWorkspace, ...],
     workspace_id: str,
@@ -653,6 +712,7 @@ def _with_workspace(
     evidence_ids: tuple[str, ...] | None = None,
     sources: tuple[SherlockSource, ...] | None = None,
     active_source_id: str | None = None,
+    timeline_events: tuple[TimelineEvent, ...] | None = None,
 ) -> tuple[SherlockWorkspace, ...]:
     """Return ``workspaces`` with the selected workspace rebuilt with overrides."""
     updated: list[SherlockWorkspace] = []
@@ -684,6 +744,11 @@ def _with_workspace(
                     active_source_id
                     if active_source_id is not None
                     else workspace.active_source_id
+                ),
+                timeline_events=(
+                    timeline_events
+                    if timeline_events is not None
+                    else workspace.timeline_events
                 ),
                 metadata=dict(workspace.metadata),
             )

@@ -37,6 +37,11 @@ from sherlock.sources import (
     inspect_source,
     list_sources,
 )
+from sherlock.timeline import (
+    inspect_timeline,
+    list_events,
+    validate_timeline,
+)
 
 __all__ = ["main"]
 
@@ -186,6 +191,21 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate the evidence manifest and report integrity.",
     )
+    investigate.add_argument(
+        "--inspect-timeline",
+        action="store_true",
+        help="Print a status summary of the investigation timeline.",
+    )
+    investigate.add_argument(
+        "--list-events",
+        action="store_true",
+        help="List the ordered timeline events.",
+    )
+    investigate.add_argument(
+        "--validate-timeline",
+        action="store_true",
+        help="Validate the investigation timeline and report integrity.",
+    )
     return parser
 
 
@@ -324,6 +344,30 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                 for issue in result.issues:
                     print(f"sherlock: manifest issue: {issue.message}")
                 raise SherlockValidationError("evidence manifest is inconsistent.")
+        if args.inspect_timeline:
+            print(f"sherlock: {inspect_timeline(context)}")
+        if args.list_events:
+            for event in list_events(context):
+                refs = " ".join(
+                    part
+                    for part in (
+                        f"source={event.source_id}" if event.source_id else "",
+                        f"evidence={event.evidence_id}" if event.evidence_id else "",
+                    )
+                    if part
+                )
+                print(
+                    f"sherlock:   #{event.sequence} {event.event_type.value}"
+                    f"{' ' + refs if refs else ''}"
+                )
+        if args.validate_timeline:
+            result = validate_timeline(context)
+            if result.valid:
+                print("sherlock: timeline is valid.")
+            else:
+                for issue in result.issues:
+                    print(f"sherlock: timeline issue: {issue.message}")
+                raise SherlockValidationError("investigation timeline is inconsistent.")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)
         close_investigation(context)

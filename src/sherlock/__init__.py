@@ -116,6 +116,8 @@ from sherlock.models import (
     SherlockSource,
     SherlockSummary,
     SherlockWorkspace,
+    TimelineEvent,
+    TimelineEventType,
 )
 from sherlock.sources import (
     attach_evidence_to_source,
@@ -125,6 +127,11 @@ from sherlock.sources import (
     inspect_source,
     list_sources,
     rename_source,
+)
+from sherlock.timeline import (
+    inspect_timeline,
+    list_events,
+    validate_timeline,
 )
 from sherlock.validation import (
     ValidationIssue,
@@ -175,6 +182,10 @@ __all__ = [
     "list_manifest_entries",
     "inspect_manifest",
     "validate_manifest",
+    # Timeline
+    "list_events",
+    "inspect_timeline",
+    "validate_timeline",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
@@ -200,6 +211,8 @@ __all__ = [
     "SherlockSummary",
     "ManifestEntry",
     "EvidenceManifest",
+    "TimelineEvent",
+    "TimelineEventType",
     # Lifecycle
     "create_application",
     "create_identity",

@@ -41,9 +41,12 @@ from sherlock.lifecycle import (
     add_evidence_reference as _add_evidence_reference,
 )
 from sherlock.lifecycle import (
+    append_timeline_event as _append_timeline_event,
+)
+from sherlock.lifecycle import (
     attach_source_evidence as _attach_source_evidence,
 )
-from sherlock.models import SherlockApplication
+from sherlock.models import SherlockApplication, TimelineEventType
 
 __all__ = ["register_file"]
 
@@ -173,4 +176,12 @@ def register_file(
             source_id=source_id,
             evidence_id=evidence_id,
         )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.FILE_REGISTERED,
+        investigation_id=context.investigation.canonical_id,
+        source_id=source_id or "",
+        evidence_id=evidence_id,
+    )
     return _rebuilt_context(context, application)

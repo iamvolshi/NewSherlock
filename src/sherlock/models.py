@@ -20,6 +20,7 @@ Platform or the Runtime.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
 
@@ -77,6 +78,7 @@ class SherlockWorkspace:
     evidence_ids: tuple[str, ...] = ()
     sources: tuple[SherlockSource, ...] = ()
     active_source_id: str = ""
+    timeline_events: tuple[TimelineEvent, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -123,6 +125,48 @@ class SherlockSummary:
                 raise ValueError(
                     f"SherlockSummary.{name} must be non-negative, got {val}."
                 )
+
+
+class TimelineEventType(StrEnum):
+    """Investigator-visible application events recorded on the timeline.
+
+    The timeline records actions Sherlock performs; it never infers events.
+    """
+
+    INVESTIGATION_OPENED = "investigation_opened"
+    INVESTIGATION_CLOSED = "investigation_closed"
+    SOURCE_CREATED = "source_created"
+    SOURCE_RENAMED = "source_renamed"
+    EVIDENCE_REGISTERED = "evidence_registered"
+    EVIDENCE_ATTACHED = "evidence_attached"
+    EVIDENCE_DETACHED = "evidence_detached"
+    FILE_REGISTERED = "file_registered"
+
+
+@dataclass(frozen=True)
+class TimelineEvent:
+    """One immutable event in the investigation timeline.
+
+    Carries only application-owned information: a deterministic event identity,
+    an ordered sequence number, the event type, the investigation reference, and
+    optional source/evidence references. It never embeds ERIE objects.
+    """
+
+    event_id: str
+    sequence: int
+    event_type: TimelineEventType
+    investigation_id: str
+    source_id: str = ""
+    evidence_id: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.event_id or not str(self.event_id).strip():
+            raise ValueError("TimelineEvent.event_id is required.")
+        if self.sequence < 1:
+            raise ValueError("TimelineEvent.sequence must be >= 1.")
+        if not self.investigation_id or not str(self.investigation_id).strip():
+            raise ValueError("TimelineEvent.investigation_id is required.")
 
 
 @dataclass(frozen=True)
@@ -201,4 +245,6 @@ __all__ = [
     "SherlockSource",
     "SherlockSummary",
     "SherlockWorkspace",
+    "TimelineEvent",
+    "TimelineEventType",
 ]

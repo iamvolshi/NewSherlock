@@ -24,17 +24,20 @@ __all__ = [
     "WORKSPACE_PREFIX",
     "PROFILE_PREFIX",
     "SOURCE_PREFIX",
+    "TIMELINE_EVENT_PREFIX",
     "SEPARATOR",
     "SCHEMA_VERSION",
     "canonical_sherlock_id",
     "canonical_workspace_id",
     "canonical_profile_id",
     "canonical_source_id",
+    "canonical_event_id",
     "sherlock_identity",
     "is_sherlock_id",
     "is_workspace_id",
     "is_profile_id",
     "is_source_id",
+    "is_timeline_event_id",
     "normalize_application_name",
     "SherlockIdentity",
 ]
@@ -44,6 +47,7 @@ SHERLOCK_PREFIX = "sherlock_"
 WORKSPACE_PREFIX = "workspace_"
 PROFILE_PREFIX = "profile_"
 SOURCE_PREFIX = "evidence_source_"
+TIMELINE_EVENT_PREFIX = "timeline_event_"
 SCHEMA_VERSION = 1
 SEPARATOR = "|"
 
@@ -74,6 +78,11 @@ def is_profile_id(pid: str | None) -> bool:
 def is_source_id(sid: str | None) -> bool:
     """True if ``sid`` looks like a source id (``evidence_source_``)."""
     return bool(sid) and isinstance(sid, str) and sid.startswith(SOURCE_PREFIX)
+
+
+def is_timeline_event_id(eid: str | None) -> bool:
+    """True if ``eid`` looks like a timeline event id (``timeline_event_``)."""
+    return bool(eid) and isinstance(eid, str) and eid.startswith(TIMELINE_EVENT_PREFIX)
 
 
 def normalize_application_name(application_name: str | None) -> str:
@@ -151,6 +160,20 @@ def canonical_source_id(source_name: str, workspace_id: str) -> str:
 
     payload = f"{normalized_name}{SEPARATOR}{workspace_id}"
     return f"{SOURCE_PREFIX}{_truncate(_sha256_hex(payload))}"
+
+
+def canonical_event_id(
+    sequence: int,
+    event_type: str,
+    investigation_id: str,
+) -> str:
+    """Deterministic timeline event id from sequence + type + investigation.
+
+    Sequence numbers are assigned monotonically by Sherlock, so the identity is
+    deterministic and unique within a workspace timeline.
+    """
+    payload = f"{sequence}{SEPARATOR}{event_type}{SEPARATOR}{investigation_id}"
+    return f"{TIMELINE_EVENT_PREFIX}{_truncate(_sha256_hex(payload))}"
 
 
 def sherlock_identity(

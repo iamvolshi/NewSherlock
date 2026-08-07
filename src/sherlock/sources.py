@@ -27,6 +27,9 @@ from sherlock.lifecycle import (
     add_source as _add_source,
 )
 from sherlock.lifecycle import (
+    append_timeline_event as _append_timeline_event,
+)
+from sherlock.lifecycle import (
     attach_source_evidence as _attach_source_evidence,
 )
 from sherlock.lifecycle import (
@@ -35,7 +38,7 @@ from sherlock.lifecycle import (
 from sherlock.lifecycle import (
     rename_source as _rename_source,
 )
-from sherlock.models import SherlockApplication, SherlockSource
+from sherlock.models import SherlockApplication, SherlockSource, TimelineEventType
 
 __all__ = [
     "create_source",
@@ -104,6 +107,13 @@ def create_source(
         workspace_id=context.workspace.workspace_id,
         source=source,
     )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.SOURCE_CREATED,
+        investigation_id=context.investigation.canonical_id,
+        source_id=source.source_id,
+    )
     return _rebuilt_context(context, application)
 
 
@@ -121,6 +131,13 @@ def rename_source(
         workspace_id=context.workspace.workspace_id,
         source_id=source_id,
         new_name=new_name,
+    )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.SOURCE_RENAMED,
+        investigation_id=context.investigation.canonical_id,
+        source_id=source_id,
     )
     return _rebuilt_context(context, application)
 
@@ -153,6 +170,14 @@ def attach_evidence_to_source(
         source_id=source_id,
         evidence_id=evidence_id,
     )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.EVIDENCE_ATTACHED,
+        investigation_id=context.investigation.canonical_id,
+        source_id=source_id,
+        evidence_id=evidence_id,
+    )
     return _rebuilt_context(context, application)
 
 
@@ -168,6 +193,14 @@ def detach_evidence_from_source(
     application = _detach_source_evidence(
         context.application,
         workspace_id=context.workspace.workspace_id,
+        source_id=source_id,
+        evidence_id=evidence_id,
+    )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.EVIDENCE_DETACHED,
+        investigation_id=context.investigation.canonical_id,
         source_id=source_id,
         evidence_id=evidence_id,
     )

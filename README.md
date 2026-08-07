@@ -81,6 +81,15 @@ owns them. No application code lives inside the ERIE repository.
   - Derived from workspace + sources and verified against the ERIE EvidenceStore;
     detects orphaned/duplicate/inconsistent references explicitly
   - Integrity surfaced in investigation inspection
+- Investigation Timeline (OCME-010) — Complete
+  - Immutable, deterministic record of investigator-visible application events
+    (opened/closed, source created/renamed, evidence registered/attached/
+    detached, file registered)
+  - Ordering derives from monotonic sequence numbers, not timestamps; each event
+    carries a deterministic identity
+  - Validation enforces unique event ids, gapless monotonic ordering, valid
+    references, and investigation consistency
+  - Timeline event count surfaced in investigation inspection
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -105,7 +114,7 @@ python -m sherlock investigate \
   --create-source Documents \
   --register-file ./fixture.txt --source Documents \
   --build-manifest --validate-manifest \
-  --inspect-source
+  --list-events --inspect-timeline --validate-timeline
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

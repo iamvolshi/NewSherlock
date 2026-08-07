@@ -49,12 +49,19 @@ from sherlock.lifecycle import (
     add_workspace as _add_workspace,
 )
 from sherlock.lifecycle import (
+    append_timeline_event as _append_timeline_event,
+)
+from sherlock.lifecycle import (
     attach_investigation as _attach_investigation,
 )
 from sherlock.lifecycle import (
     clear_active_session as _clear_active_session,
 )
-from sherlock.models import SherlockApplication, SherlockWorkspace
+from sherlock.models import (
+    SherlockApplication,
+    SherlockWorkspace,
+    TimelineEventType,
+)
 from sherlock.validation import (
     ValidationIssue,
     ValidationResult,
@@ -304,6 +311,12 @@ def open_investigation(
         investigation_id=investigation.canonical_id,
         session_id=session.session_id,
     )
+    application = _append_timeline_event(
+        application,
+        workspace_id=workspace.workspace_id,
+        event_type=TimelineEventType.INVESTIGATION_OPENED,
+        investigation_id=investigation.canonical_id,
+    )
     workspace = _workspace_by_id(application, workspace.workspace_id)
 
     context = InvestigationContext(
@@ -344,6 +357,12 @@ def close_investigation(
         context.application,
         workspace_id=context.workspace.workspace_id,
     )
+    application = _append_timeline_event(
+        application,
+        workspace_id=context.workspace.workspace_id,
+        event_type=TimelineEventType.INVESTIGATION_CLOSED,
+        investigation_id=context.investigation.canonical_id,
+    )
     workspace = _workspace_by_id(application, context.workspace.workspace_id)
 
     closed = InvestigationContext(
@@ -375,6 +394,7 @@ def inspect_investigation(context: InvestigationContext | None) -> str:
         f"[{context.session.state.value}] "
         f"workspace {context.workspace.workspace_name!r} "
         f"with {len(context.workspace.sources)} source(s), "
-        f"{manifest.evidence_count} manifest entry/ies (integrity {integrity}) "
+        f"{manifest.evidence_count} manifest entry/ies (integrity {integrity}), "
+        f"{len(context.workspace.timeline_events)} timeline event(s) "
         f"application {context.application.application_id!r}."
     )
