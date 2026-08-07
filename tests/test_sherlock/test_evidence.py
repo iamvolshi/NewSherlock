@@ -1,26 +1,45 @@
-"""Integration tests: Sherlock evidence workspace backed by canonical ERIE evidence identities.
+"""Integration tests: Sherlock evidence store backed by a real ERIE EvidenceStore.
 
-These prove Sherlock can maintain a validated collection of ERIE evidence
-references inside an investigation without duplicating ERIE evidence semantics.
+These prove Sherlock coordinates a real ERIE Evidence Store (resolved through
+the container) while its workspace remains a validated application view of
+canonical ERIE evidence identities.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
-from erie.evidence.identity import artifact_id, canonical_id, content_fingerprint
+from erie.api.evidence import Evidence, EvidenceReference
+from erie.evidence import canonical_id, source_id
 
 from sherlock import (
     SherlockValidationError,
-    attach_evidence,
     close_investigation,
-    detach_evidence,
     evidence_count,
     inspect_evidence,
     list_evidence,
     open_investigation,
+    register_evidence,
+    remove_evidence,
+    retrieve_evidence,
     shutdown,
     start,
+    validate_investigation_context,
 )
+from sherlock.exceptions import DuplicateEvidenceError, UnknownEvidenceError
+from sherlock.investigation import evidence_canonical_id
+
+
+def _evidence(content: str) -> Evidence:
+    return Evidence(
+        content=content,
+        reference=EvidenceReference(
+            source_id=source_id("test", content),
+            location=content,
+            acquired_at=datetime(1970, 1, 1),
+        ),
+    )
 
 
 @pytest.fixture
@@ -32,144 +51,125 @@ def context():
     shutdown(binding)
 
 
-def _canonical(descriptor: str) -> str:
-    return canonical_id(descriptor)
-
-
-def _artifact(descriptor: str) -> str:
-    source = "source_" + "e" * 16
-    return artifact_id(source, content_fingerprint(descriptor))
-
-
-class TestAttach:
-    def test_attach_evidence(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        updated = attach_evidence(context, evidence_id)
-        assert evidence_id in list_evidence(updated)
+class TestRegister:
+    def test_registers_evidence_to_store(self, context) -> None:
+        evidence = _evidence("doc A")
+        updated = register_evidence(context, evidence)
         assert evidence_count(updated) == 1
+        assert retrieve_evidence(updated, evidence_canonical_id(evidence)).content == "doc A"
 
-    def test_attach_is_idempotent_on_duplicate(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        once = attach_evidence(context, evidence_id)
-        twice = attach_evidence(once, evidence_id)
-        assert list_evidence(twice) == (evidence_id,)
-        assert evidence_count(twice) == 1
+    def test_workspace_references_canonical_id(self, context) -> None:
+        evidence = _evidence("doc A")
+        updated = register_evidence(context, evidence)
+        expected = canonical_id("doc A")
+        assert list_evidence(updated) == (expected,)
 
-    def test_attach_accepts_artifact_identity(self, context) -> None:
-        evidence_id = _artifact("doc B")
-        updated = attach_evidence(context, evidence_id)
-        assert evidence_id in list_evidence(updated)
+    def test_workspace_and_store_synchronized(self, context) -> None:
+        updated = register_evidence(context, _evidence("doc A"))
+        assert validate_investigation_context(updated).valid
 
-    def test_attach_keeps_deterministic_order(self, context) -> None:
-        second = _canonical("b")
-        first = _canonical("a")
-        updated = attach_evidence(attach_evidence(context, second), first)
-        assert list_evidence(updated) == tuple(sorted((first, second)))
+    def test_duplicate_registration_rejected(self, context) -> None:
+        updated = register_evidence(context, _evidence("doc A"))
+        with pytest.raises(DuplicateEvidenceError, match="already registered"):
+            register_evidence(updated, _evidence("doc A"))
 
-    def test_attach_rejects_invalid_identity(self, context) -> None:
-        with pytest.raises(SherlockValidationError, match="evidence identity"):
-            attach_evidence(context, "evidence_001")
+    def test_keeps_deterministic_order(self, context) -> None:
+        updated = register_evidence(context, _evidence("b"))
+        updated = register_evidence(updated, _evidence("a"))
+        assert list_evidence(updated) == tuple(sorted((canonical_id("a"), canonical_id("b"))))
 
-    def test_attach_rejects_source_identity(self, context) -> None:
-        with pytest.raises(SherlockValidationError, match="evidence identity"):
-            attach_evidence(context, "source_" + "f" * 16)
-
-    def test_attach_rejects_none(self) -> None:
+    def test_rejects_none(self) -> None:
         with pytest.raises(SherlockValidationError, match="None context"):
-            attach_evidence(None, _canonical("doc A"))
+            register_evidence(None, _evidence("doc A"))
 
 
-class TestDetach:
-    def test_detach_evidence(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        attached = attach_evidence(context, evidence_id)
-        detached = detach_evidence(attached, evidence_id)
-        assert evidence_id not in list_evidence(detached)
-        assert evidence_count(detached) == 0
+class TestRetrieve:
+    def test_retrieves_stored_evidence(self, context) -> None:
+        evidence = _evidence("doc A")
+        updated = register_evidence(context, evidence)
+        retrieved = retrieve_evidence(updated, evidence_canonical_id(evidence))
+        assert isinstance(retrieved, Evidence)
+        assert retrieved.content == "doc A"
 
-    def test_detach_absent_is_idempotent(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        updated = detach_evidence(context, evidence_id)
-        assert detach_evidence(updated, evidence_id) == updated
+    def test_retrieve_unknown_raises(self, context) -> None:
+        with pytest.raises(UnknownEvidenceError, match="not present"):
+            retrieve_evidence(context, canonical_id("never stored"))
+
+
+class TestRemove:
+    def test_removes_workspace_reference(self, context) -> None:
+        evidence = _evidence("doc A")
+        evidence_id = evidence_canonical_id(evidence)
+        registered = register_evidence(context, evidence)
+        removed = remove_evidence(registered, evidence_id)
+        assert evidence_id not in list_evidence(removed)
+        assert evidence_count(removed) == 0
+
+    def test_store_retains_record_after_remove(self, context) -> None:
+        evidence = _evidence("doc A")
+        evidence_id = evidence_canonical_id(evidence)
+        registered = register_evidence(context, evidence)
+        removed = remove_evidence(registered, evidence_id)
+        assert retrieve_evidence(removed, evidence_id).content == "doc A"
+
+    def test_removed_evidence_no_longer_referenced(self, context) -> None:
+        evidence = _evidence("doc A")
+        removed = remove_evidence(register_evidence(context, evidence), evidence_canonical_id(evidence))
+        assert validate_investigation_context(removed).valid
+
+    def test_remove_absent_is_idempotent(self, context) -> None:
+        removed = remove_evidence(context, canonical_id("absent"))
+        assert remove_evidence(removed, canonical_id("absent")) == removed
 
 
 class TestInspect:
     def test_inspect_empty(self, context) -> None:
         assert "no evidence" in inspect_evidence(context)
 
-    def test_inspect_lists_references(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        updated = attach_evidence(context, evidence_id)
-        assert evidence_id in inspect_evidence(updated)
+    def test_inspect_reports_store_count(self, context) -> None:
+        updated = register_evidence(context, _evidence("doc A"))
+        assert "1 record" in inspect_evidence(updated)
 
 
-class TestWorkspaceLifecycle:
-    def test_workspace_preserves_investigation_context(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        updated = attach_evidence(context, evidence_id)
-        assert updated.workspace.investigation_ids == context.workspace.investigation_ids
-        assert updated.workspace.active_session_id == context.workspace.active_session_id
-
-    def test_workspace_remains_immutable(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        updated = attach_evidence(context, evidence_id)
-        with pytest.raises(AttributeError):
-            updated.workspace.evidence_ids = ()  # type: ignore[misc]
-
-
-class TestValidation:
-    def test_workspace_validates_with_evidence(self, context) -> None:
-        evidence_id = _canonical("doc A")
-        updated = attach_evidence(context, evidence_id)
-        from sherlock.investigation import validate_investigation_context
-
-        assert validate_investigation_context(updated).valid
-
-    def test_invalid_evidence_rejected_by_workspace_validation(self, context) -> None:
+class TestValidationFailures:
+    def test_workspace_reference_missing_from_store(self, context) -> None:
         from sherlock.models import SherlockWorkspace
-        from sherlock.validation import validate_sherlock_workspace
 
         workspace = SherlockWorkspace(
             workspace_id=context.workspace.workspace_id,
             workspace_name=context.workspace.workspace_name,
             investigation_ids=context.workspace.investigation_ids,
             active_session_id=context.workspace.active_session_id,
-            evidence_ids=("evidence_001",),
+            evidence_ids=(canonical_id("not stored"),),
         )
-        result = validate_sherlock_workspace(workspace)
+        broken = context.__class__(
+            application=context.application,
+            workspace=workspace,
+            investigation=context.investigation,
+            session=context.session,
+            evidence_store=context.evidence_store,
+        )
+        result = validate_investigation_context(broken)
         assert not result.valid
         codes = {issue.code for issue in result.issues}
-        assert "invalid_evidence_reference" in codes
-
-    def test_duplicate_evidence_rejected_by_workspace_validation(self, context) -> None:
-        from sherlock.models import SherlockWorkspace
-        from sherlock.validation import validate_sherlock_workspace
-
-        evidence_id = _canonical("doc A")
-        workspace = SherlockWorkspace(
-            workspace_id=context.workspace.workspace_id,
-            workspace_name=context.workspace.workspace_name,
-            investigation_ids=context.workspace.investigation_ids,
-            active_session_id=context.workspace.active_session_id,
-            evidence_ids=(evidence_id, evidence_id),
-        )
-        result = validate_sherlock_workspace(workspace)
-        assert not result.valid
-        codes = {issue.code for issue in result.issues}
-        assert "duplicate_evidence_reference" in codes
+        assert "evidence_missing_from_store" in codes
 
 
 class TestEndToEnd:
     def test_full_flow(self) -> None:
         running = start("sherlock")
         context = open_investigation(running, "default", "case-001")
-        first = _canonical("doc A")
-        second = _canonical("doc B")
-        context = attach_evidence(context, first)
-        context = attach_evidence(context, second)
-        assert list_evidence(context) == tuple(sorted((first, second)))
-        context = detach_evidence(context, first)
-        assert list_evidence(context) == (second,)
+        first = _evidence("doc A")
+        second = _evidence("doc B")
+        context = register_evidence(context, first)
+        context = register_evidence(context, second)
+        assert list_evidence(context) == tuple(
+            sorted((evidence_canonical_id(first), evidence_canonical_id(second)))
+        )
+        assert retrieve_evidence(context, evidence_canonical_id(first)).content == "doc A"
+        context = remove_evidence(context, evidence_canonical_id(first))
+        assert list_evidence(context) == (evidence_canonical_id(second),)
+        assert validate_investigation_context(context).valid
         context = close_investigation(context)
         stopped = shutdown(running)
         assert stopped.state.value == "stopped"

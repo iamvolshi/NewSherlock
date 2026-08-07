@@ -9,23 +9,43 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime
 
-from erie.evidence import canonical_id as evidence_canonical_id
+from erie.api.evidence import Evidence, EvidenceReference
+from erie.evidence import source_id as evidence_source_id
 
 from sherlock.binding import shutdown, start, status
 from sherlock.evidence import (
-    attach_evidence,
-    detach_evidence,
     inspect_evidence,
+    register_evidence,
+    remove_evidence,
+    retrieve_evidence,
 )
 from sherlock.exceptions import SherlockError
 from sherlock.investigation import (
     close_investigation,
+    evidence_canonical_id,
     inspect_investigation,
     open_investigation,
 )
 
 __all__ = ["main"]
+
+
+def _evidence_from(descriptor: str) -> Evidence:
+    """Build an ERIE ``Evidence`` for a caller-supplied descriptor.
+
+    Uses ERIE's deterministic source identity and a fixed reference timestamp so
+    the resulting evidence reference is stable across invocations.
+    """
+    return Evidence(
+        content=descriptor,
+        reference=EvidenceReference(
+            source_id=evidence_source_id("investigator", descriptor),
+            location=descriptor,
+            acquired_at=datetime(1970, 1, 1),
+        ),
+    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -82,18 +102,28 @@ def _build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="DESCRIPTOR",
         help=(
-            "Attach evidence by deriving a canonical ERIE evidence identity "
-            "from DESCRIPTOR. Repeatable."
+            "Register an evidence record built from DESCRIPTOR into the ERIE "
+            "Evidence Store. Repeatable."
         ),
     )
     investigate.add_argument(
-        "--detach-evidence",
+        "--retrieve",
         action="append",
         default=[],
         metavar="EVIDENCE_ID",
         help=(
-            "Detach evidence by canonical ERIE evidence identity after "
-            "attaching. Repeatable."
+            "Retrieve and print an evidence record by canonical ERIE evidence "
+            "identity. Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--remove",
+        action="append",
+        default=[],
+        metavar="EVIDENCE_ID",
+        help=(
+            "Remove an evidence reference by canonical ERIE evidence identity "
+            "after registering. Repeatable."
         ),
     )
     return parser
@@ -138,14 +168,18 @@ def _investigate(args: argparse.Namespace) -> int:
 
     try:
         for descriptor in args.evidence:
-            evidence_id = evidence_canonical_id(descriptor)
-            context = attach_evidence(context, evidence_id)
-            print(f"sherlock: attached {evidence_id}")
+            evidence = _evidence_from(descriptor)
+            evidence_id = evidence_canonical_id(evidence)
+            context = register_evidence(context, evidence)
+            print(f"sherlock: registered {evidence_id}")
+        for evidence_id in args.retrieve:
+            evidence = retrieve_evidence(context, evidence_id)
+            print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
         print(f"sherlock: {inspect_evidence(context)}")
-        for evidence_id in args.detach_evidence:
-            context = detach_evidence(context, evidence_id)
-            print(f"sherlock: detached {evidence_id}")
-        if args.detach_evidence:
+        for evidence_id in args.remove:
+            context = remove_evidence(context, evidence_id)
+            print(f"sherlock: removed {evidence_id}")
+        if args.remove:
             print(f"sherlock: {inspect_evidence(context)}")
     except SherlockError as exc:
         print(f"sherlock: evidence operation failed: {exc}", file=sys.stderr)

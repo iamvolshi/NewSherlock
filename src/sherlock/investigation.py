@@ -16,7 +16,12 @@ that ERIE provides, and ERIE is never modified.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
 
+from erie.api.evidence import Evidence, EvidenceStore
+from erie.evidence import (
+    canonical_id as _evidence_canonical_id,
+)
 from erie.investigation import (
     create_investigation as _create_investigation,
 )
@@ -63,6 +68,8 @@ __all__ = [
     "inspect_investigation",
     "close_investigation",
     "validate_investigation_context",
+    "evidence_canonical_id",
+    "find_evidence_in_store",
 ]
 
 
@@ -71,7 +78,8 @@ class InvestigationContext:
     """The coordinated state of one open investigation.
 
     Holds references to the Sherlock workspace (and the application that owns
-    it) plus the ERIE investigation and session. It duplicates none of their
+    it) plus the ERIE investigation and session, and the ERIE Evidence Store
+    that backs the investigation's evidence. It duplicates none of their
     semantics — it coordinates them.
     """
 
@@ -79,6 +87,7 @@ class InvestigationContext:
     workspace: SherlockWorkspace
     investigation: Investigation
     session: Session
+    evidence_store: EvidenceStore
 
 
 def _ensure_valid(result: ValidationResult, label: str) -> None:
@@ -111,6 +120,29 @@ def _workspace_by_id(
     raise SherlockValidationError(
         f"workspace {workspace_id!r} is not in the application."
     )
+
+
+def evidence_canonical_id(evidence: Evidence) -> str:
+    """Return the canonical ERIE evidence identity for an :class:`Evidence`.
+
+    The identity is content-derived (``canonical_`` id); it never depends on
+    timestamps, storage, or the evidence's provenance reference.
+    """
+    return cast(str, _evidence_canonical_id(evidence.content))
+
+
+def find_evidence_in_store(
+    evidence_store: EvidenceStore, evidence_id: str
+) -> Evidence | None:
+    """Return the stored :class:`Evidence` whose canonical identity matches.
+
+    The store is authoritative; the identity of each record is recomputed from
+    its content and compared to ``evidence_id``. Returns None when absent.
+    """
+    for evidence in evidence_store.find(""):
+        if evidence_canonical_id(evidence) == evidence_id:
+            return evidence
+    return None
 
 
 def validate_investigation_context(
@@ -202,6 +234,16 @@ def validate_investigation_context(
             )
         )
 
+    for evidence_id in context.workspace.evidence_ids:
+        if find_evidence_in_store(context.evidence_store, evidence_id) is None:
+            issues.append(
+                ValidationIssue(
+                    "evidence_missing_from_store",
+                    f"Evidence reference {evidence_id!r} is not present in the "
+                    "ERIE Evidence Store.",
+                )
+            )
+
     return ValidationResult(valid=len(issues) == 0, issues=tuple(issues))
 
 
@@ -257,6 +299,7 @@ def open_investigation(
         workspace=workspace,
         investigation=investigation,
         session=session,
+        evidence_store=binding.evidence_store,
     )
 
     result = validate_investigation_context(context)
@@ -296,6 +339,7 @@ def close_investigation(
         workspace=workspace,
         investigation=context.investigation,
         session=session,
+        evidence_store=context.evidence_store,
     )
 
     result = validate_investigation_context(closed)

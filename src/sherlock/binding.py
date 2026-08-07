@@ -20,6 +20,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import cast
 
+from erie.adapters import register_memory_storage as _register_memory_storage
+from erie.api.evidence import EvidenceStore
+from erie.core.container import Container
 from erie.investigation.identity import (
     canonical_investigation_id as _canonical_investigation_id,
 )
@@ -96,8 +99,9 @@ class SherlockBinding:
     """One bound Sherlock application: references to ERIE objects only.
 
     Holds references to the ERIE Platform, Application Host, and Application
-    Runtime that back the application, plus the :class:`SherlockApplication`
-    model that references them by id. The binding owns no Engine, Runtime, or
+    Runtime that back the application, the :class:`SherlockApplication` model
+    that references them by id, and a resolved ERIE :class:`EvidenceStore`
+    obtained through the container. The binding owns no Engine, Runtime, or
     Platform semantics — it holds handles only.
     """
 
@@ -105,6 +109,7 @@ class SherlockBinding:
     platform: Platform
     host: ApplicationHost
     runtime: ApplicationRuntime
+    evidence_store: EvidenceStore
     state: SherlockRuntimeState = SherlockRuntimeState.STOPPED
 
     @property
@@ -201,11 +206,16 @@ def start(
 
     _verify(platform, host, runtime, application)
 
+    container = Container()
+    _register_memory_storage(container)
+    evidence_store = cast(EvidenceStore, container.resolve(EvidenceStore))
+
     return SherlockBinding(
         application=application,
         platform=platform,
         host=host,
         runtime=runtime,
+        evidence_store=evidence_store,
         state=SherlockRuntimeState.STARTED,
     )
 
@@ -224,6 +234,7 @@ def shutdown(binding: SherlockBinding) -> SherlockBinding:
         platform=binding.platform,
         host=host,
         runtime=runtime,
+        evidence_store=binding.evidence_store,
         state=SherlockRuntimeState.STOPPED,
     )
 

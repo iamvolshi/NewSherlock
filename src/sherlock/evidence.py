@@ -1,23 +1,29 @@
-"""Sherlock evidence workspace service.
+"""Sherlock evidence store service.
 
-The application-layer boundary between Sherlock and ERIE for evidence
-management. Sherlock maintains a validated collection of canonical ERIE
-evidence references inside an investigation context. It never copies or
-redefines ERIE's Evidence model — it stores references only.
-
-ERIE owns evidence semantics. Sherlock owns how investigators organize and
-interact with that evidence.
+The application-layer boundary between Sherlock and ERIE for evidence. Sherlock
+coordinates a real ERIE ``EvidenceStore`` obtained through the container; it
+never implements its own evidence repository and never copies ERIE's Evidence
+model. The store is authoritative for evidence; Sherlock's workspace remains a
+validated application view of canonical ERIE evidence identities.
 
 All operations are pure and immutable; each returns a new
-:class:`InvestigationContext`.
+:class:`InvestigationContext` where relevant.
 """
 
 from __future__ import annotations
 
-from sherlock.exceptions import SherlockValidationError
+from erie.api.evidence import Evidence
+
+from sherlock.exceptions import (
+    DuplicateEvidenceError,
+    SherlockValidationError,
+    UnknownEvidenceError,
+)
 from sherlock.investigation import (
     InvestigationContext,
     _workspace_by_id,
+    evidence_canonical_id,
+    find_evidence_in_store,
 )
 from sherlock.lifecycle import (
     add_evidence_reference as _add_evidence_reference,
@@ -26,14 +32,14 @@ from sherlock.lifecycle import (
     remove_evidence_reference as _remove_evidence_reference,
 )
 from sherlock.models import SherlockApplication
-from sherlock.validation import is_evidence_id
 
 __all__ = [
-    "attach_evidence",
-    "detach_evidence",
+    "register_evidence",
+    "retrieve_evidence",
     "list_evidence",
-    "inspect_evidence",
+    "remove_evidence",
     "evidence_count",
+    "inspect_evidence",
 ]
 
 
@@ -47,27 +53,32 @@ def _rebuilt_context(
         workspace=workspace,
         investigation=context.investigation,
         session=context.session,
+        evidence_store=context.evidence_store,
     )
 
 
-def attach_evidence(
+def register_evidence(
     context: InvestigationContext | None,
-    evidence_id: str,
+    evidence: Evidence,
 ) -> InvestigationContext:
-    """Attach a canonical ERIE evidence reference to the context's workspace.
+    """Register an :class:`Evidence` with the ERIE Evidence Store.
 
-    Returns a new :class:`InvestigationContext`. Rejects invalid evidence
-    identities and is idempotent for an already-attached reference.
+    Stores the evidence in the authoritative store and adds its canonical
+    evidence identity to the context's workspace, keeping the two synchronized.
 
-    Raises :class:`SherlockValidationError` for an invalid evidence identity.
+    Raises :class:`DuplicateEvidenceError` when the canonical identity is
+    already referenced in the workspace.
     """
     if context is None:
-        raise SherlockValidationError("Cannot attach evidence to a None context.")
-    if not is_evidence_id(evidence_id):
-        raise SherlockValidationError(
-            "evidence_id must be a canonical ERIE evidence identity "
-            "(an 'artifact_' or 'canonical_' id)."
+        raise SherlockValidationError("Cannot register evidence on a None context.")
+
+    evidence_id = evidence_canonical_id(evidence)
+    if evidence_id in context.workspace.evidence_ids:
+        raise DuplicateEvidenceError(
+            f"Evidence {evidence_id!r} is already registered in this workspace."
         )
+
+    context.evidence_store.put(evidence)
 
     application = _add_evidence_reference(
         context.application,
@@ -77,24 +88,25 @@ def attach_evidence(
     return _rebuilt_context(context, application)
 
 
-def detach_evidence(
+def retrieve_evidence(
     context: InvestigationContext | None,
     evidence_id: str,
-) -> InvestigationContext:
-    """Detach an evidence reference from the context's workspace.
+) -> Evidence:
+    """Retrieve the :class:`Evidence` for a canonical evidence identity.
 
-    Returns a new :class:`InvestigationContext`. Idempotent for an absent
-    reference.
+    Reads from the authoritative ERIE Evidence Store.
+
+    Raises :class:`UnknownEvidenceError` when no stored evidence matches.
     """
     if context is None:
-        raise SherlockValidationError("Cannot detach evidence from a None context.")
+        raise SherlockValidationError("Cannot retrieve evidence from a None context.")
 
-    application = _remove_evidence_reference(
-        context.application,
-        workspace_id=context.workspace.workspace_id,
-        evidence_id=evidence_id,
-    )
-    return _rebuilt_context(context, application)
+    evidence = find_evidence_in_store(context.evidence_store, evidence_id)
+    if evidence is None:
+        raise UnknownEvidenceError(
+            f"Evidence {evidence_id!r} is not present in the ERIE Evidence Store."
+        )
+    return evidence
 
 
 def list_evidence(context: InvestigationContext | None) -> tuple[str, ...]:
@@ -102,6 +114,27 @@ def list_evidence(context: InvestigationContext | None) -> tuple[str, ...]:
     if context is None:
         raise SherlockValidationError("Cannot list evidence of a None context.")
     return context.workspace.evidence_ids
+
+
+def remove_evidence(
+    context: InvestigationContext | None,
+    evidence_id: str,
+) -> InvestigationContext:
+    """Remove an evidence reference from the context's workspace.
+
+    The workspace no longer references the evidence; the store retains the
+    record (evidence is durable and never destroyed). Idempotent for an absent
+    reference.
+    """
+    if context is None:
+        raise SherlockValidationError("Cannot remove evidence from a None context.")
+
+    application = _remove_evidence_reference(
+        context.application,
+        workspace_id=context.workspace.workspace_id,
+        evidence_id=evidence_id,
+    )
+    return _rebuilt_context(context, application)
 
 
 def evidence_count(context: InvestigationContext | None) -> int:
@@ -112,17 +145,24 @@ def evidence_count(context: InvestigationContext | None) -> int:
 
 
 def inspect_evidence(context: InvestigationContext | None) -> str:
-    """Return a concise one-line status summary of the evidence workspace."""
+    """Return a concise one-line status summary of the evidence workspace.
+
+    Reports the workspace evidence reference count together with the store
+    record count (the store's authoritative view), without exposing storage
+    internals.
+    """
     if context is None:
         raise SherlockValidationError("Cannot inspect evidence of a None context.")
     references = context.workspace.evidence_ids
+    store_count = len(context.evidence_store.find("").items)
     if not references:
         return (
             f"workspace {context.workspace.workspace_name!r} holds no evidence "
-            "references."
+            f"references ({store_count} record(s) in the ERIE Evidence Store)."
         )
     listing = ", ".join(repr(reference) for reference in references)
     return (
         f"workspace {context.workspace.workspace_name!r} holds "
-        f"{len(references)} evidence reference(s): {listing}."
+        f"{len(references)} evidence reference(s): {listing} "
+        f"({store_count} record(s) in the ERIE Evidence Store)."
     )

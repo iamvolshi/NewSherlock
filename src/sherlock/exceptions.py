@@ -21,3 +21,11 @@ class DuplicateWorkspaceError(SherlockError):
 
 class UnknownWorkspaceError(SherlockError):
     """Raised when a workspace id cannot be resolved in the application."""
+
+
+class DuplicateEvidenceError(SherlockError):
+    """Raised when an evidence reference is registered more than once."""
+
+
+class UnknownEvidenceError(SherlockError):
+    """Raised when an evidence reference cannot be resolved in the store."""

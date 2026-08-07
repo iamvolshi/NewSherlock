@@ -134,6 +134,7 @@ class TestInvalidRelationships:
             workspace=context.workspace,
             investigation=context.investigation,
             session=other.session,
+            evidence_store=context.evidence_store,
         )
         result = validate_investigation_context(broken)
         assert not result.valid
@@ -149,6 +150,7 @@ class TestInvalidRelationships:
             workspace=workspace,
             investigation=context.investigation,
             session=context.session,
+            evidence_store=context.evidence_store,
         )
         result = validate_investigation_context(broken)
         assert not result.valid

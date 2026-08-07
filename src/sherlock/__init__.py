@@ -50,16 +50,19 @@ from sherlock.contracts import (
     upsert_application,
 )
 from sherlock.evidence import (
-    attach_evidence,
-    detach_evidence,
     evidence_count,
     inspect_evidence,
     list_evidence,
+    register_evidence,
+    remove_evidence,
+    retrieve_evidence,
 )
 from sherlock.exceptions import (
+    DuplicateEvidenceError,
     DuplicateWorkspaceError,
     SherlockError,
     SherlockValidationError,
+    UnknownEvidenceError,
     UnknownWorkspaceError,
 )
 from sherlock.identity import (
@@ -131,9 +134,10 @@ __all__ = [
     "close_investigation",
     "validate_investigation_context",
     # Evidence
-    "attach_evidence",
-    "detach_evidence",
+    "register_evidence",
+    "retrieve_evidence",
     "list_evidence",
+    "remove_evidence",
     "inspect_evidence",
     "evidence_count",
     # Identity
@@ -189,4 +193,6 @@ __all__ = [
     "SherlockValidationError",
     "DuplicateWorkspaceError",
     "UnknownWorkspaceError",
+    "DuplicateEvidenceError",
+    "UnknownEvidenceError",
 ]

@@ -47,6 +47,12 @@ owns them. No application code lives inside the ERIE repository.
   - Sherlock stores references only (canonical `artifact_`/`canonical_` ids);
     ERIE remains the source of truth for evidence
   - Duplicate rejection, deterministic ordering, explicit validation
+- Evidence Store (OCME-005) — Complete
+  - Binds Sherlock to a real ERIE `EvidenceStore` resolved through the
+    container (`erie.adapters.memory` / `register_memory_storage`)
+  - `register`/`retrieve`/`list`/`remove` coordinate a working store while the
+    workspace stays a synchronized validated view of canonical evidence ids
+  - Existence-before-reference and workspace/store consistency are enforced
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -63,12 +69,13 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
-Attach and manage canonical ERIE evidence references in the investigation:
+Register, retrieve, and remove evidence through the ERIE Evidence Store:
 
 ```
 python -m sherlock investigate \
   --evidence "bank statement Jan" --evidence "ledger excerpt" \
-  --detach-evidence "canonical_..."
+  --retrieve "canonical_..." \
+  --remove "canonical_..."
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.
