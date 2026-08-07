@@ -83,6 +83,7 @@ from sherlock.identity import (
     normalize_application_name,
     sherlock_identity,
 )
+from sherlock.intake import register_file
 from sherlock.investigation import (
     InvestigationContext,
     close_investigation,
@@ -147,6 +148,7 @@ __all__ = [
     # Evidence
     "register_investigator_evidence",
     "register_evidence",
+    "register_file",
     "retrieve_evidence",
     "list_evidence",
     "remove_evidence",

@@ -66,6 +66,14 @@ owns them. No application code lives inside the ERIE repository.
   - Workspace maintains ordered sources and an active source; evidence
     membership is organized through sources
   - ERIE remains the authoritative owner of evidence and evidence semantics
+- File Evidence Intake (OCME-008) — Complete
+  - `register_file` accepts an investigator-supplied file, validates acquisition,
+    reads it deterministically, preserves it as canonical ERIE evidence, and
+    registers it in the ERIE EvidenceStore
+  - Binary-safe: UTF-8 text is preserved as text; arbitrary binary is preserved
+    losslessly as base64 within ERIE's str Evidence contract
+  - Canonical identity is ERIE-produced; filename/location never determine identity
+  - Optional Evidence Source attachment; atomic, explicit failure behavior
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -82,17 +90,15 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
-Register investigator-supplied text as new ERIE evidence, organize it into
-sources, then retrieve/remove:
+Register an investigator-supplied file as canonical ERIE evidence and organize it
+into a source:
 
 ```
 python -m sherlock investigate \
-  --create-source Email --evidence "bank statement Jan" \
-  --create-source Slack --evidence "ledger excerpt" \
+  --create-source Documents \
+  --register-file ./fixture.txt --source Documents \
   --list-sources --inspect-source \
-  --retrieve "canonical_..." \
-  --detach "canonical_..." \
-  --remove "canonical_..."
+  --retrieve "canonical_..."
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

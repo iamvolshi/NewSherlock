@@ -17,8 +17,10 @@ from sherlock.evidence import (
     remove_evidence,
     retrieve_evidence,
 )
-from sherlock.exceptions import SherlockError
+from sherlock.exceptions import SherlockError, SherlockValidationError
+from sherlock.intake import register_file
 from sherlock.investigation import (
+    InvestigationContext,
     close_investigation,
     inspect_investigation,
     open_investigation,
@@ -103,6 +105,26 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     investigate.add_argument(
+        "--register-file",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help=(
+            "Register an investigator-supplied file as canonical ERIE evidence, "
+            "attaching it to the source named by --source or the active source "
+            "when one exists. Repeatable."
+        ),
+    )
+    investigate.add_argument(
+        "--source",
+        default="",
+        metavar="NAME",
+        help=(
+            "Name of the Evidence Source to which registered files are attached "
+            "(default: the active source)."
+        ),
+    )
+    investigate.add_argument(
         "--retrieve",
         action="append",
         default=[],
@@ -164,19 +186,31 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _ordered_evidence_ops(argv: list[str] | None) -> list[tuple[str, str]]:
-    """Return ``(op, value)`` pairs for create-source/evidence in argv order."""
+    """Return ``(op, value)`` pairs for create-source/evidence/file in order."""
     ops: list[tuple[str, str]] = []
     if not argv:
         return ops
     i = 0
     while i < len(argv):
-        if argv[i] in ("--create-source", "--evidence"):
-            op = "create_source" if argv[i] == "--create-source" else "evidence"
+        if argv[i] in ("--create-source", "--evidence", "--register-file"):
+            if argv[i] == "--create-source":
+                op = "create_source"
+            elif argv[i] == "--register-file":
+                op = "file"
+            else:
+                op = "evidence"
             i += 1
             if i < len(argv):
                 ops.append((op, argv[i]))
         i += 1
     return ops
+
+
+def _source_id_by_name(context: InvestigationContext, source_name: str) -> str:
+    for source in context.workspace.sources:
+        if source.source_name == source_name:
+            return source.source_id
+    raise SherlockValidationError(f"source {source_name!r} is not in the workspace.")
 
 
 def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
@@ -207,20 +241,33 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                 print(f"sherlock: created source {value!r}")
                 continue
             before = set(context.workspace.evidence_ids)
-            context = register_investigator_evidence(
-                context,
-                content=value,
-                source_type="investigator",
-                location=value,
-            )
-            new_ids = set(context.workspace.evidence_ids) - before
-            evidence_id = new_ids.pop()
-            active_source = context.workspace.active_source_id
-            if active_source:
-                context = attach_evidence_to_source(context, active_source, evidence_id)
-                print(f"sherlock: registered + attached {evidence_id}")
+            if op == "file":
+                source_id = None
+                if args.source:
+                    source_id = _source_id_by_name(context, args.source)
+                elif context.workspace.active_source_id:
+                    source_id = context.workspace.active_source_id
+                context = register_file(context, value, source_id=source_id)
+                new_ids = set(context.workspace.evidence_ids) - before
+                evidence_id = new_ids.pop()
+                print(f"sherlock: registered file {value!r} as {evidence_id}")
             else:
-                print(f"sherlock: registered {evidence_id}")
+                context = register_investigator_evidence(
+                    context,
+                    content=value,
+                    source_type="investigator",
+                    location=value,
+                )
+                new_ids = set(context.workspace.evidence_ids) - before
+                evidence_id = new_ids.pop()
+                active_source = context.workspace.active_source_id
+                if active_source:
+                    context = attach_evidence_to_source(
+                        context, active_source, evidence_id
+                    )
+                    print(f"sherlock: registered + attached {evidence_id}")
+                else:
+                    print(f"sherlock: registered evidence {evidence_id}")
         for evidence_id in args.retrieve:
             evidence = retrieve_evidence(context, evidence_id)
             print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
