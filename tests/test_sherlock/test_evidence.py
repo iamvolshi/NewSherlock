@@ -21,6 +21,7 @@ from sherlock import (
     list_evidence,
     open_investigation,
     register_evidence,
+    register_investigator_evidence,
     remove_evidence,
     retrieve_evidence,
     shutdown,
@@ -153,6 +154,56 @@ class TestValidationFailures:
         assert not result.valid
         codes = {issue.code for issue in result.issues}
         assert "evidence_missing_from_store" in codes
+
+
+class TestInvestigatorRegistration:
+    def test_registers_content_as_evidence(self, context) -> None:
+        updated = register_investigator_evidence(
+            context, content="a bank statement", source_type="document", location="stmt/001"
+        )
+        assert evidence_count(updated) == 1
+        expected = canonical_id("a bank statement")
+        assert list_evidence(updated) == (expected,)
+
+    def test_stores_and_retrieves(self, context) -> None:
+        updated = register_investigator_evidence(
+            context, content="a ledger excerpt", source_type="document", location="ledger/001"
+        )
+        evidence = retrieve_evidence(updated, canonical_id("a ledger excerpt"))
+        assert evidence.content == "a ledger excerpt"
+
+    def test_canonical_identity_matches_erie_construction(self, context) -> None:
+        updated = register_investigator_evidence(
+            context, content="same content", source_type="document", location="x"
+        )
+        assert list_evidence(updated) == (canonical_id("same content"),)
+
+    def test_duplicate_content_rejected(self, context) -> None:
+        updated = register_investigator_evidence(
+            context, content="dup content", source_type="document", location="a"
+        )
+        with pytest.raises(DuplicateEvidenceError, match="already registered"):
+            register_investigator_evidence(
+                updated, content="dup content", source_type="document", location="b"
+            )
+
+    def test_workspace_and_store_synchronized(self, context) -> None:
+        updated = register_investigator_evidence(
+            context, content="sync content", source_type="document", location="x"
+        )
+        assert validate_investigation_context(updated).valid
+
+    def test_rejects_blank_content(self, context) -> None:
+        with pytest.raises(SherlockValidationError, match="content"):
+            register_investigator_evidence(
+                context, content="   ", source_type="document", location="x"
+            )
+
+    def test_rejects_blank_source(self, context) -> None:
+        with pytest.raises(SherlockValidationError, match="source"):
+            register_investigator_evidence(
+                context, content="content", source_type="   ", location="x"
+            )
 
 
 class TestEndToEnd:

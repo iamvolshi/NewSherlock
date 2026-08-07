@@ -12,7 +12,20 @@ All operations are pure and immutable; each returns a new
 
 from __future__ import annotations
 
-from erie.api.evidence import Evidence
+from datetime import datetime
+from typing import Any
+
+from erie.api.evidence import Evidence, EvidenceReference
+from erie.evidence import (
+    canonicalize as _canonicalize,
+)
+from erie.evidence import (
+    create_artifact as _create_artifact,
+)
+from erie.evidence import (
+    create_source as _create_source,
+)
+from erie.evidence.exceptions import EvidenceError
 
 from sherlock.exceptions import (
     DuplicateEvidenceError,
@@ -34,6 +47,7 @@ from sherlock.lifecycle import (
 from sherlock.models import SherlockApplication
 
 __all__ = [
+    "register_investigator_evidence",
     "register_evidence",
     "retrieve_evidence",
     "list_evidence",
@@ -41,6 +55,8 @@ __all__ = [
     "evidence_count",
     "inspect_evidence",
 ]
+
+_EPOCH = datetime(1970, 1, 1)
 
 
 def _rebuilt_context(
@@ -55,6 +71,69 @@ def _rebuilt_context(
         session=context.session,
         evidence_store=context.evidence_store,
     )
+
+
+def register_investigator_evidence(
+    context: InvestigationContext | None,
+    *,
+    content: str,
+    source_type: str,
+    location: str,
+    acquired_at: datetime | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> InvestigationContext:
+    """Register investigator-supplied material as a new ERIE ``Evidence``.
+
+    Constructs the evidence through ERIE's own lifecycle (``create_source``,
+    ``create_artifact``, ``canonicalize``), stores it through the authoritative
+    ``EvidenceStore``, and adds the canonical identity ERIE produced to the
+    context's workspace.
+
+    Sherlock never derives or rewrites the canonical identity — it uses the
+    ``canonical_`` id that ERIE's construction produces.
+
+    Raises :class:`DuplicateEvidenceError` when identical content is already
+    referenced, and :class:`SherlockValidationError` for invalid inputs.
+    """
+    if context is None:
+        raise SherlockValidationError("Cannot register evidence on a None context.")
+    if not content or not str(content).strip():
+        raise SherlockValidationError("Investigator evidence requires non-empty content.")
+    if not source_type or not str(source_type).strip():
+        raise SherlockValidationError("Investigator evidence requires a source type.")
+    if not location or not str(location).strip():
+        raise SherlockValidationError("Investigator evidence requires a source location.")
+
+    try:
+        source = _create_source(source_type, location)
+        artifact = _create_artifact(source, content, acquired_at=acquired_at)
+        canonical = _canonicalize(artifact)
+    except EvidenceError as exc:
+        raise SherlockValidationError(f"could not construct evidence: {exc}") from None
+
+    evidence_id = canonical.canonical_id
+    if evidence_id in context.workspace.evidence_ids:
+        raise DuplicateEvidenceError(
+            f"Evidence {evidence_id!r} is already registered in this workspace."
+        )
+
+    evidence = Evidence(
+        content=artifact.content,
+        reference=EvidenceReference(
+            source_id=source.source_id,
+            location=location,
+            acquired_at=acquired_at if acquired_at is not None else _EPOCH,
+        ),
+        metadata=dict(metadata or {}),
+    )
+    context.evidence_store.put(evidence)
+
+    application = _add_evidence_reference(
+        context.application,
+        workspace_id=context.workspace.workspace_id,
+        evidence_id=evidence_id,
+    )
+    return _rebuilt_context(context, application)
 
 
 def register_evidence(

@@ -53,6 +53,13 @@ owns them. No application code lives inside the ERIE repository.
   - `register`/`retrieve`/`list`/`remove` coordinate a working store while the
     workspace stays a synchronized validated view of canonical evidence ids
   - Existence-before-reference and workspace/store consistency are enforced
+- Evidence Registration (OCME-006) — Complete
+  - `register_investigator_evidence` transforms investigator-supplied content
+    into a valid ERIE `Evidence` via ERIE's lifecycle (`create_source`,
+    `create_artifact`, `canonicalize`) and registers it through the store
+  - Canonical identity comes from ERIE's construction; Sherlock never derives
+    or rewrites canonical ids
+  - Duplicate registration surfaced explicitly
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -69,7 +76,7 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
-Register, retrieve, and remove evidence through the ERIE Evidence Store:
+Register investigator-supplied text as new ERIE evidence, then retrieve/remove:
 
 ```
 python -m sherlock investigate \

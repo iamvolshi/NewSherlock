@@ -54,6 +54,7 @@ from sherlock.evidence import (
     inspect_evidence,
     list_evidence,
     register_evidence,
+    register_investigator_evidence,
     remove_evidence,
     retrieve_evidence,
 )
@@ -134,6 +135,7 @@ __all__ = [
     "close_investigation",
     "validate_investigation_context",
     # Evidence
+    "register_investigator_evidence",
     "register_evidence",
     "retrieve_evidence",
     "list_evidence",

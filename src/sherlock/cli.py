@@ -9,43 +9,22 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime
-
-from erie.api.evidence import Evidence, EvidenceReference
-from erie.evidence import source_id as evidence_source_id
 
 from sherlock.binding import shutdown, start, status
 from sherlock.evidence import (
     inspect_evidence,
-    register_evidence,
+    register_investigator_evidence,
     remove_evidence,
     retrieve_evidence,
 )
 from sherlock.exceptions import SherlockError
 from sherlock.investigation import (
     close_investigation,
-    evidence_canonical_id,
     inspect_investigation,
     open_investigation,
 )
 
 __all__ = ["main"]
-
-
-def _evidence_from(descriptor: str) -> Evidence:
-    """Build an ERIE ``Evidence`` for a caller-supplied descriptor.
-
-    Uses ERIE's deterministic source identity and a fixed reference timestamp so
-    the resulting evidence reference is stable across invocations.
-    """
-    return Evidence(
-        content=descriptor,
-        reference=EvidenceReference(
-            source_id=evidence_source_id("investigator", descriptor),
-            location=descriptor,
-            acquired_at=datetime(1970, 1, 1),
-        ),
-    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -100,10 +79,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--evidence",
         action="append",
         default=[],
-        metavar="DESCRIPTOR",
+        metavar="CONTENT",
         help=(
-            "Register an evidence record built from DESCRIPTOR into the ERIE "
-            "Evidence Store. Repeatable."
+            "Register investigator-supplied text content as new ERIE evidence. "
+            "Repeatable."
         ),
     )
     investigate.add_argument(
@@ -168,14 +147,17 @@ def _investigate(args: argparse.Namespace) -> int:
 
     try:
         for descriptor in args.evidence:
-            evidence = _evidence_from(descriptor)
-            evidence_id = evidence_canonical_id(evidence)
-            context = register_evidence(context, evidence)
-            print(f"sherlock: registered {evidence_id}")
+            context = register_investigator_evidence(
+                context,
+                content=descriptor,
+                source_type="investigator",
+                location=descriptor,
+            )
+            print(f"sherlock: registered investigator evidence from {descriptor!r}")
+        print(f"sherlock: {inspect_evidence(context)}")
         for evidence_id in args.retrieve:
             evidence = retrieve_evidence(context, evidence_id)
             print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
-        print(f"sherlock: {inspect_evidence(context)}")
         for evidence_id in args.remove:
             context = remove_evidence(context, evidence_id)
             print(f"sherlock: removed {evidence_id}")
