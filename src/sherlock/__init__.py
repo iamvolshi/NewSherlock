@@ -32,6 +32,15 @@ Architecture:
 
 from __future__ import annotations
 
+from sherlock.binding import (
+    SherlockBinding,
+    SherlockRuntimeState,
+    is_running,
+    is_stopped,
+    shutdown,
+    start,
+    status,
+)
 from sherlock.contracts import (
     SherlockIdentityProvider,
     SherlockRepository,
@@ -93,6 +102,14 @@ from sherlock.validation import (
 )
 
 __all__ = [
+    # Binding
+    "SherlockBinding",
+    "SherlockRuntimeState",
+    "start",
+    "shutdown",
+    "status",
+    "is_running",
+    "is_stopped",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

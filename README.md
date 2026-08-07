@@ -32,7 +32,22 @@ owns them. No application code lives inside the ERIE repository.
   - Immutable application models
   - Pure lifecycle operations
   - Non-raising validation
+- ERIE Platform Binding (OCME-002) — Complete
+  - Executable application entry point (`python -m sherlock run` / `sherlock run`)
+  - Binds to ERIE Platform, Application Host, and Application Runtime through
+    public interfaces only
+  - Application startup, ERIE runtime context, validation, and clean shutdown
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
+
+## Running
+
+Start Sherlock bound to ERIE, verify its binding, then shut down cleanly:
+
+```
+python -m sherlock run
+```
+
+See `sherlock --help` for options. ERIE is a dependency and is never modified.
 
 ## Repository Layout
 
