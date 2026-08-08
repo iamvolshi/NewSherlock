@@ -149,6 +149,7 @@ class TestValidationFailures:
             investigation=context.investigation,
             session=context.session,
             evidence_store=context.evidence_store,
+            retriever=context.retriever,
         )
         result = validate_investigation_context(broken)
         assert not result.valid

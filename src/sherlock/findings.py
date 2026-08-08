@@ -84,6 +84,7 @@ def _rebuilt_context(
         investigation=context.investigation,
         session=context.session,
         evidence_store=context.evidence_store,
+        retriever=context.retriever,
     )
 
 

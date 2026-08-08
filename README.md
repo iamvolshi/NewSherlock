@@ -141,6 +141,17 @@ owns them. No application code lives inside the ERIE repository.
   - `start(..., evidence_store_path=...)` explicitly selects ERIE's durable
     file-backed evidence store; memory remains for ephemeral/test use
   - Save/load never append timeline events; nothing is silently repaired
+- Retrieval (OCME-016) — Complete
+  - `retrieve(context, query, limit)` coordinates an investigator query through
+    ERIE's concrete `Retriever` (resolved at startup against the same evidence
+    store) and returns a `RetrievalResultView` of canonical references
+  - Results are reconciled against the active investigation's Evidence Manifest:
+    evidence that exists in the shared ERIE store but belongs to another
+    investigation is excluded
+  - Retrieval is read-only (no mutation of evidence, sources, manifest, claims,
+    findings, relationships, collections, or timeline) and manufactures no
+    scores, ranking, or explanations
+  - Works with memory and durable file stores, including after OCME-015 restart
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -157,33 +168,22 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
-Register an investigator-supplied file as canonical ERIE evidence and organize it
-into a source:
+Search the case evidence through ERIE:
 
 ```
 python -m sherlock investigate \
-  --create-source Documents \
-  --register-file ./fixture.txt --source Documents \
-  --build-manifest --validate-manifest \
-  --list-events --inspect-timeline --validate-timeline
+  --evidence "signed employment contract" --evidence "bank statement" \
+  --search "contract" --search "aircraft" --limit 10
 ```
 
-Save an investigation, then load it in a genuinely new process:
+Save, then retrieve in a genuinely new process:
 
 ```
-python -m sherlock investigate \
-  --evidence-store ./erie-store.json --save ./sherlock-repo.json \
-  --create-source Email --evidence "doc A" \
-  --create-claim "The transfer occurred." --claim-evidence "canonical_..." \
-  --create-finding "The account was altered." --finding-claim "claim_..." \
-  --relationship derived_from claim "claim_..." evidence "canonical_..." \
-  --create-collection "Financial" --collection-member "claim:claim_..."
+python -m sherlock investigate --evidence-store ./erie-store.json --save ./repo.json \
+  --evidence "signed employment contract" --evidence "bank statement"
 
-python -m sherlock investigate \
-  --evidence-store ./erie-store.json --load ./sherlock-repo.json \
-  --inspect-source --build-manifest --validate-manifest --validate-timeline \
-  --inspect-claim "claim_..." --inspect-finding "finding_..." \
-  --inspect-relationship "relationship_..." --inspect-collection "collection_..."
+python -m sherlock investigate --evidence-store ./erie-store.json --load ./repo.json \
+  --search "contract" --build-manifest
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

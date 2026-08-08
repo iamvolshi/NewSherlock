@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from erie.api.evidence import Evidence, EvidenceStore
+from erie.api.retrieval import Retriever
 from erie.evidence import (
     canonical_id as _evidence_canonical_id,
 )
@@ -85,9 +86,9 @@ class InvestigationContext:
     """The coordinated state of one open investigation.
 
     Holds references to the Sherlock workspace (and the application that owns
-    it) plus the ERIE investigation and session, and the ERIE Evidence Store
-    that backs the investigation's evidence. It duplicates none of their
-    semantics — it coordinates them.
+    it) plus the ERIE investigation and session, the ERIE Evidence Store that
+    backs the investigation's evidence, and the ERIE Retriever used to find
+    evidence. It duplicates none of their semantics — it coordinates them.
     """
 
     application: SherlockApplication
@@ -95,6 +96,7 @@ class InvestigationContext:
     investigation: Investigation
     session: Session
     evidence_store: EvidenceStore
+    retriever: Retriever
 
 
 def _ensure_valid(result: ValidationResult, label: str) -> None:
@@ -399,6 +401,7 @@ def open_investigation(
         investigation=investigation,
         session=session,
         evidence_store=binding.evidence_store,
+        retriever=binding.retriever,
     )
 
     result = validate_investigation_context(context)
@@ -445,6 +448,7 @@ def close_investigation(
         investigation=context.investigation,
         session=session,
         evidence_store=context.evidence_store,
+        retriever=context.retriever,
     )
 
     result = validate_investigation_context(closed)

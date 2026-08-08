@@ -62,6 +62,7 @@ from sherlock.relationships import (
     list_relationships,
 )
 from sherlock.repository import FileSherlockRepository
+from sherlock.retrieval import retrieve as search_evidence
 from sherlock.sources import (
     attach_evidence_to_source,
     create_source,
@@ -407,6 +408,20 @@ def _build_parser() -> argparse.ArgumentParser:
             "instead of opening a new one."
         ),
     )
+    investigate.add_argument(
+        "--search",
+        action="append",
+        default=[],
+        metavar="QUERY",
+        help="Retrieve evidence relevant to QUERY, scoped to the investigation. Repeatable.",
+    )
+    investigate.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        metavar="N",
+        help="Retrieval result limit (default: 10).",
+    )
     return parser
 
 
@@ -615,6 +630,12 @@ def _run_read_only_inspections(
     active_collection: str | None,
 ) -> None:
     """Run the read-only inspection/validation flags."""
+    for query in args.search:
+        view = search_evidence(context, query, limit=args.limit)
+        print(
+            f"sherlock: search {view.query!r}: {view.result_count} result(s): "
+            f"{view.evidence_ids}"
+        )
     for evidence_id in args.retrieve:
         evidence = retrieve_evidence(context, evidence_id)
         print(f"sherlock: retrieved {evidence_id}: {evidence.content!r}")
@@ -713,6 +734,7 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                 create_identity(args.name),
                 repository=repository,
                 evidence_store=binding.evidence_store,
+                retriever=binding.retriever,
             )
             print(f"sherlock: loaded {inspect_investigation(context)}")
         else:

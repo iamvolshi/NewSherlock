@@ -26,7 +26,11 @@ from erie.adapters import (
 from erie.adapters import (
     register_memory_storage as _register_memory_storage,
 )
+from erie.adapters import (
+    register_retriever as _register_retriever,
+)
 from erie.api.evidence import EvidenceStore
+from erie.api.retrieval import Retriever
 from erie.core.container import Container
 from erie.investigation.identity import (
     canonical_investigation_id as _canonical_investigation_id,
@@ -105,9 +109,9 @@ class SherlockBinding:
 
     Holds references to the ERIE Platform, Application Host, and Application
     Runtime that back the application, the :class:`SherlockApplication` model
-    that references them by id, and a resolved ERIE :class:`EvidenceStore`
-    obtained through the container. The binding owns no Engine, Runtime, or
-    Platform semantics — it holds handles only.
+    that references them by id, and resolved ERIE :class:`EvidenceStore` and
+    :class:`Retriever` handles obtained through the container. The binding owns
+    no Engine, Runtime, or Platform semantics — it holds handles only.
     """
 
     application: SherlockApplication
@@ -115,6 +119,7 @@ class SherlockBinding:
     host: ApplicationHost
     runtime: ApplicationRuntime
     evidence_store: EvidenceStore
+    retriever: Retriever
     state: SherlockRuntimeState = SherlockRuntimeState.STOPPED
 
     @property
@@ -222,6 +227,8 @@ def start(
     else:
         _register_memory_storage(container)
     evidence_store = cast(EvidenceStore, container.resolve(EvidenceStore))
+    _register_retriever(container, evidence_store)
+    retriever = cast(Retriever, container.resolve(Retriever))
 
     return SherlockBinding(
         application=application,
@@ -229,6 +236,7 @@ def start(
         host=host,
         runtime=runtime,
         evidence_store=evidence_store,
+        retriever=retriever,
         state=SherlockRuntimeState.STARTED,
     )
 
@@ -248,6 +256,7 @@ def shutdown(binding: SherlockBinding) -> SherlockBinding:
         host=host,
         runtime=runtime,
         evidence_store=binding.evidence_store,
+        retriever=binding.retriever,
         state=SherlockRuntimeState.STOPPED,
     )
 

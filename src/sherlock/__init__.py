@@ -182,6 +182,7 @@ from sherlock.repository import (
     FileSherlockRepository,
     SherlockRepositoryError,
 )
+from sherlock.retrieval import RetrievalResultView, retrieve
 from sherlock.sources import (
     attach_evidence_to_source,
     create_source,
@@ -295,6 +296,9 @@ __all__ = [
     "load",
     "FileSherlockRepository",
     "SherlockRepositoryError",
+    # Retrieval
+    "retrieve",
+    "RetrievalResultView",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

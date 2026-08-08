@@ -234,4 +234,5 @@ def _with_timeline(context, events: tuple[TimelineEvent, ...]):
         investigation=context.investigation,
         session=context.session,
         evidence_store=context.evidence_store,
+        retriever=context.retriever,
     )
