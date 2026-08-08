@@ -136,6 +136,7 @@ class TestInvalidRelationships:
             session=other.session,
             evidence_store=context.evidence_store,
             retriever=context.retriever,
+        reasoning_engine=context.reasoning_engine,
         )
         result = validate_investigation_context(broken)
         assert not result.valid
@@ -153,6 +154,7 @@ class TestInvalidRelationships:
             session=context.session,
             evidence_store=context.evidence_store,
             retriever=context.retriever,
+        reasoning_engine=context.reasoning_engine,
         )
         result = validate_investigation_context(broken)
         assert not result.valid

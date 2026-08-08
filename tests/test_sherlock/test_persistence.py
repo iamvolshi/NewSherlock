@@ -154,6 +154,7 @@ class TestSaveLoad:
             repository=FileSherlockRepository(repo_path),
             evidence_store=fresh_binding.evidence_store,
                 retriever=fresh_binding.retriever,
+                reasoning_engine=fresh_binding.reasoning_engine,
         )
 
         assert loaded.application == context.application
@@ -180,6 +181,7 @@ class TestSaveLoad:
             repository=FileSherlockRepository(repo_path),
             evidence_store=fresh_binding.evidence_store,
                 retriever=fresh_binding.retriever,
+                reasoning_engine=fresh_binding.reasoning_engine,
         )
         for evidence_id in loaded.workspace.evidence_ids:
             assert retrieve_evidence(loaded, evidence_id).content in (
@@ -198,6 +200,7 @@ class TestSaveLoad:
             repository=FileSherlockRepository(repo_path),
             evidence_store=fresh_binding.evidence_store,
                 retriever=fresh_binding.retriever,
+                reasoning_engine=fresh_binding.reasoning_engine,
         )
         assert evidence_count(loaded) == evidence_count(context)
         shutdown(fresh_binding)
@@ -215,6 +218,7 @@ class TestSaveLoad:
                 repository=FileSherlockRepository(repo_path),
                 evidence_store=fresh_binding.evidence_store,
                 retriever=fresh_binding.retriever,
+                reasoning_engine=fresh_binding.reasoning_engine,
             )
         shutdown(fresh_binding)
         shutdown(binding)
@@ -229,6 +233,7 @@ class TestSaveLoad:
                 repository=FileSherlockRepository(repo_path),
                 evidence_store=fresh_binding.evidence_store,
                 retriever=fresh_binding.retriever,
+                reasoning_engine=fresh_binding.reasoning_engine,
             )
         shutdown(fresh_binding)
         shutdown(binding)
@@ -299,7 +304,8 @@ class TestProcessBoundary:
             "ctx = load(create_identity('Sherlock'),\n"
             "          repository=FileSherlockRepository(repo_path),\n"
             "          evidence_store=binding.evidence_store,\n"
-            "          retriever=binding.retriever)\n"
+            "          retriever=binding.retriever,\n"
+            "          reasoning_engine=binding.reasoning_engine)\n"
             "print('loaded:', inspect_investigation(ctx))\n"
             "assert len(list_sources(ctx)) == 1\n"
             "assert len(ctx.workspace.evidence_ids) == 2\n"

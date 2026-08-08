@@ -152,6 +152,21 @@ owns them. No application code lives inside the ERIE repository.
     findings, relationships, collections, or timeline) and manufactures no
     scores, ranking, or explanations
   - Works with memory and durable file stores, including after OCME-015 restart
+- Evidence Reasoning (OCME-017) — Complete
+  - `reason(context, question, limit)` runs Sherlock's first executable EpiRAG
+    path: retrieve through ERIE → scope to the investigation → resolve the
+    corresponding ERIE Evidence → build an `EvidenceSet` → submit an
+    `InferenceRequest` through ERIE's concrete `ReasoningEngine` → return an
+    evidence-grounded `ReasoningResultView`
+  - Results expose the question, ERIE's output, ordered canonical supporting
+    references, and ERIE-produced claims; nothing is manufactured (no
+    confidence, citations, or explanations)
+  - A question with zero investigation-scoped evidence returns an explicit
+    `NO_SUPPORT` result without invoking the engine
+  - Reasoning is read-only: no automatic Claims/Findings, no case mutation, no
+    timeline event; result evidence integrity is validated
+  - Works after durable restart (evidence recovered from ERIE, never from
+    Sherlock persistence)
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -176,14 +191,23 @@ python -m sherlock investigate \
   --search "contract" --search "aircraft" --limit 10
 ```
 
-Save, then retrieve in a genuinely new process:
+Reason over investigation-scoped evidence through ERIE:
+
+```
+python -m sherlock investigate \
+  --evidence "The contract was signed on June 4." \
+  --evidence "The payment was issued on June 12." \
+  --ask "June" --ask "aircraft"
+```
+
+Save, then retrieve and reason in a genuinely new process:
 
 ```
 python -m sherlock investigate --evidence-store ./erie-store.json --save ./repo.json \
-  --evidence "signed employment contract" --evidence "bank statement"
+  --evidence "The contract was signed on June 4." --evidence "The payment was issued on June 12."
 
 python -m sherlock investigate --evidence-store ./erie-store.json --load ./repo.json \
-  --search "contract" --build-manifest
+  --search "contract" --ask "June" --build-manifest
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

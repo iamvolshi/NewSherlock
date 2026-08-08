@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from erie.api.evidence import EvidenceStore
+from erie.api.intelligence import ReasoningEngine
 from erie.api.retrieval import Retriever
 from erie.investigation import (
     create_investigation as _create_investigation,
@@ -108,6 +109,7 @@ def load(
     repository: PersistenceRepository,
     evidence_store: EvidenceStore,
     retriever: Retriever,
+    reasoning_engine: ReasoningEngine,
     workspace_name: str | None = None,
 ) -> InvestigationContext:
     """Load and reconstruct a Sherlock investigation context.
@@ -143,6 +145,7 @@ def load(
         session=session,
         evidence_store=evidence_store,
         retriever=retriever,
+        reasoning_engine=reasoning_engine,
     )
 
     result = validate_investigation_context(context)

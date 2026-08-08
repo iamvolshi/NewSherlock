@@ -1,0 +1,139 @@
+"""Sherlock evidence-grounded reasoning service.
+
+Sherlock coordinates; ERIE reasons. This service runs Sherlock's first
+executable EpiRAG path: retrieve through ERIE, scope to the active
+investigation, resolve the corresponding ERIE-owned Evidence, submit an
+``InferenceRequest`` through ERIE's concrete ``ReasoningEngine``, and return an
+evidence-grounded result with explicit canonical supporting references. No
+reasoning semantics live here.
+
+Reasoning is read-only: it never mutates evidence, sources, the manifest,
+claims, findings, relationships, or collections, never auto-creates Claims or
+Findings, and records no timeline event.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from erie.api.evidence import EvidenceSet
+from erie.api.intelligence import InferenceRequest
+
+from sherlock.exceptions import SherlockValidationError
+from sherlock.investigation import (
+    InvestigationContext,
+    find_evidence_in_store,
+    validate_investigation_context,
+)
+from sherlock.retrieval import (
+    retrieve as _retrieve,
+)
+
+__all__ = [
+    "ReasoningResultView",
+    "ReasoningStatus",
+    "reason",
+]
+
+
+class ReasoningStatus(StrEnum):
+    """Outcome of a Sherlock reasoning operation."""
+
+    SUCCESS = "success"
+    NO_SUPPORT = "no_support"
+
+
+@dataclass(frozen=True)
+class ReasoningResultView:
+    """Sherlock's immutable application view of an ERIE inference result.
+
+    Exposes the question, the ERIE-produced output, the ordered canonical
+    evidence references supplied to ERIE, ERIE-produced claims (when present),
+    and a status. It never embeds ERIE ``Evidence`` and manufactures no
+    confidence, certainty, citations, scores, or explanations.
+    """
+
+    question: str
+    output: str = ""
+    evidence_ids: tuple[str, ...] = ()
+    result_count: int = 0
+    status: ReasoningStatus = ReasoningStatus.SUCCESS
+    claims: tuple[str, ...] = ()
+
+
+def reason(
+    context: InvestigationContext | None,
+    question: str,
+    *,
+    limit: int = 10,
+) -> ReasoningResultView:
+    """Reason over investigation-scoped evidence through ERIE.
+
+    Validates the investigation and question, retrieves supporting evidence
+    through ERIE, scopes it to the active investigation, resolves the
+    corresponding ERIE-owned Evidence, and submits an ``InferenceRequest``
+    through ERIE's ``ReasoningEngine``.
+
+    A question with zero investigation-scoped supporting evidence returns an
+    explicit ``NO_SUPPORT`` result without invoking the engine.
+
+    Raises :class:`SherlockValidationError` for invalid inputs, an unavailable
+    ReasoningEngine, missing evidence, ERIE reasoning failure, or a result that
+    is not grounded in the supplied evidence.
+    """
+    if context is None:
+        raise SherlockValidationError("Cannot reason on a None context.")
+    if context.reasoning_engine is None:
+        raise SherlockValidationError("No ERIE ReasoningEngine is available.")
+    if not question or not str(question).strip():
+        raise SherlockValidationError("A question is required.")
+    if not isinstance(limit, int) or limit < 1:
+        raise SherlockValidationError("Reasoning limit must be a positive integer.")
+
+    context_result = validate_investigation_context(context)
+    if not context_result.valid:
+        message = (
+            "; ".join(issue.message for issue in context_result.issues)
+            if context_result.issues
+            else "validation failed"
+        )
+        raise SherlockValidationError(f"investigation is invalid: {message}")
+
+    scoped = _retrieve(context, question, limit=limit)
+    if scoped.result_count == 0:
+        return ReasoningResultView(
+            question=str(question).strip(),
+            status=ReasoningStatus.NO_SUPPORT,
+        )
+
+    evidence_items = []
+    for evidence_id in scoped.evidence_ids:
+        evidence = find_evidence_in_store(context.evidence_store, evidence_id)
+        if evidence is None:
+            raise SherlockValidationError(
+                f"supporting evidence {evidence_id!r} is unavailable in the "
+                "ERIE Evidence Store."
+            )
+        evidence_items.append(evidence)
+    evidence_set = EvidenceSet(items=tuple(evidence_items))
+
+    request = InferenceRequest(prompt=str(question).strip(), evidence=evidence_set)
+    try:
+        result = context.reasoning_engine.infer(request)
+    except Exception as exc:
+        raise SherlockValidationError(f"ERIE reasoning failed: {exc}") from None
+
+    if result.evidence != evidence_set:
+        raise SherlockValidationError(
+            "ERIE inference result is not grounded in the supplied evidence."
+        )
+
+    return ReasoningResultView(
+        question=str(question).strip(),
+        output=result.output,
+        evidence_ids=scoped.evidence_ids,
+        result_count=scoped.result_count,
+        status=ReasoningStatus.SUCCESS,
+        claims=tuple(result.claims),
+    )

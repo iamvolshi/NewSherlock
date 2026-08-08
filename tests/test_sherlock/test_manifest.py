@@ -118,6 +118,7 @@ class TestIntegrity:
             session=context.session,
             evidence_store=context.evidence_store,
             retriever=context.retriever,
+        reasoning_engine=context.reasoning_engine,
         )
         result = validate_manifest(broken)
         assert not result.valid
@@ -148,6 +149,7 @@ class TestIntegrity:
             session=context.session,
             evidence_store=context.evidence_store,
             retriever=context.retriever,
+        reasoning_engine=context.reasoning_engine,
         )
         result = validate_manifest(broken)
         assert not result.valid

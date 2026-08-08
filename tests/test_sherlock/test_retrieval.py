@@ -150,6 +150,7 @@ class TestStores:
             session=context.session,
             evidence_store=context.evidence_store,
             retriever=_BrokenRetriever(),
+            reasoning_engine=context.reasoning_engine,
         )
         with pytest.raises(SherlockValidationError, match="ERIE retrieval failed"):
             retrieve(broken, "contract")
@@ -188,7 +189,8 @@ class TestDurableRestart:
             "ctx = load(create_identity('Sherlock'),\n"
             "          repository=FileSherlockRepository(repo_path),\n"
             "          evidence_store=binding.evidence_store,\n"
-            "          retriever=binding.retriever)\n"
+            "          retriever=binding.retriever,\n"
+            "          reasoning_engine=binding.reasoning_engine)\n"
             "view = retrieve(ctx, 'contract')\n"
             "assert view.result_count == 1, view\n"
             "assert retrieve(ctx, 'aircraft').result_count == 0\n"

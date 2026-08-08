@@ -27,9 +27,13 @@ from erie.adapters import (
     register_memory_storage as _register_memory_storage,
 )
 from erie.adapters import (
+    register_reasoning_engine as _register_reasoning_engine,
+)
+from erie.adapters import (
     register_retriever as _register_retriever,
 )
 from erie.api.evidence import EvidenceStore
+from erie.api.intelligence import ReasoningEngine
 from erie.api.retrieval import Retriever
 from erie.core.container import Container
 from erie.investigation.identity import (
@@ -109,9 +113,10 @@ class SherlockBinding:
 
     Holds references to the ERIE Platform, Application Host, and Application
     Runtime that back the application, the :class:`SherlockApplication` model
-    that references them by id, and resolved ERIE :class:`EvidenceStore` and
-    :class:`Retriever` handles obtained through the container. The binding owns
-    no Engine, Runtime, or Platform semantics — it holds handles only.
+    that references them by id, and resolved ERIE :class:`EvidenceStore`,
+    :class:`Retriever`, and :class:`ReasoningEngine` handles obtained through
+    the container. The binding owns no Engine, Runtime, or Platform semantics —
+    it holds handles only.
     """
 
     application: SherlockApplication
@@ -120,6 +125,7 @@ class SherlockBinding:
     runtime: ApplicationRuntime
     evidence_store: EvidenceStore
     retriever: Retriever
+    reasoning_engine: ReasoningEngine
     state: SherlockRuntimeState = SherlockRuntimeState.STOPPED
 
     @property
@@ -229,6 +235,8 @@ def start(
     evidence_store = cast(EvidenceStore, container.resolve(EvidenceStore))
     _register_retriever(container, evidence_store)
     retriever = cast(Retriever, container.resolve(Retriever))
+    _register_reasoning_engine(container)
+    reasoning_engine = cast(ReasoningEngine, container.resolve(ReasoningEngine))
 
     return SherlockBinding(
         application=application,
@@ -237,6 +245,7 @@ def start(
         runtime=runtime,
         evidence_store=evidence_store,
         retriever=retriever,
+        reasoning_engine=reasoning_engine,
         state=SherlockRuntimeState.STARTED,
     )
 
@@ -257,6 +266,7 @@ def shutdown(binding: SherlockBinding) -> SherlockBinding:
         runtime=runtime,
         evidence_store=binding.evidence_store,
         retriever=binding.retriever,
+        reasoning_engine=binding.reasoning_engine,
         state=SherlockRuntimeState.STOPPED,
     )
 

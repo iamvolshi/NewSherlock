@@ -235,4 +235,5 @@ def _with_timeline(context, events: tuple[TimelineEvent, ...]):
         session=context.session,
         evidence_store=context.evidence_store,
         retriever=context.retriever,
+        reasoning_engine=context.reasoning_engine,
     )

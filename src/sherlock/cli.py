@@ -55,6 +55,8 @@ from sherlock.manifest import (
 )
 from sherlock.persistence import load as load_investigation
 from sherlock.persistence import save as save_investigation
+from sherlock.reasoning import ReasoningStatus
+from sherlock.reasoning import reason as reason_evidence
 from sherlock.relationships import (
     close_relationship,
     create_relationship,
@@ -422,6 +424,13 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="Retrieval result limit (default: 10).",
     )
+    investigate.add_argument(
+        "--ask",
+        action="append",
+        default=[],
+        metavar="QUESTION",
+        help="Reason over investigation-scoped evidence through ERIE. Repeatable.",
+    )
     return parser
 
 
@@ -630,6 +639,19 @@ def _run_read_only_inspections(
     active_collection: str | None,
 ) -> None:
     """Run the read-only inspection/validation flags."""
+    for question in args.ask:
+        reasoning_view = reason_evidence(context, question, limit=args.limit)
+        if reasoning_view.status == ReasoningStatus.SUCCESS:
+            print(
+                f"sherlock: question {reasoning_view.question!r}: "
+                f"{reasoning_view.output} (supporting: "
+                f"{reasoning_view.evidence_ids})"
+            )
+        else:
+            print(
+                f"sherlock: question {reasoning_view.question!r}: no supporting "
+                "evidence in this investigation."
+            )
     for query in args.search:
         view = search_evidence(context, query, limit=args.limit)
         print(
@@ -735,6 +757,7 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
                 repository=repository,
                 evidence_store=binding.evidence_store,
                 retriever=binding.retriever,
+                reasoning_engine=binding.reasoning_engine,
             )
             print(f"sherlock: loaded {inspect_investigation(context)}")
         else:

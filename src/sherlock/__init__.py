@@ -170,6 +170,7 @@ from sherlock.models import (
     TimelineEventType,
 )
 from sherlock.persistence import load, save
+from sherlock.reasoning import ReasoningResultView, ReasoningStatus, reason
 from sherlock.relationships import (
     close_relationship,
     create_relationship,
@@ -299,6 +300,10 @@ __all__ = [
     # Retrieval
     "retrieve",
     "RetrievalResultView",
+    # Reasoning
+    "reason",
+    "ReasoningResultView",
+    "ReasoningStatus",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",
