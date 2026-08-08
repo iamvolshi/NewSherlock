@@ -169,6 +169,7 @@ from sherlock.models import (
     TimelineEvent,
     TimelineEventType,
 )
+from sherlock.persistence import load, save
 from sherlock.relationships import (
     close_relationship,
     create_relationship,
@@ -176,6 +177,10 @@ from sherlock.relationships import (
     inspect_relationship,
     list_relationships,
     update_relationship_notes,
+)
+from sherlock.repository import (
+    FileSherlockRepository,
+    SherlockRepositoryError,
 )
 from sherlock.sources import (
     attach_evidence_to_source,
@@ -285,6 +290,11 @@ __all__ = [
     "get_collection",
     "list_collections",
     "inspect_collection",
+    # Persistence
+    "save",
+    "load",
+    "FileSherlockRepository",
+    "SherlockRepositoryError",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

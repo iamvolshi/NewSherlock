@@ -20,7 +20,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import cast
 
-from erie.adapters import register_memory_storage as _register_memory_storage
+from erie.adapters import (
+    register_file_storage as _register_file_storage,
+)
+from erie.adapters import (
+    register_memory_storage as _register_memory_storage,
+)
 from erie.api.evidence import EvidenceStore
 from erie.core.container import Container
 from erie.investigation.identity import (
@@ -159,12 +164,17 @@ def start(
     *,
     platform_name: str = "sherlock_platform",
     schema_version: int = 1,
+    evidence_store_path: str | None = None,
 ) -> SherlockBinding:
     """Start a Sherlock application bound to the ERIE Platform.
 
     Constructs an ERIE Platform, Hosts the Sherlock application, creates an
     Application Runtime context, and constructs and validates the
     :class:`SherlockApplication` referencing them by id.
+
+    Evidence storage is configured explicitly. When ``evidence_store_path`` is
+    provided, ERIE's durable file-backed ``EvidenceStore`` is resolved at that
+    path; otherwise ERIE's in-memory store is used (ephemeral/test use).
 
     Raises :class:`SherlockValidationError` when any bound object fails
     validation.
@@ -207,7 +217,10 @@ def start(
     _verify(platform, host, runtime, application)
 
     container = Container()
-    _register_memory_storage(container)
+    if evidence_store_path:
+        _register_file_storage(container, evidence_store_path)
+    else:
+        _register_memory_storage(container)
     evidence_store = cast(EvidenceStore, container.resolve(EvidenceStore))
 
     return SherlockBinding(

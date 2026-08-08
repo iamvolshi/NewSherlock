@@ -129,6 +129,18 @@ owns them. No application code lives inside the ERIE repository.
   - Deterministic `collection_` ids, unique names, member existence, and
     duplicate rejection enforced; collections imply no semantic meaning
   - Collection count surfaced in investigation inspection
+- Persistence (OCME-015) — Complete
+  - Durable `FileSherlockRepository` implements the `SherlockRepository` port
+    for Sherlock-owned state only (deterministic, versioned, inspectable JSON;
+    never ERIE Evidence)
+  - `save` validates the full investigation context and persists state plus a
+    small ERIE recovery envelope; `load` reconstructs the immutable workspace,
+    recovers the ERIE investigation/session through ERIE's public lifecycle,
+    reconnects ERIE's durable `FileEvidenceStore`, and verifies every canonical
+    evidence reference
+  - `start(..., evidence_store_path=...)` explicitly selects ERIE's durable
+    file-backed evidence store; memory remains for ephemeral/test use
+  - Save/load never append timeline events; nothing is silently repaired
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -156,16 +168,22 @@ python -m sherlock investigate \
   --list-events --inspect-timeline --validate-timeline
 ```
 
-Group investigation objects into an investigator collection:
+Save an investigation, then load it in a genuinely new process:
 
 ```
 python -m sherlock investigate \
-  --create-collection "Financial" \
-  --evidence "ledger shows a transfer" \
-  --create-claim "The transfer occurred." \
-  --collection-member "evidence:canonical_..." \
-  --collection-member "claim:claim_..." \
-  --list-collections --inspect-collection --close-collection
+  --evidence-store ./erie-store.json --save ./sherlock-repo.json \
+  --create-source Email --evidence "doc A" \
+  --create-claim "The transfer occurred." --claim-evidence "canonical_..." \
+  --create-finding "The account was altered." --finding-claim "claim_..." \
+  --relationship derived_from claim "claim_..." evidence "canonical_..." \
+  --create-collection "Financial" --collection-member "claim:claim_..."
+
+python -m sherlock investigate \
+  --evidence-store ./erie-store.json --load ./sherlock-repo.json \
+  --inspect-source --build-manifest --validate-manifest --validate-timeline \
+  --inspect-claim "claim_..." --inspect-finding "finding_..." \
+  --inspect-relationship "relationship_..." --inspect-collection "collection_..."
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.
