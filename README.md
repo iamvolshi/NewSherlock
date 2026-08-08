@@ -167,6 +167,19 @@ owns them. No application code lives inside the ERIE repository.
     timeline event; result evidence integrity is validated
   - Works after durable restart (evidence recovered from ERIE, never from
     Sherlock persistence)
+- Case Report (OCME-018) — Complete
+  - `build_report(context)` constructs a deterministic, read-only Case Report
+    from validated investigation state: Investigation, Evidence Summary
+    (manifest projection), Sources, Claims, Findings, Relationships,
+    Collections, and Timeline in canonical sequence
+  - The report references existing Sherlock models only (no duplicated
+    semantics, no ERIE Evidence embedded), and never injects OCME-017 reasoning
+    output
+  - Construction validates the context, manifest, timeline, and every ERIE
+    evidence reference; missing evidence is a hard integrity failure
+  - `render_report(report)` produces a plain deterministic Markdown rendering
+    for backend verification; no visual design
+  - Deterministic across OCME-015 durable restart
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -183,14 +196,6 @@ Open an ERIE-backed investigation context (start, open, inspect, close, shut dow
 python -m sherlock investigate --workspace default --investigation "case name"
 ```
 
-Search the case evidence through ERIE:
-
-```
-python -m sherlock investigate \
-  --evidence "signed employment contract" --evidence "bank statement" \
-  --search "contract" --search "aircraft" --limit 10
-```
-
 Reason over investigation-scoped evidence through ERIE:
 
 ```
@@ -200,14 +205,14 @@ python -m sherlock investigate \
   --ask "June" --ask "aircraft"
 ```
 
-Save, then retrieve and reason in a genuinely new process:
+Build a deterministic case report and save/load across processes:
 
 ```
 python -m sherlock investigate --evidence-store ./erie-store.json --save ./repo.json \
-  --evidence "The contract was signed on June 4." --evidence "The payment was issued on June 12."
+  --evidence "The contract was signed on June 4." --create-claim "The transfer occurred."
 
 python -m sherlock investigate --evidence-store ./erie-store.json --load ./repo.json \
-  --search "contract" --ask "June" --build-manifest
+  --build-report
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.

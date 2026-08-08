@@ -179,6 +179,13 @@ from sherlock.relationships import (
     list_relationships,
     update_relationship_notes,
 )
+from sherlock.report import (
+    CaseReport,
+    CaseReportEvidence,
+    CaseReportInvestigation,
+    build_report,
+    render_report,
+)
 from sherlock.repository import (
     FileSherlockRepository,
     SherlockRepositoryError,
@@ -304,6 +311,12 @@ __all__ = [
     "reason",
     "ReasoningResultView",
     "ReasoningStatus",
+    # Case Report
+    "CaseReport",
+    "CaseReportInvestigation",
+    "CaseReportEvidence",
+    "build_report",
+    "render_report",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

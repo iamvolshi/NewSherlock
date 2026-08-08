@@ -63,6 +63,8 @@ from sherlock.relationships import (
     inspect_relationship,
     list_relationships,
 )
+from sherlock.report import build_report as build_case_report
+from sherlock.report import render_report as render_case_report
 from sherlock.repository import FileSherlockRepository
 from sherlock.retrieval import retrieve as search_evidence
 from sherlock.sources import (
@@ -431,6 +433,11 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="QUESTION",
         help="Reason over investigation-scoped evidence through ERIE. Repeatable.",
     )
+    investigate.add_argument(
+        "--build-report",
+        action="store_true",
+        help="Build and print the deterministic case report for the investigation.",
+    )
     return parser
 
 
@@ -639,6 +646,8 @@ def _run_read_only_inspections(
     active_collection: str | None,
 ) -> None:
     """Run the read-only inspection/validation flags."""
+    if args.build_report:
+        print(render_case_report(build_case_report(context)))
     for question in args.ask:
         reasoning_view = reason_evidence(context, question, limit=args.limit)
         if reasoning_view.status == ReasoningStatus.SUCCESS:
