@@ -227,4 +227,9 @@ def _recover_session(
                 "session."
             )
         return _session_change_state(session, SessionState.ACTIVE)
-    return _session_change_state(session, SessionState.COMPLETED)
+    # A closed case carries no active session: the ERIE session is freshly
+    # reconstructed in the CREATED state, which cannot leap directly to the
+    # terminal COMPLETED state (only created -> active is valid), so replay
+    # through ACTIVE to match ERIE's own recovery semantics.
+    active = _session_change_state(session, SessionState.ACTIVE)
+    return _session_change_state(active, SessionState.COMPLETED)

@@ -462,12 +462,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Bind port for the API server (default: 8000).",
     )
     serve.add_argument(
+        "--case-store",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Path to the durable local case library root "
+            "(default: ./.sherlock)."
+        ),
+    )
+    serve.add_argument(
         "--evidence-store",
         default=None,
         metavar="PATH",
         help=(
             "Resolve ERIE's durable file-backed EvidenceStore at PATH for the "
-            "server (shared across cases)."
+            "server (shared across cases). Defaults to <case-store>/evidence."
         ),
     )
     return parser
@@ -852,7 +861,10 @@ def _serve(args: argparse.Namespace) -> int:
         return 1
     import uvicorn
 
-    app = create_app(evidence_store_path=args.evidence_store)
+    app = create_app(
+        case_store=args.case_store,
+        evidence_store_path=args.evidence_store,
+    )
     print(f"sherlock: serving Sherlock API on http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port)
     return 0

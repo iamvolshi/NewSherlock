@@ -184,13 +184,17 @@ owns them. No application code lives inside the ERIE repository.
   - A minimal HTTP layer (`sherlock serve`) exposes the existing Sherlock
     services as a stable application API; the frontend calls it instead of
     simulating data
-  - Surface: `GET /api/health`, `POST /api/cases`, `GET /api/cases/{id}`,
-    `POST /api/cases/{id}/evidence`, `GET /api/cases/{id}/manifest`,
-    `POST /api/cases/{id}/retrieve`, `POST /api/cases/{id}/ask`,
-    `POST /api/cases/{id}/report`
+  - Surface: `GET /api/health`, `POST /api/cases`, `GET /api/cases`,
+    `GET /api/cases/{id}`, `POST /api/cases/{id}/evidence`,
+    `GET /api/cases/{id}/manifest`, `POST /api/cases/{id}/retrieve`,
+    `POST /api/cases/{id}/ask`, `POST /api/cases/{id}/report`, plus the OCME-020
+    case-library commands `POST /api/cases/{id}/open`,
+    `POST /api/cases/{id}/save`, `POST /api/cases/{id}/close`
   - The API owns no investigative state: it holds an in-process registry of open
     investigation contexts and forwards to the existing services (open,
     register file, manifest, retrieve, reason, build report)
+  - All `POST /api/cases/{id}/evidence` uploads auto-save, so newly registered
+    evidence survives process restart through the case library
   - Explicit failures: invalid input / missing case return 4xx; duplicate
     evidence returns 409; the report hard-fails on missing ERIE evidence
   - The frontend is served from the same origin; the browser talks only to the
@@ -198,6 +202,19 @@ owns them. No application code lives inside the ERIE repository.
     and report
   - No new Sherlock semantics, no duplicated ERIE Evidence, no manufactured
     reasoning, confidence, citations, ranking, or summaries
+- Durable Case Library (OCME-020) — Complete
+  - `CaseLibrary` persists cases durably via the existing OCME-015
+    `FileSherlockRepository`, keyed by the stable Sherlock application id
+  - Surface: `GET /api/cases` lists saved cases; `GET /api/cases/{id}` reads a
+    case snapshot; `POST /api/cases/{id}/save` persists to disk;
+    `POST /api/cases/{id}/close` finalizes state (COMPLETED) and persists;
+    `POST /api/cases/{id}/open` reloads a persisted case into the open registry
+  - ERIE evidence is recovered from its own durable `FileEvidenceStore`
+    (`erie-store.json`), never duplicated by Sherlock; a case whose evidence is
+    not in the reconnected store fails explicitly (4xx) on open rather than
+    silently repairing state
+  - Cases and their ERIE evidence survive process restart: `sherlock serve
+    --case-store ./<root>` reopens the same cases and evidence
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -248,12 +265,21 @@ Then open <http://127.0.0.1:8000> in a browser. The frontend creates a case,
 uploads evidence through the API, renders the backend evidence manifest, sends
 retrieval and reasoning queries, and renders the deterministic case report.
 
-Pass `--host`/`--port` to change the bind, and `--evidence-store PATH` to use a
-durable ERIE EvidenceStore shared across cases (default is in-memory):
+Pass `--host`/`--port` to change the bind, `--case-store PATH` to persist cases
+durably across process restarts (default `./.sherlock`), and
+`--evidence-store PATH` to use a durable ERIE EvidenceStore shared across cases
+(default is in-memory for the session):
 
 ```
-python -m sherlock serve --port 8080 --evidence-store ./erie-store.json
+python -m sherlock serve --port 8080 --case-store ./sherlock-data --evidence-store ./erie-store.json
 ```
+
+With `--case-store`, the case library at `<case-store>/cases/` holds one
+recoverable case file per investigation; reopen `sherlock serve` with the same
+`--case-store` to list the same cases, and open a saved case with
+`POST /api/cases/{id}/open`. Cases whose ERIE evidence is not in the
+reconnected evidence store fail explicitly on open rather than silently
+repairing state.
 
 ERIE is a dependency and is never modified.
 

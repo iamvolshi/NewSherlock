@@ -42,6 +42,7 @@ from sherlock.binding import (
     start,
     status,
 )
+from sherlock.case_library import CaseLibrary, CaseMeta
 from sherlock.claims import (
     attach_evidence_to_claim,
     attach_source_to_claim,
@@ -305,6 +306,9 @@ __all__ = [
     "load",
     "FileSherlockRepository",
     "SherlockRepositoryError",
+    # Case Library
+    "CaseLibrary",
+    "CaseMeta",
     # Retrieval
     "retrieve",
     "RetrievalResultView",

@@ -7,12 +7,16 @@ confidence, citations, ranking, or summaries. It returns explicit failures
 rather than silently repairing state.
 
 Sherlock remains authoritative: the API holds an in-process registry of open
-investigation contexts and forwards commands to the existing application
-services. Nothing investigative is owned by the transport layer.
+cases and forwards commands to the existing application services. The durable
+case library (``CaseLibrary`` over the existing OCME-015
+``FileSherlockRepository``) is the persistent authority; the open registry is
+merely a process-local convenience. Nothing investigative is owned by the
+transport layer.
 """
 
 from __future__ import annotations
 
+import os
 import tempfile
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -26,50 +30,58 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from sherlock.binding import SherlockBinding, is_running, shutdown, start
+from sherlock.case_library import CaseLibrary
 from sherlock.exceptions import (
     DuplicateEvidenceError,
     SherlockError,
     SherlockValidationError,
 )
 from sherlock.intake import register_file
-from sherlock.investigation import InvestigationContext, open_investigation
+from sherlock.investigation import (
+    InvestigationContext,
+    close_investigation,
+    open_investigation,
+)
+from sherlock.lifecycle import create_identity
 from sherlock.manifest import build_manifest, validate_manifest
+from sherlock.persistence import load as load_context
+from sherlock.persistence import save as save_context
 from sherlock.reasoning import reason
 from sherlock.report import build_report, render_report
+from sherlock.repository import FileSherlockRepository, SherlockRepositoryError
 from sherlock.retrieval import retrieve
+
+DEFAULT_CASE_STORE = ".sherlock"
 
 
 class CreateCaseBody(BaseModel):
-    """Request body for opening a new case."""
-
     name: str = "Untitled Case"
 
 
 class RetrieveBody(BaseModel):
-    """Request body for investigation-scoped retrieval."""
-
     query: str
     limit: int = 10
 
 
 class AskBody(BaseModel):
-    """Request body for evidence-grounded reasoning."""
-
     question: str
 
 
 @dataclass
-class ServerState:
-    """In-process API state: one Sherlock binding and the open case registry.
+class OpenCase:
+    """A case currently open in the process: its context and dirty flag."""
 
-    The registry maps a case id (the ERIE investigation canonical id) to its
-    live :class:`InvestigationContext`. Each mutation returns a new context, so
-    the registry always holds the latest one. This is transport-only state; all
-    investigative truth stays in Sherlock and ERIE.
-    """
+    context: InvestigationContext
+    dirty: bool = False
+
+
+@dataclass
+class ServerState:
+    """In-process API state: one Sherlock binding and the open-case registry."""
 
     binding: SherlockBinding | None = None
-    cases: dict[str, InvestigationContext] = field(default_factory=dict)
+    library: CaseLibrary | None = None
+    cases: dict[str, OpenCase] = field(default_factory=dict)
 
 
 def _default_static_dir() -> str | None:
@@ -78,22 +90,32 @@ def _default_static_dir() -> str | None:
     return str(root) if (root / "index.html").exists() else None
 
 
+def _resolve_case_store(case_store: str | os.PathLike[str] | None) -> Path:
+    if case_store is None:
+        return Path.cwd() / DEFAULT_CASE_STORE
+    return Path(case_store)
+
+
 def create_app(
     *,
+    case_store: str | os.PathLike[str] | None = None,
     evidence_store_path: str | None = None,
-    static_dir: str | None = None,
+    static_dir: object = _default_static_dir,
 ) -> FastAPI:
     """Build the Sherlock HTTP application.
 
-    Starts a single Sherlock binding for the process lifetime (shared ERIE
-    Evidence Store, Retriever, and ReasoningEngine). When ``static_dir`` is not
+    Starts a single Sherlock binding for the process lifetime, backed by the
+    case library's shared durable ERIE EvidenceStore. When ``static_dir`` is not
     ``None`` the frontend is served from that directory at the root.
     """
-    state = ServerState()
+    store_root = _resolve_case_store(case_store)
+    library = CaseLibrary(store_root)
+    store_path = evidence_store_path or library.evidence_store_path()
+    state = ServerState(library=library)
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> Any:
-        state.binding = start("Sherlock", evidence_store_path=evidence_store_path)
+        state.binding = start("Sherlock", evidence_store_path=store_path)
         try:
             yield
         finally:
@@ -104,11 +126,32 @@ def create_app(
 
     app = FastAPI(title="Sherlock API", version="0.1.0", lifespan=_lifespan)
 
+    def _binding() -> SherlockBinding:
+        if state.binding is None:
+            raise SherlockValidationError("Sherlock is not running.")
+        return state.binding
+
     def _require_case(case_id: str) -> InvestigationContext:
-        context = state.cases.get(case_id)
-        if context is None:
+        open_case = state.cases.get(case_id)
+        if open_case is None:
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
-        return context
+        return open_case.context
+
+    def _status(case_id: str) -> str:
+        open_case = state.cases.get(case_id)
+        if open_case is not None:
+            return "dirty" if open_case.dirty else "open"
+        meta = library.get_meta(case_id)
+        if meta is None:
+            return "unknown"
+        return "closed" if meta.state == "closed" else "saved"
+
+    def _sync_index(case_id: str, context: InvestigationContext) -> None:
+        library.update(
+            case_id,
+            evidence_count=len(context.workspace.evidence_ids),
+            state="open" if case_id in state.cases else "saved",
+        )
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
@@ -117,23 +160,67 @@ def create_app(
 
     @app.post("/api/cases")
     def create_case(body: CreateCaseBody) -> dict[str, Any]:
-        if state.binding is None:
-            raise SherlockValidationError("Sherlock is not running.")
+        binding = _binding()
         name = (body.name or "").strip() or "Untitled Case"
-        context = open_investigation(state.binding, name, name)
-        state.cases[context.investigation.canonical_id] = context
+        context = open_investigation(binding, name, name)
+        case_id = context.investigation.canonical_id
+        if library.exists(case_id):
+            raise HTTPException(
+                status_code=409,
+                detail=f"case {case_id!r} already exists (name {name!r})",
+            )
+        repository = FileSherlockRepository(library.case_path(case_id))
+        save_context(context, repository)
+        library.register(
+            case_id,
+            name=name,
+            workspace_id=context.workspace.workspace_id,
+            evidence_count=len(context.workspace.evidence_ids),
+            state="open",
+        )
+        state.cases[case_id] = OpenCase(context=context, dirty=False)
         return {
-            "case_id": context.investigation.canonical_id,
+            "case_id": case_id,
             "workspace_id": context.workspace.workspace_id,
             "name": name,
             "status": "open",
         }
 
-    @app.get("/api/cases/{case_id}")
-    def get_case(case_id: str) -> dict[str, Any]:
-        context = _require_case(case_id)
+    @app.get("/api/cases")
+    def list_cases() -> dict[str, Any]:
+        cases: list[dict[str, Any]] = []
+        for meta in library.list_cases():
+            cases.append(
+                {
+                    "case_id": meta.case_id,
+                    "name": meta.name,
+                    "status": _status(meta.case_id),
+                    "evidence_count": meta.evidence_count,
+                    "updated_at": None,
+                }
+            )
+        return {"cases": cases}
+
+    def _reload_context(case_id: str) -> InvestigationContext:
+        """Reload a persisted case on disk into a transient context (read-only)."""
+        if not library.exists(case_id):
+            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        repository = FileSherlockRepository(library.case_path(case_id))
+        return load_context(
+            create_identity("Sherlock"),
+            repository=repository,
+            evidence_store=_binding().evidence_store,
+            retriever=_binding().retriever,
+            reasoning_engine=_binding().reasoning_engine,
+        )
+
+    def _snapshot(case_id: str, context: InvestigationContext) -> dict[str, Any]:
         workspace = context.workspace
-        status = "open" if context.session.state == SessionState.ACTIVE else "closed"
+        status = (
+            "closed"
+            if context.session.state != SessionState.ACTIVE
+            else "open"
+        )
         return {
             "case_id": case_id,
             "workspace_id": workspace.workspace_id,
@@ -147,6 +234,45 @@ def create_app(
             "collection_count": len(workspace.collections),
             "timeline_event_count": len(workspace.timeline_events),
         }
+
+    @app.get("/api/cases/{case_id}")
+    def get_case(case_id: str) -> dict[str, Any]:
+        open_case = state.cases.get(case_id)
+        context = (
+            open_case.context
+            if open_case is not None
+            else _reload_context(case_id)
+        )
+        return _snapshot(case_id, context)
+
+    @app.post("/api/cases/{case_id}/open")
+    def open_case(case_id: str) -> dict[str, Any]:
+        context = _reload_context(case_id)
+        state.cases[case_id] = OpenCase(context=context, dirty=False)
+        return _snapshot(case_id, context)
+
+    @app.post("/api/cases/{case_id}/save")
+    def save_case(case_id: str) -> dict[str, Any]:
+        context = _require_case(case_id)
+        repository = FileSherlockRepository(library.case_path(case_id))
+        save_context(context, repository)
+        state.cases[case_id].dirty = False
+        _sync_index(case_id, context)
+        return {"saved": True, "case_id": case_id}
+
+    @app.post("/api/cases/{case_id}/close")
+    def close_case(case_id: str) -> dict[str, Any]:
+        context = _require_case(case_id)
+        repository = FileSherlockRepository(library.case_path(case_id))
+        closed = close_investigation(context)
+        save_context(closed, repository)
+        state.cases.pop(case_id, None)
+        library.update(
+            case_id,
+            evidence_count=len(closed.workspace.evidence_ids),
+            state="closed",
+        )
+        return {"saved": True, "case_id": case_id, "status": "closed"}
 
     @app.post("/api/cases/{case_id}/evidence")
     async def upload_evidence(
@@ -175,7 +301,10 @@ def create_app(
                     "size_bytes": len(contents),
                 }
             )
-        state.cases[case_id] = context
+        state.cases[case_id] = OpenCase(context=context, dirty=True)
+        save_context(context, FileSherlockRepository(library.case_path(case_id)))
+        state.cases[case_id].dirty = False
+        _sync_index(case_id, context)
         manifest = build_manifest(context)
         return {
             "registered": registered,
@@ -257,11 +386,15 @@ def create_app(
     async def _duplicate_error(_request: Any, exc: DuplicateEvidenceError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"ok": False, "error": str(exc)})
 
+    @app.exception_handler(SherlockRepositoryError)
+    async def _repository_error(_request: Any, exc: SherlockRepositoryError) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
+
     @app.exception_handler(SherlockError)
     async def _sherlock_error(_request: Any, exc: SherlockError) -> JSONResponse:
         return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
 
-    resolved_static = static_dir if static_dir is not None else _default_static_dir()
+    resolved_static = _default_static_dir() if static_dir is _default_static_dir else static_dir
     if isinstance(resolved_static, str):
         app.mount("/", StaticFiles(directory=resolved_static, html=True), name="static")
 
