@@ -32,6 +32,7 @@ Architecture:
 
 from __future__ import annotations
 
+from sherlock.api import create_app
 from sherlock.binding import (
     SherlockBinding,
     SherlockRuntimeState,
@@ -317,6 +318,8 @@ __all__ = [
     "CaseReportEvidence",
     "build_report",
     "render_report",
+    # API
+    "create_app",
     # Identity
     "SHERLOCK_PREFIX",
     "WORKSPACE_PREFIX",

@@ -1,8 +1,15 @@
 """Sherlock command-line entry point.
 
-The only supported command is ``run``: start the Sherlock application bound to
-ERIE, verify startup, print its status, and shut it down cleanly. It exercises
-the application startup path without any UI or investigation behavior.
+Supported commands:
+
+* ``run`` — start the Sherlock application bound to ERIE, verify startup,
+  print its status, and shut it down cleanly.
+* ``investigate`` — open an ERIE-backed investigation context, exercise the
+  investigation services (evidence, sources, manifest, timeline, findings,
+  claims, relationships, collections, retrieval, reasoning, case report), and
+  shut down cleanly.
+* ``serve`` — start the Sherlock HTTP API server and serve the frontend from
+  the same origin.
 """
 
 from __future__ import annotations
@@ -438,6 +445,31 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Build and print the deterministic case report for the investigation.",
     )
+
+    serve = subparsers.add_parser(
+        "serve",
+        help="Start the Sherlock HTTP API server and serve the frontend.",
+    )
+    serve.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host for the API server (default: 127.0.0.1).",
+    )
+    serve.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Bind port for the API server (default: 8000).",
+    )
+    serve.add_argument(
+        "--evidence-store",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Resolve ERIE's durable file-backed EvidenceStore at PATH for the "
+            "server (shared across cases)."
+        ),
+    )
     return parser
 
 
@@ -808,6 +840,24 @@ def _investigate(args: argparse.Namespace, argv: list[str] | None) -> int:
     return 0
 
 
+def _serve(args: argparse.Namespace) -> int:
+    try:
+        from sherlock.api import create_app
+    except ImportError as exc:
+        print(
+            "sherlock: the API server requires fastapi and uvicorn.\n"
+            f"sherlock: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+    import uvicorn
+
+    app = create_app(evidence_store_path=args.evidence_store)
+    print(f"sherlock: serving Sherlock API on http://{args.host}:{args.port}")
+    uvicorn.run(app, host=args.host, port=args.port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the Sherlock CLI, returning a process exit code."""
     if argv is None:
@@ -817,6 +867,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "investigate":
         return _investigate(args, argv)
+    if args.command == "serve":
+        return _serve(args)
     _build_parser().print_help(sys.stderr)
     return 2
 

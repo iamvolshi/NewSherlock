@@ -16,6 +16,8 @@ classifiers = [
 ]
 dependencies = [
     "erie==0.1.0",
+    "fastapi",
+    "uvicorn",
 ]
 
 [project.scripts]

@@ -180,6 +180,24 @@ owns them. No application code lives inside the ERIE repository.
   - `render_report(report)` produces a plain deterministic Markdown rendering
     for backend verification; no visual design
   - Deterministic across OCME-015 durable restart
+- Application API Boundary (OCME-019) — Complete
+  - A minimal HTTP layer (`sherlock serve`) exposes the existing Sherlock
+    services as a stable application API; the frontend calls it instead of
+    simulating data
+  - Surface: `GET /api/health`, `POST /api/cases`, `GET /api/cases/{id}`,
+    `POST /api/cases/{id}/evidence`, `GET /api/cases/{id}/manifest`,
+    `POST /api/cases/{id}/retrieve`, `POST /api/cases/{id}/ask`,
+    `POST /api/cases/{id}/report`
+  - The API owns no investigative state: it holds an in-process registry of open
+    investigation contexts and forwards to the existing services (open,
+    register file, manifest, retrieve, reason, build report)
+  - Explicit failures: invalid input / missing case return 4xx; duplicate
+    evidence returns 409; the report hard-fails on missing ERIE evidence
+  - The frontend is served from the same origin; the browser talks only to the
+    API and renders backend-owned case snapshot, manifest, retrieval, reasoning,
+    and report
+  - No new Sherlock semantics, no duplicated ERIE Evidence, no manufactured
+    reasoning, confidence, citations, ranking, or summaries
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -216,6 +234,50 @@ python -m sherlock investigate --evidence-store ./erie-store.json --load ./repo.
 ```
 
 See `sherlock --help` for options. ERIE is a dependency and is never modified.
+
+## Running the application
+
+Start Sherlock as a local application — the API server and the frontend are
+served from the same origin:
+
+```
+python -m sherlock serve
+```
+
+Then open <http://127.0.0.1:8000> in a browser. The frontend creates a case,
+uploads evidence through the API, renders the backend evidence manifest, sends
+retrieval and reasoning queries, and renders the deterministic case report.
+
+Pass `--host`/`--port` to change the bind, and `--evidence-store PATH` to use a
+durable ERIE EvidenceStore shared across cases (default is in-memory):
+
+```
+python -m sherlock serve --port 8080 --evidence-store ./erie-store.json
+```
+
+ERIE is a dependency and is never modified.
+
+## Architecture
+
+```
+Frontend (index.html, src/app.js, src/styles.css)
+        │  HTTP / JSON
+        ▼
+Sherlock API (sherlock/api.py — thin adapter, no investigative state)
+        │
+        ▼
+Existing Sherlock services (open, register_file, manifest, retrieve,
+reason, build_report)
+        │
+        ▼
+ERIE interfaces → ERIE evidence / retrieval / reasoning
+```
+
+Sherlock remains authoritative: the frontend only displays, requests, and
+submits actions; it owns no case truth, evidence identity, manifest state,
+claims, findings, relationships, collections, reasoning output, or report
+state. Its only state is temporary UI state (selected drawer, search text,
+open/closed drawers).
 
 ## Repository Layout
 

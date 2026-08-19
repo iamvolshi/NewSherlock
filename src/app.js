@@ -1,22 +1,256 @@
-const app=document.querySelector('#app');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const groups=[['PDF',47,31.8,'Documents'],['CHAT',712,82.4,'Conversation records'],['JSON',38,19.1,'Structured records'],['WAV',12,146,'Audio evidence'],['ZIP',6,211.5,'Source archives'],['IMAGE',184,93.7,'Recovered media']].map(([type,count,size,note])=>({type,count,size,note}));
-const botScript=[['WIGGINS','I have 38 recurring entities across the recovered conversations.'],['LESTRADE','How many cross independent sources?'],['ERIE','Checking provenance. Recurrence is not corroboration.'],['MYCROFT','Seven cross source boundaries. Three contain conflicting temporal claims.'],['LESTRADE','Send those three through Chronos before we characterize them.'],['ERIE','Chronos returned them. Two conflicts are timestamp ambiguity. One remains substantive.'],['WIGGINS','I can trace the substantive conflict to four conversations and one PDF.'],['LESTRADE','Good. Keep it unresolved. Give Sherlock the evidence path, not a conclusion.']];
-let caseName='Untitled Case',selectedFiles=[],activeGroup=null,botTimer=null,botIndex=0;
-const makeItems=g=>Array.from({length:Math.min(g.count,40)},(_,i)=>({name:g.type==='CHAT'?`conversation_${String(i+1).padStart(4,'0')}.json`:`${g.type.toLowerCase()}_evidence_${String(i+1).padStart(3,'0')}.${g.type.toLowerCase()}`,type:g.type,size:Math.max(.1,g.size/g.count),date:`202${i%6}-${String((i%12)+1).padStart(2,'0')}-${String((i%27)+1).padStart(2,'0')}`}));
-app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand">SHERLOCK</div><div class="top-actions"><span id="caseLabel">NO ACTIVE CASE</span><button class="ghost">SIGN IN</button></div></header><main id="main"></main><button class="talk hidden" id="talk">TALK TO SHERLOCK</button><section class="chat-drawer" id="chat"><div class="chat-head"><b>SHERLOCK TERMINAL</b><button class="x" data-close="chat">×</button></div><div class="tabs"><button data-tab="all" class="active">ALL</button><button data-tab="sherlock">SHERLOCK</button><button data-tab="bots">BOTS</button></div><div class="messages" id="messages"></div><form class="composer" id="composer"><input id="question" placeholder="Ask Sherlock about this case…"/><button>ASK</button></form></section><section class="evidence-drawer" id="evidenceDrawer"><div class="drawer-top"><div><span class="eyebrow">RECOVERED EVIDENCE</span><h3 id="evidenceTitle">Evidence Room</h3></div><button class="x" data-close="evidenceDrawer">×</button></div><div class="help"><b>SELECT WHAT YOU NEED.</b> Browse recovered evidence here. Select files for export or Watson. Cost is based on selected data size.</div><div class="file-tools"><button class="ghost hidden" id="backGroups">← TYPES</button><input id="evidenceSearch" placeholder="Filter evidence…"><select id="evidenceSort"><option value="date">Date</option><option value="type">Type</option><option value="size">Size</option><option value="name">Name</option></select></div><div class="file-list" id="fileList"></div><div class="selection-summary"><span id="selectionCount">Nothing selected</span><span id="selectionSize">0 MB</span></div><div class="drawer-actions"><button class="ghost" id="exportBtn" disabled>EXPORT SELECTED</button><button class="primary no-margin" id="watsonBtn" disabled>INVESTIGATE WITH WATSON</button></div></section><footer class="evidence-footer hidden" id="evidenceFooter"><button id="openEvidence"><span class="folder">▱</span><b>EVIDENCE</b><span id="evidenceTicker"></span><i>⌃</i></button></footer></div>`;
-const main=document.querySelector('#main');
-function landing(){main.innerHTML=`<section class="hero"><div class="eyebrow">EVIDENCE-FIRST RECONSTRUCTION</div><h1>Find out what the record actually says.</h1><p>Sherlock turns scattered exports, documents, conversations, media and archives into a chronological evidence record you can investigate.</p><div class="dropzone" id="drop"><div class="drop-icon">＋</div><strong>Add evidence</strong><span>Drop files, folders or exports here</span><button class="primary" id="choose">CHOOSE EVIDENCE</button><input id="files" class="hidden" type="file" multiple></div><div class="micro">The source you upload is a container. Every recoverable file and record inside it becomes evidence.</div></section>`;wireDrop()}
-function wireDrop(){const f=document.querySelector('#files'),d=document.querySelector('#drop');document.querySelector('#choose').onclick=()=>f.click();f.onchange=()=>authorize(f.files);d.ondragover=e=>e.preventDefault();d.ondrop=e=>{e.preventDefault();authorize(e.dataTransfer.files)}}
-function authorize(files){selectedFiles=[...files];main.innerHTML=`<section class="gate"><div class="eyebrow">CREATE CASE</div><h2>Evidence needs a case.</h2><p>Name this investigation. You can add more source material before Chronos begins reconstruction.</p><label>CASE NAME<input id="caseName" autofocus placeholder="e.g. Project Reconstruction"></label><button class="primary" id="create">CREATE CASE</button></section>`;document.querySelector('#create').onclick=()=>{caseName=document.querySelector('#caseName').value.trim()||'Untitled Case';document.querySelector('#caseLabel').textContent=caseName.toUpperCase();choice()}}
-function choice(){main.innerHTML=`<section class="gate"><div class="eyebrow">${caseName}</div><h2>${selectedFiles.length} source${selectedFiles.length===1?'':'s'} ready.</h2><p>Add more evidence to this case or begin reconstruction.</p><div class="choice"><button class="ghost big" id="more">ADD MORE EVIDENCE</button><button class="primary big no-margin" id="investigate">START INVESTIGATION</button></div></section>`;document.querySelector('#more').onclick=()=>{const p=document.createElement('input');p.type='file';p.multiple=true;p.onchange=()=>{selectedFiles.push(...p.files);choice()};p.click()};document.querySelector('#investigate').onclick=run}
-async function run(){main.innerHTML=`<section class="investigation"><div class="eyebrow">${caseName} / INGESTION</div><h2 id="phaseTitle">Receiving source material</h2><div class="terminal" id="terminal"></div><div class="chronos hidden" id="chronos"><div class="chrono-head"><span>CHRONOS</span><b id="range">FINDING DATA-TIME RANGE</b></div><div class="chrono-status" id="chronoStatus">Reading timestamps from recovered evidence. Upload time is ignored for temporal placement.</div><div class="timeline" id="timeline"></div><div class="summary-build hidden" id="summaryBuild"></div><div class="graph hidden" id="graph"></div></div></section>`;const terminal=document.querySelector('#terminal'),total=selectedFiles.reduce((n,f)=>n+f.size,0),stages=[['SOURCE RECEIVED',`${selectedFiles.length} CONTAINER${selectedFiles.length===1?'':'S'}`],['SOURCE PRESERVED',formatBytes(total)],['EVIDENCE RECOVERED','999 ITEMS'],['CONTENT INDEXED','SEARCHABLE'],['CHRONOS','STARTING']];for(const [label,result] of stages){const row=document.createElement('div');row.className='stage-row';row.innerHTML=`<span>${label}</span><div class="bar"><i></i></div><b>WORKING</b>`;terminal.append(row);await sleep(450);row.querySelector('i').style.width='100%';await sleep(1400);row.classList.add('done');row.querySelector('b').textContent=result;await sleep(650)}await buildChronos();finish()}
-async function buildChronos(){const c=document.querySelector('#chronos');c.classList.remove('hidden');document.querySelector('#phaseTitle').textContent='Chronos is reconstructing the record';await sleep(900);document.querySelector('#range').textContent='2019 — 2026';document.querySelector('#chronoStatus').textContent='Range established. Creating the complete Year → Month → Week → Day framework, including empty periods.';const tl=document.querySelector('#timeline');for(let y=2019;y<=2026;y++){const el=document.createElement('div');el.className='year';el.innerHTML=`<b>${y}</b><div>${Array.from({length:12},(_,m)=>`<i class="${(m+y)%4?'hot':'empty'}" title="${new Date(y,m).toLocaleString('en',{month:'long'})} ${y}"></i>`).join('')}</div>`;tl.append(el);await sleep(220)}const summary=document.querySelector('#summaryBuild');summary.classList.remove('hidden');summary.innerHTML=`<div class="summary-title">BUILDING TEMPORAL SUMMARIES</div><div class="summary-steps"><span data-s="day">DAY</span><i>→</i><span data-s="week">WEEK</span><i>→</i><span data-s="month">MONTH</span><i>→</i><span data-s="year">YEAR</span></div><div class="summary-note" id="summaryNote"></div>`;for(const [key,note] of [['day','Summarizing populated days across the record…'],['week','Rolling daily summaries into weeks…'],['month','Rolling weekly summaries into months…'],['year','Building yearly summaries from the hierarchy…']]){const s=document.querySelector(`[data-s="${key}"]`);s.classList.add('working');document.querySelector('#summaryNote').textContent=note;await sleep(1600);s.className='done'}document.querySelector('#summaryNote').textContent='Temporal hierarchy ready. Empty periods remain available for future evidence.';await sleep(800);const g=document.querySelector('#graph');g.classList.remove('hidden');g.innerHTML=`<svg viewBox="0 0 800 220"><g class="links">${[[400,105,160,45],[400,105,215,165],[400,105,610,55],[400,105,650,160],[160,45,70,100],[160,45,260,25],[215,165,105,190],[610,55,720,95],[650,160,560,195]].map(x=>`<line x1="${x[0]}" y1="${x[1]}" x2="${x[2]}" y2="${x[3]}"/>`).join('')}</g><g class="nodes"><circle cx="400" cy="105" r="27"/><circle cx="160" cy="45" r="16"/><circle cx="215" cy="165" r="11"/><circle cx="610" cy="55" r="18"/><circle cx="650" cy="160" r="13"/>${[[70,100],[260,25],[105,190],[720,95],[560,195]].map(x=>`<circle cx="${x[0]}" cy="${x[1]}" r="3"/>`).join('')}</g></svg><span>ASSOCIATIONS EMERGING · NODE SIZE REFLECTS KNOWLEDGE SCOPE</span>`;await sleep(1400)}
-function finish(){document.querySelector('#phaseTitle').textContent='Evidence record ready';document.querySelector('#evidenceTicker').textContent=groups.map(x=>`${x.count} ${x.type}`).join('  ·  ');document.querySelector('#evidenceFooter').classList.remove('hidden');document.querySelector('#talk').classList.remove('hidden');renderGroups();seedBots()}
-function renderGroups(){activeGroup=null;document.querySelector('#evidenceTitle').textContent='Evidence Room';document.querySelector('#backGroups').classList.add('hidden');const list=document.querySelector('#fileList');list.innerHTML=groups.map((g,i)=>`<button class="group-row" data-group="${i}"><span class="group-type">${g.type}</span><b>${g.count}</b><small>${g.note}</small><em>${g.size.toFixed(1)} MB</em><i>›</i></button>`).join('');list.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>renderItems(groups[+b.dataset.group]));document.querySelector('#evidenceSearch').oninput=e=>{const q=e.target.value.toLowerCase();list.querySelectorAll('.group-row').forEach((r,i)=>r.style.display=(groups[i].type+' '+groups[i].note).toLowerCase().includes(q)?'grid':'none')};resetSelection()}
-function renderItems(g){activeGroup=g;document.querySelector('#evidenceTitle').textContent=`${g.type} Evidence`;document.querySelector('#backGroups').classList.remove('hidden');let items=makeItems(g);const list=document.querySelector('#fileList');const draw=()=>{const key=document.querySelector('#evidenceSort').value;items.sort((a,b)=>key==='size'?a.size-b.size:String(a[key]||'').localeCompare(String(b[key]||'')));list.innerHTML=items.map((x,i)=>`<label class="item-row"><input type="checkbox" data-size="${x.size}"><span>${x.type}</span><b>${x.name}</b><small>${x.date}</small><em>${x.size.toFixed(2)} MB</em></label>`).join('');list.querySelectorAll('input').forEach(x=>x.onchange=updateSelection)};draw();document.querySelector('#evidenceSort').onchange=draw;document.querySelector('#evidenceSearch').oninput=e=>{const q=e.target.value.toLowerCase();list.querySelectorAll('.item-row').forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?'grid':'none')};resetSelection()}
-function resetSelection(){document.querySelector('#selectionCount').textContent='Nothing selected';document.querySelector('#selectionSize').textContent='0 MB';document.querySelector('#exportBtn').disabled=true;document.querySelector('#watsonBtn').disabled=true}
-function updateSelection(){const checked=[...document.querySelectorAll('#fileList input:checked')],total=checked.reduce((n,x)=>n+Number(x.dataset.size),0);document.querySelector('#selectionCount').textContent=checked.length?`${checked.length} file${checked.length===1?'':'s'} selected`:'Nothing selected';document.querySelector('#selectionSize').textContent=`${total.toFixed(2)} MB`;document.querySelector('#exportBtn').disabled=!checked.length;document.querySelector('#watsonBtn').disabled=!checked.length}
-function seedBots(){const m=document.querySelector('#messages');m.innerHTML=`<div class="msg bot" data-kind="sherlock"><b>SHERLOCK</b><p>The evidence record is ready. Ask me about the case when you are ready.</p></div>`;botIndex=0;clearInterval(botTimer);botTimer=setInterval(()=>{if(botIndex>=botScript.length){clearInterval(botTimer);return}const [n,t]=botScript[botIndex++];m.insertAdjacentHTML('beforeend',`<div class="msg bot" data-kind="bots"><b>${n}</b><p>${t}</p></div>`);m.scrollTop=m.scrollHeight},2600)}
-function formatBytes(n){if(!n)return'0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return`${n.toFixed(i>1?1:0)} ${u[i]}`}
-document.querySelector('#openEvidence').onclick=()=>{document.querySelector('#evidenceDrawer').classList.add('open');renderGroups()};document.querySelector('#backGroups').onclick=renderGroups;document.querySelector('#talk').onclick=()=>document.querySelector('#chat').classList.add('open');document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.querySelector('#'+b.dataset.close).classList.remove('open'));document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');const tab=b.dataset.tab;document.querySelectorAll('.msg').forEach(x=>x.style.display=tab==='all'||x.dataset.kind===tab?'block':'none');document.querySelector('#composer').style.display=tab==='bots'?'none':'flex'});document.querySelector('#composer').onsubmit=e=>{e.preventDefault();const q=document.querySelector('#question');if(!q.value.trim())return;const safe=q.value.replace(/[<>]/g,'');document.querySelector('#messages').insertAdjacentHTML('beforeend',`<div class="msg user" data-kind="sherlock"><p>${safe}</p></div><div class="msg bot" data-kind="sherlock"><b>SHERLOCK</b><p>That question is queued against the case evidence. Backend reasoning is not connected in this frontend build.</p></div>`);q.value=''};landing();
+/* Sherlock frontend — wired to the Sherlock API.
+ *
+ * Keeps the existing visual shell (topbar, landing, gate, ingestion terminal,
+ * evidence drawer, SHERLOCK terminal) but replaces every simulated data source
+ * with calls to the backend. The backend owns all case truth, evidence
+ * identity, manifest state, reasoning output, and the report.
+ */
+
+const appEl = document.querySelector('#app');
+
+let caseId = null;
+let caseName = 'Untitled Case';
+let selectedFiles = [];
+let manifestCache = null;
+
+const main = () => document.querySelector('#main');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])
+  );
+
+const api = async (path, opts = {}) => {
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      const body = await res.json();
+      message = body.error || message;
+    } catch (e) {
+      /* keep status text */
+    }
+    throw new Error(message);
+  }
+  return res.json();
+};
+
+function shell() {
+  appEl.innerHTML = `<div class="shell">
+    <header class="topbar">
+      <div class="brand">SHERLOCK</div>
+      <div class="top-actions"><span id="caseLabel">NO ACTIVE CASE</span><button class="ghost">SIGN IN</button></div>
+    </header>
+    <main id="main"></main>
+    <button class="talk hidden" id="talk">TALK TO SHERLOCK</button>
+    <section class="chat-drawer" id="chat">
+      <div class="chat-head"><b>SHERLOCK TERMINAL</b><button class="x" data-close="chat">×</button></div>
+      <div class="tabs"><button data-tab="all" class="active">ALL</button><button data-tab="sherlock">SHERLOCK</button></div>
+      <div class="messages" id="messages"></div>
+      <form class="composer" id="composer"><input id="question" placeholder="Ask Sherlock about this case…"/><button>ASK</button></form>
+    </section>
+    <section class="evidence-drawer" id="evidenceDrawer">
+      <div class="drawer-top"><div><span class="eyebrow">RECOVERED EVIDENCE</span><h3 id="evidenceTitle">Evidence Room</h3></div><button class="x" data-close="evidenceDrawer">×</button></div>
+      <div class="help"><b>SELECT WHAT YOU NEED.</b> Browse recovered evidence here. Search filters by canonical id.</div>
+      <div class="file-tools"><input id="evidenceSearch" placeholder="Filter evidence…"></div>
+      <div class="file-list" id="fileList"></div>
+      <div class="selection-summary"><span id="selectionCount">Nothing selected</span></div>
+      <div class="drawer-actions"><button class="ghost" id="backGroups">← TYPES</button><button class="primary no-margin" id="watsonBtn">INVESTIGATE WITH WATSON</button></div>
+    </section>
+    <footer class="evidence-footer hidden" id="evidenceFooter"><button id="openEvidence"><span class="folder">▱</span><b>EVIDENCE</b></button></footer>
+  </div>`;
+  wireShell();
+  landing();
+}
+
+function wireShell() {
+  document.querySelector('#openEvidence').onclick = () =>
+    document.querySelector('#evidenceDrawer').classList.add('open');
+  document.querySelector('#talk').onclick = () =>
+    document.querySelector('#chat').classList.add('open');
+  document.querySelectorAll('[data-close]').forEach((b) => {
+    b.onclick = () =>
+      document.querySelector('#' + b.dataset.close).classList.remove('open');
+  });
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.onclick = () => {
+      document
+        .querySelectorAll('[data-tab]')
+        .forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      const tab = b.dataset.tab;
+      document.querySelectorAll('.msg').forEach((x) => {
+        x.style.display =
+          tab === 'all' || x.dataset.kind === tab ? 'block' : 'none';
+      });
+      document.querySelector('#composer').style.display =
+        tab === 'bots' ? 'none' : 'flex';
+    };
+  });
+  document.querySelector('#composer').onsubmit = (e) => {
+    e.preventDefault();
+    const input = document.querySelector('#question');
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = '';
+    askSherlock(q);
+  };
+  document.querySelector('#evidenceSearch').oninput = (e) => {
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll('#fileList .item-row').forEach((r) => {
+      r.style.display = r.textContent.toLowerCase().includes(q) ? 'grid' : 'none';
+    });
+  };
+  document.querySelector('#backGroups').onclick = () => {};
+  document.querySelector('#watsonBtn').onclick = () => {};
+}
+
+function landing() {
+  main().innerHTML = `<section class="hero">
+    <div class="eyebrow">EVIDENCE-FIRST RECONSTRUCTION</div>
+    <h1>Find out what the record actually says.</h1>
+    <p>Sherlock turns scattered exports, documents, conversations, media and archives into an evidence record you can investigate.</p>
+    <div class="dropzone" id="drop">
+      <div class="drop-icon">＋</div>
+      <strong>Add evidence</strong>
+      <span>Drop files, folders or exports here</span>
+      <button class="primary" id="choose">CHOOSE EVIDENCE</button>
+      <input id="files" class="hidden" type="file" multiple>
+    </div>
+    <div class="micro">The source you upload is a container. Every recoverable file and record inside it becomes evidence.</div>
+  </section>`;
+  const fileInput = document.querySelector('#files');
+  const drop = document.querySelector('#drop');
+  document.querySelector('#choose').onclick = () => fileInput.click();
+  fileInput.onchange = () => authorize(fileInput.files);
+  drop.ondragover = (e) => e.preventDefault();
+  drop.ondrop = (e) => {
+    e.preventDefault();
+    authorize(e.dataTransfer.files);
+  };
+}
+
+function authorize(files) {
+  selectedFiles = Array.from(files);
+  main().innerHTML = `<section class="gate">
+    <div class="eyebrow">CREATE CASE</div>
+    <h2>Evidence needs a case.</h2>
+    <p>Name this investigation. You can add more source material before reconstruction begins.</p>
+    <label>CASE NAME<input id="caseName" autofocus placeholder="e.g. Project Reconstruction"></label>
+    <button class="primary" id="create">CREATE CASE</button>
+  </section>`;
+  document.querySelector('#create').onclick = startCase;
+}
+
+function stage(label, result) {
+  const terminal = document.querySelector('#terminal');
+  const row = document.createElement('div');
+  row.className = 'stage-row';
+  row.innerHTML = `<span>${label}</span><div class="bar"><i></i></div><b>${result}</b>`;
+  terminal.append(row);
+  return row;
+}
+
+async function startCase() {
+  caseName = (document.querySelector('#caseName').value || '').trim() || 'Untitled Case';
+  document.querySelector('#caseLabel').textContent = caseName.toUpperCase();
+  main().innerHTML = `<section class="investigation">
+    <div class="eyebrow">${caseName} / INGESTION</div>
+    <h2 id="phaseTitle">Creating case</h2>
+    <div class="terminal" id="terminal"></div>
+  </section>`;
+  try {
+    const created = await api('/api/cases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: caseName }),
+    });
+    caseId = created.case_id;
+    stage('CASE CREATED', caseId);
+    stage('EVIDENCE RECEIVED', `${selectedFiles.length} file(s)`);
+
+    const form = new FormData();
+    selectedFiles.forEach((f) => form.append('files', f));
+    const uploaded = await api(`/api/cases/${caseId}/evidence`, {
+      method: 'POST',
+      body: form,
+    });
+    uploaded.registered.forEach((r) =>
+      stage('EVIDENCE REGISTERED', r.filename || r.canonical_id)
+    );
+
+    manifestCache = await api(`/api/cases/${caseId}/manifest`);
+    stage('MANIFEST BUILT', `${manifestCache.evidence_count} item(s)`);
+
+    document.querySelector('#caseLabel').textContent =
+      `${caseName.toUpperCase()} · ${manifestCache.evidence_count} EVIDENCE`;
+    document.querySelector('#evidenceFooter').classList.remove('hidden');
+    document.querySelector('#talk').classList.remove('hidden');
+    renderManifest();
+  } catch (e) {
+    stage('ERROR', String(e.message || e));
+  }
+}
+
+function renderManifest() {
+  document.querySelector('#evidenceTitle').textContent =
+    `Evidence Room (${manifestCache.evidence_count})`;
+  const list = document.querySelector('#fileList');
+  if (!manifestCache.entries.length) {
+    list.innerHTML = `<div class="item-row"><span>No evidence registered yet.</span></div>`;
+    return;
+  }
+  list.innerHTML = manifestCache.entries
+    .map(
+      (entry) => `<label class="item-row">
+        <input type="checkbox" data-id="${entry.evidence_id}">
+        <span>ERIE</span>
+        <b>${entry.evidence_id}</b>
+        <small>${entry.available ? 'available' : 'missing'}</small>
+        <em>${entry.source_ids.length} src</em>
+      </label>`
+    )
+    .join('');
+}
+
+async function askSherlock(question) {
+  const messages = document.querySelector('#messages');
+  messages.insertAdjacentHTML(
+    'beforeend',
+    `<div class="msg user" data-kind="sherlock"><p>${escapeHtml(question)}</p></div>`
+  );
+  messages.scrollTop = messages.scrollHeight;
+  try {
+    const res = await api(`/api/cases/${caseId}/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+    const refs = res.supporting_refs.length
+      ? `Supporting: ${res.supporting_refs.join(', ')}`
+      : 'No supporting evidence in this investigation.';
+    const answer =
+      res.answer || (res.status === 'NO_SUPPORT' ? 'No supporting evidence.' : '');
+    messages.insertAdjacentHTML(
+      'beforeend',
+      `<div class="msg bot" data-kind="sherlock">
+        <b>SHERLOCK [${res.status}]</b>
+        <p>${escapeHtml(answer)}</p>
+        <small>${escapeHtml(refs)}</small>
+      </div>`
+    );
+    messages.scrollTop = messages.scrollHeight;
+  } catch (e) {
+    messages.insertAdjacentHTML(
+      'beforeend',
+      `<div class="msg bot" data-kind="sherlock">
+        <b>SHERLOCK [ERROR]</b>
+        <p>${escapeHtml(String(e.message || e))}</p>
+      </div>`
+    );
+  }
+}
+
+shell();
