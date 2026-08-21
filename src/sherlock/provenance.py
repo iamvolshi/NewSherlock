@@ -29,6 +29,8 @@ hidden and never silently replaced with an empty chain.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from erie.api.intelligence import InferenceResult
 from erie.docket import (
     CustodyEdge,
@@ -201,68 +203,44 @@ def serialize_docket_index_entry(docket: Docket) -> dict[str, object]:
     }
 
 
-def serialize_docket_index(
-    case_id: str,
-    docket_repository: DocketRepository,
+@dataclass(frozen=True, slots=True)
+class _DocketIndexFilters:
+    """Normalized, validated Docket index filter values ready to apply."""
+
+    target: str | None
+    unresolved: bool | None
+    unresolved_supplied: bool
+    status: str | None
+    source_id: str | None
+    evidence_id: str | None
+    parent_docket_id: str | None
+    has_parent: bool | None
+    revision: int | None
+    retrieval_context_id: str | None
+    has_retrieval_context: bool | None
+    derived_output_id: str | None
+    has_derived_outputs: bool | None
+
+
+def _normalize_docket_index_filters(
     *,
-    target: str | None = None,
-    unresolved: bool | None = None,
-    status: str | None = None,
-    source_id: str | None = None,
-    evidence_id: str | None = None,
-    parent_docket_id: str | None = None,
-    has_parent: bool | None = None,
-    revision: int | None = None,
-    retrieval_context_id: str | None = None,
-    has_retrieval_context: bool | None = None,
-    derived_output_id: str | None = None,
-    has_derived_outputs: bool | None = None,
-) -> dict[str, object]:
-    """Serialize the Docket index for one case from its local repository.
+    target: str | None,
+    unresolved: bool | None,
+    status: str | None,
+    source_id: str | None,
+    evidence_id: str | None,
+    parent_docket_id: str | None,
+    has_parent: bool | None,
+    revision: int | None,
+    retrieval_context_id: str | None,
+    has_retrieval_context: bool | None,
+    derived_output_id: str | None,
+    has_derived_outputs: bool | None,
+) -> _DocketIndexFilters:
+    """Validate and normalize incoming filter args into a ready-to-apply object.
 
-    Lists stored Dockets through the repository boundary and sorts
-    deterministically by ``docket_id`` ascending. Read-only: nothing is
-    created, saved, traversed, or reasoned over.
-
-    Filters are deterministic metadata filters over stored Docket records:
-
-    - ``target``: exact match on the stored Docket target after minimal
-      normalization (``strip().lower()``, matching ERIE Docket target
-      canonicalization).
-    - ``unresolved``: whether the stored ``Docket.unresolved`` refs are
-      non-empty (``True``) or empty (``False``).
-    - ``status``: a derived alias over the same state — ``unresolved`` means
-      non-empty unresolved refs, ``resolved`` means empty. There is no stored
-      Docket status field; nothing is added to Docket records.
-    - ``source_id``: exact membership in stored ``Docket.source_ids``.
-    - ``evidence_id``: exact membership in stored
-      ``Docket.member_evidence_ids``.
-    - ``parent_docket_id``: equality with stored ``Docket.parent_docket_id``
-      (the parent is never loaded or verified).
-    - ``has_parent``: whether stored ``parent_docket_id`` is ``None``.
-    - ``revision``: equality with stored ``Docket.revision``.
-    - ``retrieval_context_id``: equality with stored
-      ``Docket.retrieval_context_id`` (the context is never loaded or
-      verified).
-    - ``has_retrieval_context``: whether stored ``retrieval_context_id`` is
-      ``None``.
-    - ``derived_output_id``: exact membership in stored
-      ``Docket.derived_output_ids`` (the output is never loaded or verified).
-    - ``has_derived_outputs``: whether stored ``derived_output_ids`` is
-      empty.
-
-    Reference ids are stripped but never lowercased (ids may be
-    case-sensitive upstream); empty reference filters are rejected. All
-    supplied filters compose as AND. ``status`` is validated here (only
-    ``resolved``/``unresolved``, case-insensitive); ``parent_docket_id`` must
-    carry the ``docket_`` prefix; supplying a specific reference together
-    with a conflicting ``has_*`` flag (``parent_docket_id`` +
-    ``has_parent=false``, ``retrieval_context_id`` +
-    ``has_retrieval_context=false``, ``derived_output_id`` +
-    ``has_derived_outputs=false``) raises ``ValueError``; ``revision`` must
-    be 0 or a positive integer. A ``filter`` block is added only for
-    filtered responses, echoing each supplied filter, so the unfiltered
-    response shape remains unchanged.
+    Raises ``ValueError`` for invalid values, empty refs, conflicting
+    status/unresolved flags, or conflicting ref + has_* = false pairs.
     """
     normalized_target = target.strip().lower() if target is not None else None
 
@@ -273,7 +251,11 @@ def serialize_docket_index(
         if not normalized_status or normalized_status not in ("resolved", "unresolved"):
             raise ValueError("status filter must be 'resolved' or 'unresolved'.")
         status_flag = normalized_status == "unresolved"
-    if unresolved is not None and status_flag is not None and unresolved != status_flag:
+    if (
+        unresolved is not None
+        and status_flag is not None
+        and unresolved != status_flag
+    ):
         raise ValueError("conflicting filters: unresolved and status disagree.")
     unresolved_flag = unresolved if unresolved is not None else status_flag
 
@@ -322,91 +304,177 @@ def serialize_docket_index(
             "has_derived_outputs=false."
         )
 
-    dockets = sorted(docket_repository.list(), key=lambda d: d.docket_id)
-    if normalized_target is not None:
-        dockets = [d for d in dockets if d.target == normalized_target]
-    if unresolved_flag is not None:
-        dockets = [d for d in dockets if bool(d.unresolved) == unresolved_flag]
-    if normalized_source_id is not None:
-        dockets = [d for d in dockets if normalized_source_id in d.source_ids]
-    if normalized_evidence_id is not None:
+    return _DocketIndexFilters(
+        target=normalized_target,
+        unresolved=unresolved_flag,
+        unresolved_supplied=unresolved is not None,
+        status=normalized_status,
+        source_id=normalized_source_id,
+        evidence_id=normalized_evidence_id,
+        parent_docket_id=normalized_parent,
+        has_parent=has_parent,
+        revision=revision,
+        retrieval_context_id=normalized_retrieval_context,
+        has_retrieval_context=has_retrieval_context,
+        derived_output_id=normalized_derived_output,
+        has_derived_outputs=has_derived_outputs,
+    )
+
+
+def _apply_docket_index_filters(
+    dockets: list[Docket],
+    filters: _DocketIndexFilters,
+) -> list[Docket]:
+    """Apply deterministic AND filters over stored Docket fields."""
+    if filters.target is not None:
+        dockets = [d for d in dockets if d.target == filters.target]
+    if filters.unresolved is not None:
+        dockets = [d for d in dockets if bool(d.unresolved) == filters.unresolved]
+    if filters.source_id is not None:
+        dockets = [d for d in dockets if filters.source_id in d.source_ids]
+    if filters.evidence_id is not None:
+        dockets = [d for d in dockets if filters.evidence_id in d.member_evidence_ids]
+    if filters.parent_docket_id is not None:
+        dockets = [d for d in dockets if d.parent_docket_id == filters.parent_docket_id]
+    if filters.has_parent is not None:
         dockets = [
-            d for d in dockets if normalized_evidence_id in d.member_evidence_ids
+            d for d in dockets if (d.parent_docket_id is not None) == filters.has_parent
         ]
-    if normalized_parent is not None:
-        dockets = [d for d in dockets if d.parent_docket_id == normalized_parent]
-    if has_parent is not None:
-        dockets = [d for d in dockets if (d.parent_docket_id is not None) == has_parent]
-    if revision is not None:
-        dockets = [d for d in dockets if d.revision == revision]
-    if normalized_retrieval_context is not None:
+    if filters.revision is not None:
+        dockets = [d for d in dockets if d.revision == filters.revision]
+    if filters.retrieval_context_id is not None:
         dockets = [
-            d for d in dockets if d.retrieval_context_id == normalized_retrieval_context
+            d for d in dockets if d.retrieval_context_id == filters.retrieval_context_id
         ]
-    if has_retrieval_context is not None:
+    if filters.has_retrieval_context is not None:
         dockets = [
             d
             for d in dockets
-            if (d.retrieval_context_id is not None) == has_retrieval_context
+            if (d.retrieval_context_id is not None) == filters.has_retrieval_context
         ]
-    if normalized_derived_output is not None:
+    if filters.derived_output_id is not None:
         dockets = [
-            d for d in dockets if normalized_derived_output in d.derived_output_ids
+            d for d in dockets if filters.derived_output_id in d.derived_output_ids
         ]
-    if has_derived_outputs is not None:
+    if filters.has_derived_outputs is not None:
         dockets = [
-            d for d in dockets if bool(d.derived_output_ids) == has_derived_outputs
+            d for d in dockets if bool(d.derived_output_ids) == filters.has_derived_outputs
         ]
+    return dockets
+
+
+def _docket_index_filters_supplied(filters: _DocketIndexFilters) -> bool:
+    """Return whether any filter field was supplied (not None)."""
+    return any(
+        getattr(filters, field) is not None
+        for field in (
+            "target",
+            "unresolved",
+            "status",
+            "source_id",
+            "evidence_id",
+            "parent_docket_id",
+            "has_parent",
+            "revision",
+            "retrieval_context_id",
+            "has_retrieval_context",
+            "derived_output_id",
+            "has_derived_outputs",
+        )
+    )
+
+
+def _serialize_docket_index_filter_block(
+    filters: _DocketIndexFilters,
+) -> dict[str, object]:
+    """Build the normalized filter echo block for filtered responses."""
+    block: dict[str, object] = {}
+    if filters.target is not None:
+        block["target"] = filters.target
+    if filters.unresolved_supplied and filters.unresolved is not None:
+        block["unresolved"] = filters.unresolved
+    if filters.status is not None:
+        block["status"] = filters.status
+    if filters.source_id is not None:
+        block["source_id"] = filters.source_id
+    if filters.evidence_id is not None:
+        block["evidence_id"] = filters.evidence_id
+    if filters.parent_docket_id is not None:
+        block["parent_docket_id"] = filters.parent_docket_id
+    if filters.has_parent is not None:
+        block["has_parent"] = filters.has_parent
+    if filters.revision is not None:
+        block["revision"] = filters.revision
+    if filters.retrieval_context_id is not None:
+        block["retrieval_context_id"] = filters.retrieval_context_id
+    if filters.has_retrieval_context is not None:
+        block["has_retrieval_context"] = filters.has_retrieval_context
+    if filters.derived_output_id is not None:
+        block["derived_output_id"] = filters.derived_output_id
+    if filters.has_derived_outputs is not None:
+        block["has_derived_outputs"] = filters.has_derived_outputs
+    return block
+
+
+def serialize_docket_index(
+    case_id: str,
+    docket_repository: DocketRepository,
+    *,
+    target: str | None = None,
+    unresolved: bool | None = None,
+    status: str | None = None,
+    source_id: str | None = None,
+    evidence_id: str | None = None,
+    parent_docket_id: str | None = None,
+    has_parent: bool | None = None,
+    revision: int | None = None,
+    retrieval_context_id: str | None = None,
+    has_retrieval_context: bool | None = None,
+    derived_output_id: str | None = None,
+    has_derived_outputs: bool | None = None,
+) -> dict[str, object]:
+    """Serialize the Docket index for one case from its local repository.
+
+    Lists stored Dockets through the repository boundary and sorts
+    deterministically by ``docket_id`` ascending. Read-only: nothing is
+    created, saved, traversed, or reasoned over.
+
+    Filters are deterministic metadata filters over stored Docket records.
+    Reference ids are stripped but never lowercased; empty reference filters
+    are rejected. All supplied filters compose as AND. A ``filter`` block is
+    added only for filtered responses, echoing each supplied filter, so the
+    unfiltered response shape remains unchanged.
+
+    Raises ``ValueError`` for invalid values, empty refs, conflicting
+    status/unresolved flags, or conflicting ref + has_* = false pairs.
+    """
+    filters = _normalize_docket_index_filters(
+        target=target,
+        unresolved=unresolved,
+        status=status,
+        source_id=source_id,
+        evidence_id=evidence_id,
+        parent_docket_id=parent_docket_id,
+        has_parent=has_parent,
+        revision=revision,
+        retrieval_context_id=retrieval_context_id,
+        has_retrieval_context=has_retrieval_context,
+        derived_output_id=derived_output_id,
+        has_derived_outputs=has_derived_outputs,
+    )
+
+    dockets = _apply_docket_index_filters(
+        sorted(docket_repository.list(), key=lambda d: d.docket_id),
+        filters,
+    )
 
     body: dict[str, object] = {
         "case_id": case_id,
         "count": len(dockets),
         "dockets": [serialize_docket_index_entry(docket) for docket in dockets],
     }
-    filters_supplied = any(
-        value is not None
-        for value in (
-            target,
-            unresolved,
-            status,
-            source_id,
-            evidence_id,
-            parent_docket_id,
-            has_parent,
-            revision,
-            retrieval_context_id,
-            has_retrieval_context,
-            derived_output_id,
-            has_derived_outputs,
-        )
-    )
-    if filters_supplied:
-        filter_block: dict[str, object] = {}
-        if normalized_target is not None:
-            filter_block["target"] = normalized_target
-        if unresolved is not None:
-            filter_block["unresolved"] = unresolved
-        if normalized_status is not None:
-            filter_block["status"] = normalized_status
-        if normalized_source_id is not None:
-            filter_block["source_id"] = normalized_source_id
-        if normalized_evidence_id is not None:
-            filter_block["evidence_id"] = normalized_evidence_id
-        if normalized_parent is not None:
-            filter_block["parent_docket_id"] = normalized_parent
-        if has_parent is not None:
-            filter_block["has_parent"] = has_parent
-        if revision is not None:
-            filter_block["revision"] = revision
-        if normalized_retrieval_context is not None:
-            filter_block["retrieval_context_id"] = normalized_retrieval_context
-        if has_retrieval_context is not None:
-            filter_block["has_retrieval_context"] = has_retrieval_context
-        if normalized_derived_output is not None:
-            filter_block["derived_output_id"] = normalized_derived_output
-        if has_derived_outputs is not None:
-            filter_block["has_derived_outputs"] = has_derived_outputs
-        body["filter"] = filter_block
+    if _docket_index_filters_supplied(filters):
+        body["filter"] = _serialize_docket_index_filter_block(filters)
     return body
 
 
