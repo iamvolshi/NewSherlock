@@ -292,6 +292,9 @@ ERIE is a dependency and is never modified.
 Docket index filter contract:
 [docs/api/DOCKET-INDEX-FILTERS.md](docs/api/DOCKET-INDEX-FILTERS.md)
 
+Docket index OpenAPI-style schema:
+[docs/api/DOCKET-INDEX-SCHEMA.md](docs/api/DOCKET-INDEX-SCHEMA.md)
+
 ## Architecture
 
 ```
