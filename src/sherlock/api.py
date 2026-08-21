@@ -24,7 +24,11 @@ from pathlib import Path
 from typing import Any
 
 from erie.docket import FileDocketRepository
-from erie.docket.exceptions import DocketRepositoryError
+from erie.docket.exceptions import (
+    DocketError,
+    DocketNotFoundError,
+    DocketRepositoryError,
+)
 from erie.session.models import SessionState
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -52,6 +56,7 @@ from sherlock.provenance import (
     provenance_failure_reason,
     provenance_unavailable,
     serialize_ask_provenance,
+    serialize_docket_provenance,
 )
 from sherlock.reasoning import reason
 from sherlock.report import build_report, render_report
@@ -391,6 +396,26 @@ def create_app(
             "claims": list(view.claims),
             "provenance": provenance,
         }
+
+    @app.get("/api/cases/{case_id}/dockets/{docket_id}/provenance")
+    def docket_provenance(case_id: str, docket_id: str) -> dict[str, Any]:
+        if not library.exists(case_id):
+            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        try:
+            repository = FileDocketRepository(library.docket_store_path(case_id))
+        except DocketRepositoryError as exc:
+            raise HTTPException(
+                status_code=400, detail=f"docket store unavailable: {exc}"
+            ) from None
+        try:
+            provenance = serialize_docket_provenance(docket_id, repository)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except DocketNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except DocketError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        return {"case_id": case_id, "provenance": provenance}
 
     @app.post("/api/cases/{case_id}/report")
     def report_case(case_id: str) -> dict[str, Any]:

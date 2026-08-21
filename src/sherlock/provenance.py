@@ -11,6 +11,10 @@ boundaries:
     -> inspect the DocketedAnswer (ERIE-NEXT-009)
     -> serialize a reference-only provenance payload
 
+A second surface (``serialize_docket_provenance``) inspects a stored Docket
+directly by id through ERIE's repository and custody traversal boundaries —
+for callers that hold a Docket id without an answer.
+
 No Docket ids, source references, evidence references, or custody edges are
 invented here; no evidence content, source content, answer content, or
 rendered explanation is copied into the payload. Serialization carries
@@ -31,8 +35,11 @@ from erie.docket import (
     DocketedAnswerProvenance,
     DocketRepository,
     attach_docket_to_answer,
+    build_docket_lineage_chain,
     create_docket_from_retrieved_refs,
     inspect_docketed_answer,
+    is_docket_id,
+    validate_docket_custody_chain,
 )
 from erie.docket.exceptions import (
     DocketError,
@@ -47,6 +54,7 @@ __all__ = [
     "serialize_ask_provenance",
     "serialize_custody_edge",
     "serialize_custody_node",
+    "serialize_docket_provenance",
     "serialize_docketed_answer_provenance",
 ]
 
@@ -131,6 +139,42 @@ def serialize_docketed_answer_provenance(
 def provenance_unavailable(reason: str) -> dict[str, object]:
     """Explicit unavailable-provenance payload. Never an empty fake chain."""
     return {"available": False, "reason": reason}
+
+
+def serialize_docket_provenance(
+    docket_id: str,
+    docket_repository: DocketRepository,
+) -> dict[str, object]:
+    """Serialize a Docket's provenance directly from a case-local repository.
+
+    Validates the Docket id shape, loads the Docket through the repository
+    (failing clearly when absent), computes its lineage custody chain through
+    ERIE's existing traversal, validates the chain, and serializes it with the
+    shared node/edge serializers. Read-only: nothing is created, saved, or
+    attached; no content is embedded.
+
+    Raises ``ValueError`` for a malformed Docket id and
+    :class:`~erie.docket.exceptions.DocketNotFoundError` for an absent Docket;
+    callers map these to HTTP statuses.
+    """
+    if not is_docket_id(docket_id):
+        raise ValueError(f"docket_id must be a valid 'docket_' id: {docket_id!r}.")
+    docket = docket_repository.get(docket_id)
+    if docket is None:
+        raise DocketNotFoundError(
+            f"Docket {docket_id!r} is not in this case's Docket repository."
+        )
+    chain = build_docket_lineage_chain(docket_id, docket_repository)
+    validate_docket_custody_chain(chain)
+    return {
+        "available": True,
+        "docket_id": docket_id,
+        "custody": {
+            "nodes": [serialize_custody_node(node) for node in chain.nodes],
+            "edges": [serialize_custody_edge(edge) for edge in chain.edges],
+            "missing_docket_ids": list(chain.missing_docket_ids),
+        },
+    }
 
 
 def serialize_ask_provenance(
