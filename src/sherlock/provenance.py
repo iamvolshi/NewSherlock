@@ -210,6 +210,9 @@ def serialize_docket_index(
     status: str | None = None,
     source_id: str | None = None,
     evidence_id: str | None = None,
+    parent_docket_id: str | None = None,
+    has_parent: bool | None = None,
+    revision: int | None = None,
 ) -> dict[str, object]:
     """Serialize the Docket index for one case from its local repository.
 
@@ -230,14 +233,20 @@ def serialize_docket_index(
     - ``source_id``: exact membership in stored ``Docket.source_ids``.
     - ``evidence_id``: exact membership in stored
       ``Docket.member_evidence_ids``.
+    - ``parent_docket_id``: equality with stored ``Docket.parent_docket_id``
+      (the parent is never loaded or verified).
+    - ``has_parent``: whether stored ``parent_docket_id`` is ``None``.
+    - ``revision``: equality with stored ``Docket.revision``.
 
     Reference ids are stripped but never lowercased (ids may be
     case-sensitive upstream); empty reference filters are rejected. All
     supplied filters compose as AND. ``status`` is validated here (only
-    ``resolved``/``unresolved``, case-insensitive); a supplied ``status``
-    that conflicts with a supplied ``unresolved`` flag raises ``ValueError``.
-    A ``filter`` block is added only for filtered responses, echoing each
-    supplied filter, so the unfiltered response shape remains unchanged.
+    ``resolved``/``unresolved``, case-insensitive); ``parent_docket_id`` must
+    carry the ``docket_`` prefix; supplying ``parent_docket_id`` together
+    with ``has_parent=false`` is a conflict; ``revision`` must be 0 or a
+    positive integer. A ``filter`` block is added only for filtered
+    responses, echoing each supplied filter, so the unfiltered response shape
+    remains unchanged.
     """
     normalized_target = target.strip().lower() if target is not None else None
 
@@ -267,6 +276,23 @@ def serialize_docket_index(
     if evidence_id is not None and not normalized_evidence_id:
         raise ValueError("evidence_id filter must be non-empty.")
 
+    normalized_parent = (
+        parent_docket_id.strip() if parent_docket_id is not None else None
+    )
+    if parent_docket_id is not None and not normalized_parent:
+        raise ValueError("parent_docket_id filter must be non-empty.")
+    if normalized_parent is not None and not is_docket_id(normalized_parent):
+        raise ValueError(
+            f"parent_docket_id must be a valid 'docket_' id: {normalized_parent!r}."
+        )
+    if parent_docket_id is not None and has_parent is False:
+        raise ValueError(
+            "conflicting filters: parent_docket_id cannot be combined with "
+            "has_parent=false."
+        )
+    if revision is not None and revision < 0:
+        raise ValueError("revision filter must be 0 or a positive integer.")
+
     dockets = sorted(docket_repository.list(), key=lambda d: d.docket_id)
     if normalized_target is not None:
         dockets = [d for d in dockets if d.target == normalized_target]
@@ -278,6 +304,14 @@ def serialize_docket_index(
         dockets = [
             d for d in dockets if normalized_evidence_id in d.member_evidence_ids
         ]
+    if normalized_parent is not None:
+        dockets = [d for d in dockets if d.parent_docket_id == normalized_parent]
+    if has_parent is not None:
+        dockets = [
+            d for d in dockets if (d.parent_docket_id is not None) == has_parent
+        ]
+    if revision is not None:
+        dockets = [d for d in dockets if d.revision == revision]
 
     body: dict[str, object] = {
         "case_id": case_id,
@@ -292,6 +326,9 @@ def serialize_docket_index(
             status,
             source_id,
             evidence_id,
+            parent_docket_id,
+            has_parent,
+            revision,
         )
     )
     if filters_supplied:
@@ -306,6 +343,12 @@ def serialize_docket_index(
             filter_block["source_id"] = normalized_source_id
         if normalized_evidence_id is not None:
             filter_block["evidence_id"] = normalized_evidence_id
+        if normalized_parent is not None:
+            filter_block["parent_docket_id"] = normalized_parent
+        if has_parent is not None:
+            filter_block["has_parent"] = has_parent
+        if revision is not None:
+            filter_block["revision"] = revision
         body["filter"] = filter_block
     return body
 

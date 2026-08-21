@@ -406,6 +406,9 @@ def create_app(
         status: str | None = None,
         source_id: str | None = None,
         evidence_id: str | None = None,
+        parent_docket_id: str | None = None,
+        has_parent: str | None = None,
+        revision: str | None = None,
     ) -> dict[str, Any]:
         if not library.exists(case_id):
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
@@ -422,6 +425,30 @@ def create_app(
                     detail="unresolved filter must be 'true' or 'false'.",
                 )
             unresolved_flag = normalized == "true"
+        has_parent_flag: bool | None = None
+        if has_parent is not None:
+            normalized = has_parent.strip().lower()
+            if normalized not in ("true", "false"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="has_parent filter must be 'true' or 'false'.",
+                )
+            has_parent_flag = normalized == "true"
+        revision_value: int | None = None
+        if revision is not None:
+            stripped = revision.strip()
+            try:
+                revision_value = int(stripped, 10)
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="revision filter must be a non-negative integer.",
+                ) from None
+            if revision_value < 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="revision filter must be a non-negative integer.",
+                )
         try:
             repository = FileDocketRepository(library.docket_store_path(case_id))
         except DocketRepositoryError as exc:
@@ -437,6 +464,9 @@ def create_app(
                 status=status,
                 source_id=source_id,
                 evidence_id=evidence_id,
+                parent_docket_id=parent_docket_id,
+                has_parent=has_parent_flag,
+                revision=revision_value,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
