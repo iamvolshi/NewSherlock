@@ -229,11 +229,7 @@ def create_app(
 
     def _snapshot(case_id: str, context: InvestigationContext) -> dict[str, Any]:
         workspace = context.workspace
-        status = (
-            "closed"
-            if context.session.state != SessionState.ACTIVE
-            else "open"
-        )
+        status = "closed" if context.session.state != SessionState.ACTIVE else "open"
         return {
             "case_id": case_id,
             "workspace_id": workspace.workspace_id,
@@ -252,9 +248,7 @@ def create_app(
     def get_case(case_id: str) -> dict[str, Any]:
         open_case = state.cases.get(case_id)
         context = (
-            open_case.context
-            if open_case is not None
-            else _reload_context(case_id)
+            open_case.context if open_case is not None else _reload_context(case_id)
         )
         return _snapshot(case_id, context)
 
@@ -372,9 +366,7 @@ def create_app(
     def ask_case(case_id: str, body: AskBody) -> dict[str, Any]:
         context = _require_case(case_id)
         try:
-            docket_repository = FileDocketRepository(
-                library.docket_store_path(case_id)
-            )
+            docket_repository = FileDocketRepository(library.docket_store_path(case_id))
         except DocketRepositoryError as exc:
             # Provenance is best-effort but explicit: a broken Docket store
             # must never break the answer. The failure is surfaced as an
@@ -409,6 +401,10 @@ def create_app(
         parent_docket_id: str | None = None,
         has_parent: str | None = None,
         revision: str | None = None,
+        retrieval_context_id: str | None = None,
+        has_retrieval_context: str | None = None,
+        derived_output_id: str | None = None,
+        has_derived_outputs: str | None = None,
     ) -> dict[str, Any]:
         if not library.exists(case_id):
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
@@ -416,24 +412,26 @@ def create_app(
             raise HTTPException(
                 status_code=400, detail="target filter must be non-empty."
             )
-        unresolved_flag: bool | None = None
-        if unresolved is not None:
-            normalized = unresolved.strip().lower()
+
+        def _parse_flag(value: str | None, name: str) -> bool | None:
+            if value is None:
+                return None
+            normalized = value.strip().lower()
             if normalized not in ("true", "false"):
                 raise HTTPException(
                     status_code=400,
-                    detail="unresolved filter must be 'true' or 'false'.",
+                    detail=f"{name} filter must be 'true' or 'false'.",
                 )
-            unresolved_flag = normalized == "true"
-        has_parent_flag: bool | None = None
-        if has_parent is not None:
-            normalized = has_parent.strip().lower()
-            if normalized not in ("true", "false"):
-                raise HTTPException(
-                    status_code=400,
-                    detail="has_parent filter must be 'true' or 'false'.",
-                )
-            has_parent_flag = normalized == "true"
+            return normalized == "true"
+
+        unresolved_flag = _parse_flag(unresolved, "unresolved")
+        has_parent_flag = _parse_flag(has_parent, "has_parent")
+        has_retrieval_context_flag = _parse_flag(
+            has_retrieval_context, "has_retrieval_context"
+        )
+        has_derived_outputs_flag = _parse_flag(
+            has_derived_outputs, "has_derived_outputs"
+        )
         revision_value: int | None = None
         if revision is not None:
             stripped = revision.strip()
@@ -467,6 +465,10 @@ def create_app(
                 parent_docket_id=parent_docket_id,
                 has_parent=has_parent_flag,
                 revision=revision_value,
+                retrieval_context_id=retrieval_context_id,
+                has_retrieval_context=has_retrieval_context_flag,
+                derived_output_id=derived_output_id,
+                has_derived_outputs=has_derived_outputs_flag,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -502,22 +504,30 @@ def create_app(
         }
 
     @app.exception_handler(SherlockValidationError)
-    async def _validation_error(_request: Any, exc: SherlockValidationError) -> JSONResponse:
+    async def _validation_error(
+        _request: Any, exc: SherlockValidationError
+    ) -> JSONResponse:
         return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
 
     @app.exception_handler(DuplicateEvidenceError)
-    async def _duplicate_error(_request: Any, exc: DuplicateEvidenceError) -> JSONResponse:
+    async def _duplicate_error(
+        _request: Any, exc: DuplicateEvidenceError
+    ) -> JSONResponse:
         return JSONResponse(status_code=409, content={"ok": False, "error": str(exc)})
 
     @app.exception_handler(SherlockRepositoryError)
-    async def _repository_error(_request: Any, exc: SherlockRepositoryError) -> JSONResponse:
+    async def _repository_error(
+        _request: Any, exc: SherlockRepositoryError
+    ) -> JSONResponse:
         return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
 
     @app.exception_handler(SherlockError)
     async def _sherlock_error(_request: Any, exc: SherlockError) -> JSONResponse:
         return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
 
-    resolved_static = _default_static_dir() if static_dir is _default_static_dir else static_dir
+    resolved_static = (
+        _default_static_dir() if static_dir is _default_static_dir else static_dir
+    )
     if isinstance(resolved_static, str):
         app.mount("/", StaticFiles(directory=resolved_static, html=True), name="static")
 

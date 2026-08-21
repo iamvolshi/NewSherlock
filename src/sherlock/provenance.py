@@ -213,6 +213,10 @@ def serialize_docket_index(
     parent_docket_id: str | None = None,
     has_parent: bool | None = None,
     revision: int | None = None,
+    retrieval_context_id: str | None = None,
+    has_retrieval_context: bool | None = None,
+    derived_output_id: str | None = None,
+    has_derived_outputs: bool | None = None,
 ) -> dict[str, object]:
     """Serialize the Docket index for one case from its local repository.
 
@@ -237,16 +241,28 @@ def serialize_docket_index(
       (the parent is never loaded or verified).
     - ``has_parent``: whether stored ``parent_docket_id`` is ``None``.
     - ``revision``: equality with stored ``Docket.revision``.
+    - ``retrieval_context_id``: equality with stored
+      ``Docket.retrieval_context_id`` (the context is never loaded or
+      verified).
+    - ``has_retrieval_context``: whether stored ``retrieval_context_id`` is
+      ``None``.
+    - ``derived_output_id``: exact membership in stored
+      ``Docket.derived_output_ids`` (the output is never loaded or verified).
+    - ``has_derived_outputs``: whether stored ``derived_output_ids`` is
+      empty.
 
     Reference ids are stripped but never lowercased (ids may be
     case-sensitive upstream); empty reference filters are rejected. All
     supplied filters compose as AND. ``status`` is validated here (only
     ``resolved``/``unresolved``, case-insensitive); ``parent_docket_id`` must
-    carry the ``docket_`` prefix; supplying ``parent_docket_id`` together
-    with ``has_parent=false`` is a conflict; ``revision`` must be 0 or a
-    positive integer. A ``filter`` block is added only for filtered
-    responses, echoing each supplied filter, so the unfiltered response shape
-    remains unchanged.
+    carry the ``docket_`` prefix; supplying a specific reference together
+    with a conflicting ``has_*`` flag (``parent_docket_id`` +
+    ``has_parent=false``, ``retrieval_context_id`` +
+    ``has_retrieval_context=false``, ``derived_output_id`` +
+    ``has_derived_outputs=false``) raises ``ValueError``; ``revision`` must
+    be 0 or a positive integer. A ``filter`` block is added only for
+    filtered responses, echoing each supplied filter, so the unfiltered
+    response shape remains unchanged.
     """
     normalized_target = target.strip().lower() if target is not None else None
 
@@ -255,18 +271,10 @@ def serialize_docket_index(
     if status is not None:
         normalized_status = status.strip().lower()
         if not normalized_status or normalized_status not in ("resolved", "unresolved"):
-            raise ValueError(
-                "status filter must be 'resolved' or 'unresolved'."
-            )
+            raise ValueError("status filter must be 'resolved' or 'unresolved'.")
         status_flag = normalized_status == "unresolved"
-    if (
-        unresolved is not None
-        and status_flag is not None
-        and unresolved != status_flag
-    ):
-        raise ValueError(
-            "conflicting filters: unresolved and status disagree."
-        )
+    if unresolved is not None and status_flag is not None and unresolved != status_flag:
+        raise ValueError("conflicting filters: unresolved and status disagree.")
     unresolved_flag = unresolved if unresolved is not None else status_flag
 
     normalized_source_id = source_id.strip() if source_id is not None else None
@@ -293,6 +301,27 @@ def serialize_docket_index(
     if revision is not None and revision < 0:
         raise ValueError("revision filter must be 0 or a positive integer.")
 
+    normalized_retrieval_context = (
+        retrieval_context_id.strip() if retrieval_context_id is not None else None
+    )
+    if retrieval_context_id is not None and not normalized_retrieval_context:
+        raise ValueError("retrieval_context_id filter must be non-empty.")
+    if retrieval_context_id is not None and has_retrieval_context is False:
+        raise ValueError(
+            "conflicting filters: retrieval_context_id cannot be combined "
+            "with has_retrieval_context=false."
+        )
+    normalized_derived_output = (
+        derived_output_id.strip() if derived_output_id is not None else None
+    )
+    if derived_output_id is not None and not normalized_derived_output:
+        raise ValueError("derived_output_id filter must be non-empty.")
+    if derived_output_id is not None and has_derived_outputs is False:
+        raise ValueError(
+            "conflicting filters: derived_output_id cannot be combined with "
+            "has_derived_outputs=false."
+        )
+
     dockets = sorted(docket_repository.list(), key=lambda d: d.docket_id)
     if normalized_target is not None:
         dockets = [d for d in dockets if d.target == normalized_target]
@@ -307,11 +336,27 @@ def serialize_docket_index(
     if normalized_parent is not None:
         dockets = [d for d in dockets if d.parent_docket_id == normalized_parent]
     if has_parent is not None:
-        dockets = [
-            d for d in dockets if (d.parent_docket_id is not None) == has_parent
-        ]
+        dockets = [d for d in dockets if (d.parent_docket_id is not None) == has_parent]
     if revision is not None:
         dockets = [d for d in dockets if d.revision == revision]
+    if normalized_retrieval_context is not None:
+        dockets = [
+            d for d in dockets if d.retrieval_context_id == normalized_retrieval_context
+        ]
+    if has_retrieval_context is not None:
+        dockets = [
+            d
+            for d in dockets
+            if (d.retrieval_context_id is not None) == has_retrieval_context
+        ]
+    if normalized_derived_output is not None:
+        dockets = [
+            d for d in dockets if normalized_derived_output in d.derived_output_ids
+        ]
+    if has_derived_outputs is not None:
+        dockets = [
+            d for d in dockets if bool(d.derived_output_ids) == has_derived_outputs
+        ]
 
     body: dict[str, object] = {
         "case_id": case_id,
@@ -329,6 +374,10 @@ def serialize_docket_index(
             parent_docket_id,
             has_parent,
             revision,
+            retrieval_context_id,
+            has_retrieval_context,
+            derived_output_id,
+            has_derived_outputs,
         )
     )
     if filters_supplied:
@@ -349,6 +398,14 @@ def serialize_docket_index(
             filter_block["has_parent"] = has_parent
         if revision is not None:
             filter_block["revision"] = revision
+        if normalized_retrieval_context is not None:
+            filter_block["retrieval_context_id"] = normalized_retrieval_context
+        if has_retrieval_context is not None:
+            filter_block["has_retrieval_context"] = has_retrieval_context
+        if normalized_derived_output is not None:
+            filter_block["derived_output_id"] = normalized_derived_output
+        if has_derived_outputs is not None:
+            filter_block["has_derived_outputs"] = has_derived_outputs
         body["filter"] = filter_block
     return body
 
