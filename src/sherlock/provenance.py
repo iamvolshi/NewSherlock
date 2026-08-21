@@ -208,6 +208,8 @@ def serialize_docket_index(
     target: str | None = None,
     unresolved: bool | None = None,
     status: str | None = None,
+    source_id: str | None = None,
+    evidence_id: str | None = None,
 ) -> dict[str, object]:
     """Serialize the Docket index for one case from its local repository.
 
@@ -225,12 +227,17 @@ def serialize_docket_index(
     - ``status``: a derived alias over the same state — ``unresolved`` means
       non-empty unresolved refs, ``resolved`` means empty. There is no stored
       Docket status field; nothing is added to Docket records.
+    - ``source_id``: exact membership in stored ``Docket.source_ids``.
+    - ``evidence_id``: exact membership in stored
+      ``Docket.member_evidence_ids``.
 
-    ``status`` is validated here (only ``resolved``/``unresolved``,
-    case-insensitive); a supplied ``status`` that conflicts with a supplied
-    ``unresolved`` flag raises ``ValueError``. A ``filter`` block is added
-    only for filtered responses, echoing each supplied filter, so the
-    unfiltered response shape remains unchanged.
+    Reference ids are stripped but never lowercased (ids may be
+    case-sensitive upstream); empty reference filters are rejected. All
+    supplied filters compose as AND. ``status`` is validated here (only
+    ``resolved``/``unresolved``, case-insensitive); a supplied ``status``
+    that conflicts with a supplied ``unresolved`` flag raises ``ValueError``.
+    A ``filter`` block is added only for filtered responses, echoing each
+    supplied filter, so the unfiltered response shape remains unchanged.
     """
     normalized_target = target.strip().lower() if target is not None else None
 
@@ -253,18 +260,41 @@ def serialize_docket_index(
         )
     unresolved_flag = unresolved if unresolved is not None else status_flag
 
+    normalized_source_id = source_id.strip() if source_id is not None else None
+    if source_id is not None and not normalized_source_id:
+        raise ValueError("source_id filter must be non-empty.")
+    normalized_evidence_id = evidence_id.strip() if evidence_id is not None else None
+    if evidence_id is not None and not normalized_evidence_id:
+        raise ValueError("evidence_id filter must be non-empty.")
+
     dockets = sorted(docket_repository.list(), key=lambda d: d.docket_id)
     if normalized_target is not None:
         dockets = [d for d in dockets if d.target == normalized_target]
     if unresolved_flag is not None:
         dockets = [d for d in dockets if bool(d.unresolved) == unresolved_flag]
+    if normalized_source_id is not None:
+        dockets = [d for d in dockets if normalized_source_id in d.source_ids]
+    if normalized_evidence_id is not None:
+        dockets = [
+            d for d in dockets if normalized_evidence_id in d.member_evidence_ids
+        ]
 
     body: dict[str, object] = {
         "case_id": case_id,
         "count": len(dockets),
         "dockets": [serialize_docket_index_entry(docket) for docket in dockets],
     }
-    if normalized_target is not None or unresolved is not None or status is not None:
+    filters_supplied = any(
+        value is not None
+        for value in (
+            target,
+            unresolved,
+            status,
+            source_id,
+            evidence_id,
+        )
+    )
+    if filters_supplied:
         filter_block: dict[str, object] = {}
         if normalized_target is not None:
             filter_block["target"] = normalized_target
@@ -272,6 +302,10 @@ def serialize_docket_index(
             filter_block["unresolved"] = unresolved
         if normalized_status is not None:
             filter_block["status"] = normalized_status
+        if normalized_source_id is not None:
+            filter_block["source_id"] = normalized_source_id
+        if normalized_evidence_id is not None:
+            filter_block["evidence_id"] = normalized_evidence_id
         body["filter"] = filter_block
     return body
 

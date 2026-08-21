@@ -404,6 +404,8 @@ def create_app(
         target: str | None = None,
         unresolved: str | None = None,
         status: str | None = None,
+        source_id: str | None = None,
+        evidence_id: str | None = None,
     ) -> dict[str, Any]:
         if not library.exists(case_id):
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
@@ -433,6 +435,8 @@ def create_app(
                 target=target,
                 unresolved=unresolved_flag,
                 status=status,
+                source_id=source_id,
+                evidence_id=evidence_id,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
