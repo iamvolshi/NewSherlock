@@ -215,6 +215,12 @@ owns them. No application code lives inside the ERIE repository.
     silently repairing state
   - Cases and their ERIE evidence survive process restart: `sherlock serve
     --case-store ./<root>` reopens the same cases and evidence
+- Docket Provenance Surfaces (OCME-021 through OCME-028) — Complete
+  - `/ask` returns answer + additive Docket provenance when available
+  - `/dockets` lists case-local Dockets as reference-only records
+  - `/dockets/{docket_id}/provenance` inspects one Docket through ERIE custody boundaries
+  - `/dockets` supports deterministic metadata/reference filters over stored Docket fields
+  - Sherlock transports ERIE Docket provenance; ERIE remains the authority
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -283,6 +289,9 @@ repairing state.
 
 ERIE is a dependency and is never modified.
 
+Docket index filter contract:
+[docs/api/DOCKET-INDEX-FILTERS.md](docs/api/DOCKET-INDEX-FILTERS.md)
+
 ## Architecture
 
 ```
@@ -314,6 +323,7 @@ LICENSE
 pyproject.toml   package manifest
 src/sherlock/    application source (package root)
 tests/           all tests
+docs/            backend/API contract documentation
 ```
 
 ## License
