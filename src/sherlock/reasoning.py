@@ -18,13 +18,18 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from erie.api.evidence import EvidenceSet
-from erie.api.intelligence import InferenceRequest
+from erie.api.intelligence import InferenceRequest, InferenceResult
+from erie.docket import DocketedAnswer, DocketRepository
 
 from sherlock.exceptions import SherlockValidationError
 from sherlock.investigation import (
     InvestigationContext,
     find_evidence_in_store,
     validate_investigation_context,
+)
+from sherlock.provenance import (
+    attach_docket_to_inference_result,
+    provenance_failure_reason,
 )
 from sherlock.retrieval import (
     retrieve as _retrieve,
@@ -52,6 +57,11 @@ class ReasoningResultView:
     evidence references supplied to ERIE, ERIE-produced claims (when present),
     and a status. It never embeds ERIE ``Evidence`` and manufactures no
     confidence, certainty, citations, scores, or explanations.
+
+    ``docketed_answer`` carries the optional Docket reference attached to the
+    ERIE result (ERIE-NEXT-007/008 bridge); ``provenance_error`` records a
+    short reason token when Docket attachment failed. Both are provenance
+    metadata only — answer semantics never depend on them.
     """
 
     question: str
@@ -60,6 +70,8 @@ class ReasoningResultView:
     result_count: int = 0
     status: ReasoningStatus = ReasoningStatus.SUCCESS
     claims: tuple[str, ...] = ()
+    docketed_answer: DocketedAnswer | None = None
+    provenance_error: str | None = None
 
 
 def reason(
@@ -67,6 +79,7 @@ def reason(
     question: str,
     *,
     limit: int = 10,
+    docket_repository: DocketRepository | None = None,
 ) -> ReasoningResultView:
     """Reason over investigation-scoped evidence through ERIE.
 
@@ -77,6 +90,11 @@ def reason(
 
     A question with zero investigation-scoped supporting evidence returns an
     explicit ``NO_SUPPORT`` result without invoking the engine.
+
+    When ``docket_repository`` is supplied, the reasoning refs are compiled
+    into a Docket (ERIE-NEXT-007), saved case-locally, and attached to the
+    ERIE result (ERIE-NEXT-008) as best-effort provenance metadata: a Docket
+    failure records a reason token on the view and never changes the answer.
 
     Raises :class:`SherlockValidationError` for invalid inputs, an unavailable
     ReasoningEngine, missing evidence, ERIE reasoning failure, or a result that
@@ -101,10 +119,28 @@ def reason(
         raise SherlockValidationError(f"investigation is invalid: {message}")
 
     scoped = _retrieve(context, question, limit=limit)
+    normalized_question = str(question).strip()
     if scoped.result_count == 0:
+        docketed_answer: DocketedAnswer | None = None
+        provenance_error: str | None = None
+        if docket_repository is not None:
+            try:
+                empty_result = InferenceResult(
+                    output="", evidence=EvidenceSet(), claims=()
+                )
+                docketed_answer = attach_docket_to_inference_result(
+                    normalized_question,
+                    (),
+                    empty_result,
+                    docket_repository,
+                )
+            except Exception as exc:
+                provenance_error = provenance_failure_reason(exc)
         return ReasoningResultView(
-            question=str(question).strip(),
+            question=normalized_question,
             status=ReasoningStatus.NO_SUPPORT,
+            docketed_answer=docketed_answer,
+            provenance_error=provenance_error,
         )
 
     evidence_items = []
@@ -129,11 +165,26 @@ def reason(
             "ERIE inference result is not grounded in the supplied evidence."
         )
 
+    docketed_answer = None
+    provenance_error = None
+    if docket_repository is not None:
+        try:
+            docketed_answer = attach_docket_to_inference_result(
+                normalized_question,
+                scoped.evidence_ids,
+                result,
+                docket_repository,
+            )
+        except Exception as exc:
+            provenance_error = provenance_failure_reason(exc)
+
     return ReasoningResultView(
-        question=str(question).strip(),
+        question=normalized_question,
         output=result.output,
         evidence_ids=scoped.evidence_ids,
         result_count=scoped.result_count,
         status=ReasoningStatus.SUCCESS,
         claims=tuple(result.claims),
+        docketed_answer=docketed_answer,
+        provenance_error=provenance_error,
     )

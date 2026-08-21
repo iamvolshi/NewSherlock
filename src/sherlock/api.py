@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from erie.docket import FileDocketRepository
+from erie.docket.exceptions import DocketRepositoryError
 from erie.session.models import SessionState
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -46,6 +48,11 @@ from sherlock.lifecycle import create_identity
 from sherlock.manifest import build_manifest, validate_manifest
 from sherlock.persistence import load as load_context
 from sherlock.persistence import save as save_context
+from sherlock.provenance import (
+    provenance_failure_reason,
+    provenance_unavailable,
+    serialize_ask_provenance,
+)
 from sherlock.reasoning import reason
 from sherlock.report import build_report, render_report
 from sherlock.repository import FileSherlockRepository, SherlockRepositoryError
@@ -358,7 +365,23 @@ def create_app(
     @app.post("/api/cases/{case_id}/ask")
     def ask_case(case_id: str, body: AskBody) -> dict[str, Any]:
         context = _require_case(case_id)
-        view = reason(context, body.question, limit=10)
+        try:
+            docket_repository = FileDocketRepository(
+                library.docket_store_path(case_id)
+            )
+        except DocketRepositoryError as exc:
+            # Provenance is best-effort but explicit: a broken Docket store
+            # must never break the answer. The failure is surfaced as an
+            # explicit unavailable payload, not hidden or faked.
+            view = reason(context, body.question, limit=10)
+            provenance = provenance_unavailable(provenance_failure_reason(exc))
+        else:
+            view = reason(
+                context, body.question, limit=10, docket_repository=docket_repository
+            )
+            provenance = serialize_ask_provenance(
+                view.docketed_answer, view.provenance_error, docket_repository
+            )
         status = "SUPPORTED" if view.status.value == "success" else "NO_SUPPORT"
         return {
             "question": view.question,
@@ -366,6 +389,7 @@ def create_app(
             "answer": view.output,
             "supporting_refs": list(view.evidence_ids),
             "claims": list(view.claims),
+            "provenance": provenance,
         }
 
     @app.post("/api/cases/{case_id}/report")

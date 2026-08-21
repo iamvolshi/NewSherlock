@@ -10,10 +10,16 @@ and records lightweight metadata.
 .sherlock/
   cases/
     case_<case_id>.json
+  dockets/
+    case_<case_id>.json
   evidence/
     erie-store.json
   index.json
 ```
+
+The ``dockets/`` directory holds case-local durable ERIE Docket repositories
+(one file per case). Dockets are reference-only compilations: the files never
+contain evidence content, source content, answer content, or custody chains.
 """
 
 from __future__ import annotations
@@ -53,9 +59,11 @@ class CaseLibrary:
     def __init__(self, root: str | os.PathLike[str]) -> None:
         self.root = Path(root)
         self.cases_dir = self.root / "cases"
+        self.dockets_dir = self.root / "dockets"
         self.evidence_dir = self.root / "evidence"
         self.index_path = self.root / _INDEX_NAME
         self.cases_dir.mkdir(parents=True, exist_ok=True)
+        self.dockets_dir.mkdir(parents=True, exist_ok=True)
         self.evidence_dir.mkdir(parents=True, exist_ok=True)
 
     def evidence_store_path(self) -> str:
@@ -65,6 +73,10 @@ class CaseLibrary:
     def case_path(self, case_id: str) -> Path:
         """Return the repository file path for a case id."""
         return self.cases_dir / f"{_CASE_PREFIX}{case_id}{_CASE_SUFFIX}"
+
+    def docket_store_path(self, case_id: str) -> Path:
+        """Return the case-local durable ERIE Docket repository file path."""
+        return self.dockets_dir / f"{_CASE_PREFIX}{case_id}{_CASE_SUFFIX}"
 
     def exists(self, case_id: str) -> bool:
         """Return whether a case id has a persisted repository file."""
