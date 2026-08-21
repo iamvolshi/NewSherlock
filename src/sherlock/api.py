@@ -56,6 +56,7 @@ from sherlock.provenance import (
     provenance_failure_reason,
     provenance_unavailable,
     serialize_ask_provenance,
+    serialize_docket_index,
     serialize_docket_provenance,
 )
 from sherlock.reasoning import reason
@@ -396,6 +397,18 @@ def create_app(
             "claims": list(view.claims),
             "provenance": provenance,
         }
+
+    @app.get("/api/cases/{case_id}/dockets")
+    def docket_index(case_id: str) -> dict[str, Any]:
+        if not library.exists(case_id):
+            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        try:
+            repository = FileDocketRepository(library.docket_store_path(case_id))
+        except DocketRepositoryError as exc:
+            raise HTTPException(
+                status_code=400, detail=f"docket store unavailable: {exc}"
+            ) from None
+        return serialize_docket_index(case_id, repository)
 
     @app.get("/api/cases/{case_id}/dockets/{docket_id}/provenance")
     def docket_provenance(case_id: str, docket_id: str) -> dict[str, Any]:

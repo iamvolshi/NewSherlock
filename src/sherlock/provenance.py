@@ -13,7 +13,9 @@ boundaries:
 
 A second surface (``serialize_docket_provenance``) inspects a stored Docket
 directly by id through ERIE's repository and custody traversal boundaries —
-for callers that hold a Docket id without an answer.
+for callers that hold a Docket id without an answer. A third surface
+(``serialize_docket_index``) lists a case's stored Dockets as reference-only
+records for discovery before inspection.
 
 No Docket ids, source references, evidence references, or custody edges are
 invented here; no evidence content, source content, answer content, or
@@ -31,6 +33,7 @@ from erie.api.intelligence import InferenceResult
 from erie.docket import (
     CustodyEdge,
     CustodyNode,
+    Docket,
     DocketedAnswer,
     DocketedAnswerProvenance,
     DocketRepository,
@@ -54,6 +57,8 @@ __all__ = [
     "serialize_ask_provenance",
     "serialize_custody_edge",
     "serialize_custody_node",
+    "serialize_docket_index",
+    "serialize_docket_index_entry",
     "serialize_docket_provenance",
     "serialize_docketed_answer_provenance",
 ]
@@ -174,6 +179,43 @@ def serialize_docket_provenance(
             "edges": [serialize_custody_edge(edge) for edge in chain.edges],
             "missing_docket_ids": list(chain.missing_docket_ids),
         },
+    }
+
+
+def serialize_docket_index_entry(docket: Docket) -> dict[str, object]:
+    """Serialize one Docket record as a reference-only index entry.
+
+    Docket model fields only, tuples as lists. No custody chain, no answer
+    object, no evidence or source content.
+    """
+    return {
+        "docket_id": docket.docket_id,
+        "target": docket.target,
+        "member_evidence_ids": list(docket.member_evidence_ids),
+        "source_ids": list(docket.source_ids),
+        "retrieval_context_id": docket.retrieval_context_id,
+        "parent_docket_id": docket.parent_docket_id,
+        "unresolved": list(docket.unresolved),
+        "derived_output_ids": list(docket.derived_output_ids),
+        "revision": docket.revision,
+    }
+
+
+def serialize_docket_index(
+    case_id: str,
+    docket_repository: DocketRepository,
+) -> dict[str, object]:
+    """Serialize the Docket index for one case from its local repository.
+
+    Lists stored Dockets through the repository boundary and sorts
+    deterministically by ``docket_id`` ascending. Read-only: nothing is
+    created, saved, traversed, or reasoned over.
+    """
+    dockets = sorted(docket_repository.list(), key=lambda d: d.docket_id)
+    return {
+        "case_id": case_id,
+        "count": len(dockets),
+        "dockets": [serialize_docket_index_entry(docket) for docket in dockets],
     }
 
 
