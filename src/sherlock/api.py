@@ -399,16 +399,22 @@ def create_app(
         }
 
     @app.get("/api/cases/{case_id}/dockets")
-    def docket_index(case_id: str) -> dict[str, Any]:
+    def docket_index(
+        case_id: str, target: str | None = None
+    ) -> dict[str, Any]:
         if not library.exists(case_id):
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        if target is not None and not target.strip():
+            raise HTTPException(
+                status_code=400, detail="target filter must be non-empty."
+            )
         try:
             repository = FileDocketRepository(library.docket_store_path(case_id))
         except DocketRepositoryError as exc:
             raise HTTPException(
                 status_code=400, detail=f"docket store unavailable: {exc}"
             ) from None
-        return serialize_docket_index(case_id, repository)
+        return serialize_docket_index(case_id, repository, target=target)
 
     @app.get("/api/cases/{case_id}/dockets/{docket_id}/provenance")
     def docket_provenance(case_id: str, docket_id: str) -> dict[str, Any]:

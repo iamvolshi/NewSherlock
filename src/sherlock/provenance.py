@@ -204,19 +204,33 @@ def serialize_docket_index_entry(docket: Docket) -> dict[str, object]:
 def serialize_docket_index(
     case_id: str,
     docket_repository: DocketRepository,
+    *,
+    target: str | None = None,
 ) -> dict[str, object]:
     """Serialize the Docket index for one case from its local repository.
 
     Lists stored Dockets through the repository boundary and sorts
     deterministically by ``docket_id`` ascending. Read-only: nothing is
     created, saved, traversed, or reasoned over.
+
+    When ``target`` is supplied, the list is filtered by deterministic exact
+    match on the stored Docket target after minimal normalization
+    (``strip().lower()``, matching ERIE Docket target canonicalization).
+    A ``filter`` block is added only for filtered responses, so the
+    unfiltered response shape remains unchanged.
     """
+    normalized_target = target.strip().lower() if target is not None else None
     dockets = sorted(docket_repository.list(), key=lambda d: d.docket_id)
-    return {
+    if normalized_target is not None:
+        dockets = [d for d in dockets if d.target == normalized_target]
+    body: dict[str, object] = {
         "case_id": case_id,
         "count": len(dockets),
         "dockets": [serialize_docket_index_entry(docket) for docket in dockets],
     }
+    if normalized_target is not None:
+        body["filter"] = {"target": normalized_target}
+    return body
 
 
 def serialize_ask_provenance(
