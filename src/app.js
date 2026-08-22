@@ -22,19 +22,84 @@ const escapeHtml = (s) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])
   );
 
+// Circuit breaker for the primary answer path. When consecutive /ask
+// failures trip the breaker, subsequent /ask calls fast-fail to a
+// deterministic degraded envelope instead of hitting the backend again.
+const circuitBreaker = {
+  failures: 0,
+  trippedUntil: 0,
+  threshold: 3,
+  cooldownMs: 30000,
+  trip() {
+    this.failures = 0;
+    this.trippedUntil = Date.now() + this.cooldownMs;
+  },
+  isTripped() {
+    return Date.now() < this.trippedUntil;
+  },
+};
+
+const degradedEnvelope = (statusText) => ({
+  service_status: 'degraded',
+  question: '',
+  status: 'NO_SUPPORT',
+  answer: 'Service temporarily unavailable. The backend is not responding.',
+  supporting_refs: [],
+  claims: [],
+  provenance: { available: false, reason: 'not_created' },
+  error: statusText,
+});
+
+// Deterministic fallback: network errors, aborts, and non-2xx responses all
+// resolve to a degraded envelope (or rethrow for non-ask callers) rather than
+// a raw throw that the UI would render verbatim.
 const api = async (path, opts = {}) => {
-  const res = await fetch(path, opts);
-  if (!res.ok) {
-    let message = res.statusText;
-    try {
-      const body = await res.json();
-      message = body.error || message;
-    } catch (e) {
-      /* keep status text */
-    }
-    throw new Error(message);
+  const deadlineMs = opts.timeoutMs !== undefined ? opts.timeoutMs : 10000;
+  const isAsk = path.endsWith('/ask');
+  if (isAsk && circuitBreaker.isTripped()) {
+    return degradedEnvelope('circuit breaker open');
   }
-  return res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), deadlineMs);
+  try {
+    const res = await fetch(path, { ...opts, signal: controller.signal });
+    if (!res.ok) {
+      let message = res.statusText;
+      let body = null;
+      try {
+        body = await res.json();
+        message = (body && body.error) || message;
+      } catch (e) {
+        /* keep status text */
+      }
+      if (isAsk) {
+        circuitBreaker.failures += 1;
+        if (circuitBreaker.failures >= circuitBreaker.threshold) {
+          circuitBreaker.trip();
+        }
+        return degradedEnvelope(message);
+      }
+      throw new Error(message);
+    }
+    if (isAsk && circuitBreaker.failures > 0) {
+      // A successful call resets the failure counter.
+      circuitBreaker.failures = 0;
+    }
+    return await res.json();
+  } catch (e) {
+    const aborted = e.name === 'AbortError';
+    if (isAsk) {
+      const detail = aborted ? 'request timed out' : (e.message || String(e));
+      circuitBreaker.failures += 1;
+      if (circuitBreaker.failures >= circuitBreaker.threshold) {
+        circuitBreaker.trip();
+      }
+      return degradedEnvelope(detail);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 function shell() {
@@ -360,6 +425,19 @@ async function askSherlock(question) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question }),
     });
+    if (res.service_status === 'degraded') {
+      messages.insertAdjacentHTML(
+        'beforeend',
+        `<div class="msg bot" data-kind="sherlock">
+          <b>SHERLOCK [DEGRADED]</b>
+          <p>${escapeHtml(res.answer)}</p>
+          <small>${escapeHtml(res.error || 'service unavailable')}</small>
+          <div class="prov-row">${renderProvenance(res.provenance)}</div>
+        </div>`
+      );
+      messages.scrollTop = messages.scrollHeight;
+      return;
+    }
     const refs = res.supporting_refs.length
       ? `Supporting: ${res.supporting_refs.join(', ')}`
       : 'No supporting evidence in this investigation.';
