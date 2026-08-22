@@ -221,6 +221,9 @@ owns them. No application code lives inside the ERIE repository.
   - `/dockets/{docket_id}/provenance` inspects one Docket through ERIE custody boundaries
   - `/dockets` supports deterministic metadata/reference filters over stored Docket fields
   - Sherlock transports ERIE Docket provenance; ERIE remains the authority
+- Docket Provenance Presentation Contract (OCME-034) — Complete
+  - Frontend presentation contract for ask provenance, Docket index, and inspection
+  - Reference-only reference data; no borrowed content rendered by the frontend
 - Depends on ERIE Engine v1.0 (Locked), Runtime v1.0, Platform v1.0
 
 ## Running
@@ -294,6 +297,9 @@ Docket index filter contract:
 
 Docket index OpenAPI-style schema:
 [docs/api/DOCKET-INDEX-SCHEMA.md](docs/api/DOCKET-INDEX-SCHEMA.md)
+
+Docket provenance presentation contract:
+[docs/api/DOCKET-PROVENANCE-PRESENTATION.md](docs/api/DOCKET-PROVENANCE-PRESENTATION.md)
 
 ## Architecture
 
