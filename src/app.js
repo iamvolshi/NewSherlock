@@ -104,7 +104,7 @@ function wireShell() {
     });
   };
   document.querySelector('#backGroups').onclick = () => {};
-  document.querySelector('#watsonBtn').onclick = () => {};
+  document.querySelector('#watsonBtn').onclick = generateWatsonReport;
 }
 
 function landing() {
@@ -234,31 +234,117 @@ function renderProvenance(provenance) {
   return `PROVENANCE <span class="prov-badge prov-unavailable">unavailable: ${escapeHtml(reason)}</span>`;
 }
 
-async function showDocketProvenance(caseId, docketId) {
+async function openDocketDrawer(caseId, docketId) {
+  const existing = document.querySelector('#docketDrawer');
+  if (existing) existing.remove();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'drawer-backdrop';
+  const drawer = document.createElement('aside');
+  drawer.id = 'docketDrawer';
+  drawer.className = 'drawer';
+  drawer.innerHTML = `
+    <div class="drawer-head">
+      <span class="eyebrow">DOCKET PROVENANCE</span>
+      <button class="x" data-close="docketDrawer">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-title">${escapeHtml(docketId)}</div>
+      <div class="drawer-status">loading…</div>
+      <div class="drawer-custody"></div>
+    </div>
+  `;
+  backdrop.append(drawer);
+  document.body.append(backdrop);
+  document
+    .querySelector('#docketDrawer [data-close]')
+    .addEventListener('click', () => backdrop.remove());
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.remove();
+  });
+  const statusEl = drawer.querySelector('.drawer-status');
+  const custodyEl = drawer.querySelector('.drawer-custody');
   try {
     const res = await api(
       `/api/cases/${caseId}/dockets/${docketId}/provenance`
     );
     const prov = res.provenance;
-    let detail = `Docket ${prov.docket_id}`;
-    if (prov.custody) {
-      detail += `\n\ncustody: ${prov.custody.nodes.length} nodes, ${prov.custody.edges.length} edges`;
-      if (prov.custody.missing_docket_ids.length) {
-        detail += `, ${prov.custody.missing_docket_ids.length} missing`;
-        detail += `\nmissing: ${prov.custody.missing_docket_ids.join(', ')}`;
+    if (prov.available) {
+      const custody = prov.custody || { nodes: [], edges: [], missing_docket_ids: [] };
+      const missing = custody.missing_docket_ids;
+      let html = `
+        <div class="custody-summary">
+          <span>${custody.nodes.length} nodes</span>
+          <span>${custody.edges.length} edges</span>
+        </div>
+      `;
+      if (missing.length) {
+        html += `<div class="custody-missing"><b>missing</b>${missing.map((m) => escapeHtml(m)).join(', ')}</div>`;
       }
+      if (custody.nodes.length) {
+        html += '<div class="custody-section"><b>nodes</b><ul>' +
+          custody.nodes.map((n) => `<li><b>${escapeHtml(n.kind)}</b> {ref_id: ${escapeHtml(n.ref_id)}}</li>`).join('') +
+          '</ul></div>';
+      }
+      if (custody.edges.length) {
+        html += '<div class="custody-section"><b>edges</b><ul>' +
+          custody.edges.map((e) => `<li><b>${escapeHtml(e.kind)}</b> {from: ${escapeHtml(e.from.ref_id)} → to: ${escapeHtml(e.to.ref_id)}}</li>`).join('') +
+          '</ul></div>';
+      }
+      if (!custody.nodes.length && !custody.edges.length && !missing.length) {
+        html += '<div class="custody-empty">root docket, no custody links</div>';
+      }
+      statusEl.textContent = 'available';
+      custodyEl.innerHTML = html;
+    } else {
+      statusEl.innerHTML = `unavailable: ${escapeHtml(prov.reason || 'unknown')}`;
+      custodyEl.innerHTML = '';
     }
-    // Reference-only summary: node/edge ref_ids, not content.
-    if (prov.custody && prov.custody.nodes.length) {
-      detail += '\n\nnodes:';
-      prov.custody.nodes.forEach((n) => {
-        detail += `\n  ${n.kind} <- ${n.ref_id}`;
-      });
-    }
-    alert(detail);
   } catch (err) {
-    alert(`Provenance error: ${err.message || err}`);
+    statusEl.textContent = 'error loading provenance';
+    custodyEl.innerHTML = `<div class="custody-error">${escapeHtml(String(err.message || err))}</div>`;
   }
+}
+
+function generateWatsonReport() {
+  if (!caseId) return;
+  const existing = document.querySelector('#watsonDrawer');
+  if (existing) existing.remove();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'drawer-backdrop';
+  const drawer = document.createElement('aside');
+  drawer.id = 'watsonDrawer';
+  drawer.className = 'drawer';
+  drawer.innerHTML = `
+    <div class="drawer-head">
+      <span class="eyebrow">WATSON CASE REPORT</span>
+      <button class="x" data-close="watsonDrawer">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-title">${escapeHtml(caseName)}</div>
+      <pre class="report-content">generating…</pre>
+    </div>
+  `;
+  backdrop.append(drawer);
+  document.body.append(backdrop);
+  document
+    .querySelector('#watsonDrawer [data-close]')
+    .addEventListener('click', () => backdrop.remove());
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.remove();
+  });
+  api(`/api/cases/${caseId}/report`, { method: 'POST' })
+    .then((res) => {
+      const pre = drawer.querySelector('.report-content');
+      if (res.format === 'markdown' && res.content) {
+        pre.textContent = res.content;
+      } else {
+        pre.textContent = JSON.stringify(res);
+      }
+    })
+    .catch((err) => {
+      drawer.querySelector('.report-content').textContent =
+        `Report error: ${err.message || err}`;
+    });
 }
 
 async function askSherlock(question) {
@@ -291,7 +377,7 @@ async function askSherlock(question) {
     messages
       .querySelector('.prov-row .prov-badge[data-docket]:last-of-type')
       .addEventListener('click', () =>
-        showDocketProvenance(caseId, res.provenance.docket_id)
+        openDocketDrawer(caseId, res.provenance.docket_id)
       );
     messages.scrollTop = messages.scrollHeight;
   } catch (e) {
