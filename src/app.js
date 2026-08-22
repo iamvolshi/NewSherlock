@@ -102,6 +102,111 @@ const api = async (path, opts = {}) => {
   }
 };
 
+function renderMarkdown(md) {
+  if (!md || typeof md !== 'string') { return ''; }
+  const lines = md.split('\n');
+  let html = '';
+  let inUl = false;
+  let inOl = false;
+  let inBlock = false;
+  const closeLists = () => { if (inUl) { html += '</ul>'; inUl = false; } if (inOl) { html += '</ol>'; inOl = false; } };
+  const renderInline = (s) => {
+    s = escapeHtml(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return s;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    if (/^```/.test(line)) {
+      if (inBlock) { html += '</code></pre>'; inBlock = false; } else { closeLists(); html += '<pre class="code-block"><code>'; inBlock = true; }
+      continue;
+    }
+    if (inBlock) { html += escapeHtml(line) + '\n'; continue; }
+    if (/^---$/.test(line)) { closeLists(); html += '<hr>'; continue; }
+    const h = line.match(/^(#{1,3})\s+(.*)/);
+    if (h) { closeLists(); const lvl = h[1].length; html += `<h${lvl}>${renderInline(h[2])}</h${lvl}>`; continue; }
+    if (/^> /.test(line)) { closeLists(); html += `<blockquote>${renderInline(line.slice(2))}</blockquote>`; continue; }
+    const ulItem = line.match(/^[-*]\s+(.*)/);
+    const olItem = line.match(/^\d+\.\s+(.*)/);
+    if (ulItem) {
+      if (!inUl) { closeLists(); html += '<ul>'; inUl = true; }
+      html += `<li>${renderInline(ulItem[1])}</li>`; continue;
+    }
+    if (olItem) {
+      if (!inOl) { closeLists(); html += '<ol>'; inOl = true; }
+      html += `<li>${renderInline(olItem[1])}</li>`; continue;
+    }
+    if (line.trim()) { closeLists(); html += `<p>${renderInline(line)}</p>`; continue; }
+  }
+  if (inBlock) { html += '</code></pre>'; }
+  closeLists();
+  return html;
+}
+
+function openDocketIndexDrawer() {
+  if (!caseId) { return; }
+  const existing = document.querySelector('#docketIndexDrawer');
+  if (existing) { existing.closest('.drawer-backdrop').remove(); }
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'drawer-backdrop';
+  const drawer = document.createElement('aside');
+  drawer.id = 'docketIndexDrawer';
+  drawer.className = 'drawer';
+  drawer.innerHTML = `
+    <div class="drawer-head">
+      <span class="eyebrow">DOCKET INDEX</span>
+      <button class="x" data-close="docketIndexDrawer">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-title">Case: ${escapeHtml(caseName)}</div>
+      <div class="docket-index-status">loading…</div>
+      <table class="docket-index-table">
+        <thead><tr><th>ID</th><th>TARGET</th><th>EVIDENCE</th><th>ACTIONS</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  `;
+  backdrop.append(drawer);
+  document.body.append(backdrop);
+  document
+    .querySelector('#docketIndexDrawer [data-close]')
+    .addEventListener('click', () => backdrop.remove());
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) { backdrop.remove(); }
+  });
+
+  const statusEl = drawer.querySelector('.docket-index-status');
+  const tbody = drawer.querySelector('.docket-index-table tbody');
+
+  api(`/api/cases/${caseId}/dockets`)
+    .then((res) => {
+      statusEl.textContent = `${res.count} docket(s)`;
+      if (!res.dockets || !res.dockets.length) {
+        tbody.innerHTML = '<tr><td colspan="4">No Dockets for this case.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = res.dockets.map((d) => `
+        <tr>
+          <td><code>${escapeHtml(d.docket_id)}</code></td>
+          <td>${escapeHtml(d.target)}</td>
+          <td>${(d.member_evidence_ids || []).map(escapeHtml).join(', ') || '—'}</td>
+          <td><button class="ghost inspect-btn" data-id="${escapeHtml(d.docket_id)}">Inspect</button></td>
+        </tr>
+      `).join('');
+      tbody.querySelectorAll('.inspect-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          backdrop.remove();
+          openDocketDrawer(caseId, btn.dataset.id);
+        });
+      });
+    })
+    .catch(() => {
+      statusEl.textContent = 'Failed to load Docket index.';
+    });
+}
+
 function shell() {
   appEl.innerHTML = `<div class="shell">
     <header class="topbar">
@@ -124,7 +229,7 @@ function shell() {
       <div class="selection-summary"><span id="selectionCount">Nothing selected</span></div>
       <div class="drawer-actions"><button class="ghost" id="backGroups">← TYPES</button><button class="primary no-margin" id="watsonBtn">INVESTIGATE WITH WATSON</button></div>
     </section>
-    <footer class="evidence-footer hidden" id="evidenceFooter"><button id="openEvidence"><span class="folder">▱</span><b>EVIDENCE</b></button></footer>
+    <footer class="evidence-footer hidden" id="evidenceFooter"><button id="openEvidence"><span class="folder">▱</span><b>EVIDENCE</b></button><button id="docketIndexBtn"><span class="folder">📋</span><b>DOCKETS</b></button></footer>
   </div>`;
   wireShell();
   landing();
@@ -170,6 +275,7 @@ function wireShell() {
   };
   document.querySelector('#backGroups').onclick = () => {};
   document.querySelector('#watsonBtn').onclick = generateWatsonReport;
+  document.querySelector('#docketIndexBtn').onclick = openDocketIndexDrawer;
 }
 
 function landing() {
@@ -290,7 +396,7 @@ function renderProvenance(provenance) {
       custodyHint =
         ` · ${provenance.custody.nodes.length}n / ${provenance.custody.edges.length}e`;
       if (provenance.custody.missing_docket_ids.length) {
-        custodyHint += ` · ${provenance.custody.missing_docket_ids.length} missing`;
+        custodyHint += ` · <b>[MISSING]</b> ${provenance.custody.missing_docket_ids.length}`;
       }
     }
     return `PROVENANCE <span class="prov-badge prov-ok" data-docket="${escapeHtml(docketId)}" title="${escapeHtml(docketId)}">docket:${escapeHtml(shortId)}</span><span class="prov-hint">${custodyHint}</span>`;
@@ -343,16 +449,16 @@ async function openDocketDrawer(caseId, docketId) {
         </div>
       `;
       if (missing.length) {
-        html += `<div class="custody-missing"><b>missing</b>${missing.map((m) => escapeHtml(m)).join(', ')}</div>`;
+        html += `<div class="custody-missing"><b>[MISSING]</b> ${missing.map((m) => `<code>${escapeHtml(m)}</code>`).join(', ')}</div>`;
       }
       if (custody.nodes.length) {
         html += '<div class="custody-section"><b>nodes</b><ul>' +
-          custody.nodes.map((n) => `<li><b>${escapeHtml(n.kind)}</b> {ref_id: ${escapeHtml(n.ref_id)}}</li>`).join('') +
+          custody.nodes.map((n) => `<li><b>[${escapeHtml(n.kind)}]</b> {ref: <code>${escapeHtml(n.ref_id)}</code>}</li>`).join('') +
           '</ul></div>';
       }
       if (custody.edges.length) {
         html += '<div class="custody-section"><b>edges</b><ul>' +
-          custody.edges.map((e) => `<li><b>${escapeHtml(e.kind)}</b> {from: ${escapeHtml(e.from.ref_id)} → to: ${escapeHtml(e.to.ref_id)}}</li>`).join('') +
+          custody.edges.map((e) => `<li><b>[${escapeHtml(e.kind)}]</b> {from: <code>${escapeHtml(e.from.ref_id)}</code> → to: <code>${escapeHtml(e.to.ref_id)}</code>}</li>`).join('') +
           '</ul></div>';
       }
       if (!custody.nodes.length && !custody.edges.length && !missing.length) {
@@ -384,9 +490,9 @@ function generateWatsonReport() {
       <span class="eyebrow">WATSON CASE REPORT</span>
       <button class="x" data-close="watsonDrawer">×</button>
     </div>
-    <div class="drawer-body">
+       <div class="drawer-body">
       <div class="drawer-title">${escapeHtml(caseName)}</div>
-      <pre class="report-content">generating…</pre>
+      <div class="report-content">generating…</div>
     </div>
   `;
   backdrop.append(drawer);
@@ -401,14 +507,14 @@ function generateWatsonReport() {
     .then((res) => {
       const pre = drawer.querySelector('.report-content');
       if (res.format === 'markdown' && res.content) {
-        pre.textContent = res.content;
+        pre.innerHTML = renderMarkdown(res.content);
       } else {
-        pre.textContent = JSON.stringify(res);
+        pre.innerHTML = `<pre>${escapeHtml(JSON.stringify(res))}</pre>`;
       }
     })
     .catch((err) => {
-      drawer.querySelector('.report-content').textContent =
-        `Report error: ${err.message || err}`;
+      drawer.querySelector('.report-content').innerHTML =
+        `<div class="report-error">Report error: ${escapeHtml(err.message || err)}</div>`;
     });
 }
 
