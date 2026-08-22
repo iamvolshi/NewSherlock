@@ -215,6 +215,52 @@ function renderManifest() {
     .join('');
 }
 
+function renderProvenance(provenance) {
+  if (!provenance) return '';
+  if (provenance.available) {
+    const docketId = provenance.docket_id;
+    const shortId = docketId.replace(/^docket_/, '');
+    let custodyHint = '';
+    if (provenance.custody) {
+      custodyHint =
+        ` · ${provenance.custody.nodes.length}n / ${provenance.custody.edges.length}e`;
+      if (provenance.custody.missing_docket_ids.length) {
+        custodyHint += ` · ${provenance.custody.missing_docket_ids.length} missing`;
+      }
+    }
+    return `PROVENANCE <span class="prov-badge prov-ok" data-docket="${escapeHtml(docketId)}" title="${escapeHtml(docketId)}">docket:${escapeHtml(shortId)}</span><span class="prov-hint">${custodyHint}</span>`;
+  }
+  const reason = provenance.reason || 'unavailable';
+  return `PROVENANCE <span class="prov-badge prov-unavailable">unavailable: ${escapeHtml(reason)}</span>`;
+}
+
+async function showDocketProvenance(caseId, docketId) {
+  try {
+    const res = await api(
+      `/api/cases/${caseId}/dockets/${docketId}/provenance`
+    );
+    const prov = res.provenance;
+    let detail = `Docket ${prov.docket_id}`;
+    if (prov.custody) {
+      detail += `\n\ncustody: ${prov.custody.nodes.length} nodes, ${prov.custody.edges.length} edges`;
+      if (prov.custody.missing_docket_ids.length) {
+        detail += `, ${prov.custody.missing_docket_ids.length} missing`;
+        detail += `\nmissing: ${prov.custody.missing_docket_ids.join(', ')}`;
+      }
+    }
+    // Reference-only summary: node/edge ref_ids, not content.
+    if (prov.custody && prov.custody.nodes.length) {
+      detail += '\n\nnodes:';
+      prov.custody.nodes.forEach((n) => {
+        detail += `\n  ${n.kind} <- ${n.ref_id}`;
+      });
+    }
+    alert(detail);
+  } catch (err) {
+    alert(`Provenance error: ${err.message || err}`);
+  }
+}
+
 async function askSherlock(question) {
   const messages = document.querySelector('#messages');
   messages.insertAdjacentHTML(
@@ -239,8 +285,14 @@ async function askSherlock(question) {
         <b>SHERLOCK [${res.status}]</b>
         <p>${escapeHtml(answer)}</p>
         <small>${escapeHtml(refs)}</small>
+        <div class="prov-row">${renderProvenance(res.provenance)}</div>
       </div>`
     );
+    messages
+      .querySelector('.prov-row .prov-badge[data-docket]:last-of-type')
+      .addEventListener('click', () =>
+        showDocketProvenance(caseId, res.provenance.docket_id)
+      );
     messages.scrollTop = messages.scrollHeight;
   } catch (e) {
     messages.insertAdjacentHTML(
