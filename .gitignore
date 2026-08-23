@@ -47,3 +47,11 @@ coverage/
 .cache/
 .tmp/
 tmp/
+
+# Firebase
+.firebase/
+.firebase-debug.log
+firestore-debug.log
+
+# Vendor (ERIE copy for Docker, not committed)
+vendor/
