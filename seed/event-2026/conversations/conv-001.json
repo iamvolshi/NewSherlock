@@ -1,0 +1,1 @@
+{"id": "conv-001", "participants": ["user"], "messages": [{"ts": "2026-08-01T10:00:00Z", "role": "user", "text": "Initial spec: Docket must contain chain of custody"}, {"ts": "2026-08-01T10:05:00Z", "role": "assistant", "text": "Acknowledged, custody will have nodes/edges"}]}
