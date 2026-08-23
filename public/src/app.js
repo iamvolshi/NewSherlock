@@ -211,7 +211,7 @@ function shell() {
   appEl.innerHTML = `<div class="shell">
     <header class="topbar">
       <div class="brand">SHERLOCK</div>
-      <div class="top-actions"><span id="caseLabel">NO ACTIVE CASE</span><button class="ghost">SIGN IN</button></div>
+      <div class="top-actions"><span id="caseLabel">NO ACTIVE CASE</span><button class="ghost" id="signInBtn">SIGN IN</button></div>
     </header>
     <main id="main"></main>
     <button class="talk hidden" id="talk">TALK TO SHERLOCK</button>
@@ -276,6 +276,72 @@ function wireShell() {
   document.querySelector('#backGroups').onclick = () => {};
   document.querySelector('#watsonBtn').onclick = generateWatsonReport;
   document.querySelector('#docketIndexBtn').onclick = openDocketIndexDrawer;
+  // SIGN IN — creates active case via POST /api/cases (api() preserves circuitBreaker at :28 and degradedEnvelope at :42)
+  const signInBtn = document.querySelector('#signInBtn');
+  const caseLabelEl = document.querySelector('#caseLabel');
+  const updateCaseLabel = (id) => {
+    if (!caseLabelEl) return;
+    if (!id) {
+      caseLabelEl.textContent = 'NO ACTIVE CASE';
+    } else {
+      const short = id.length > 16 ? `${id.slice(0, 16)}...` : id;
+      caseLabelEl.textContent = `CASE: ${short}`;
+      caseLabelEl.title = id;
+    }
+  };
+  const setSignedIn = (id) => {
+    caseId = id;
+    caseName = id;
+    localStorage.setItem('activeCaseId', id);
+    updateCaseLabel(id);
+    if (signInBtn) signInBtn.textContent = 'SIGN OUT';
+    const chooseBtn = document.querySelector('#choose');
+    if (chooseBtn) chooseBtn.disabled = false;
+  };
+  const clearSignedIn = () => {
+    localStorage.removeItem('activeCaseId');
+    caseId = null;
+    caseName = 'Untitled Case';
+    updateCaseLabel(null);
+    if (signInBtn) signInBtn.textContent = 'SIGN IN';
+    const chooseBtn = document.querySelector('#choose');
+    if (chooseBtn) chooseBtn.disabled = false;
+  };
+  if (signInBtn) {
+    signInBtn.addEventListener('click', async () => {
+      const existing = localStorage.getItem('activeCaseId');
+      if (existing) {
+        clearSignedIn();
+        return;
+      }
+      try {
+        signInBtn.disabled = true;
+        signInBtn.textContent = 'CREATING...';
+        const res = await api('/api/cases', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'event-2026-rc1' }),
+        });
+        const newId = res.case_id || res.id || res.caseId || res.data?.case_id;
+        if (!newId) throw new Error(`no case_id in response ${JSON.stringify(res)}`);
+        setSignedIn(newId);
+        console.log('active case', newId);
+      } catch (e) {
+        console.error('createActiveCase failed', e);
+        updateCaseLabel(null);
+        if (signInBtn) signInBtn.textContent = 'SIGN IN';
+        // api() for /api/cases throws on failure (not degradedEnvelope), surface via console
+      } finally {
+        if (signInBtn) signInBtn.disabled = false;
+        if (!localStorage.getItem('activeCaseId') && signInBtn) signInBtn.textContent = 'SIGN IN';
+      }
+    });
+    // restore on load
+    const saved = localStorage.getItem('activeCaseId');
+    if (saved) {
+      setSignedIn(saved);
+    }
+  }
 }
 
 function landing() {
@@ -333,13 +399,40 @@ async function startCase() {
     <div class="terminal" id="terminal"></div>
   </section>`;
   try {
-    const created = await api('/api/cases', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: caseName }),
-    });
-    caseId = created.case_id;
-    stage('CASE CREATED', caseId);
+    // Reuse active case from SIGN IN if exists and still valid
+    if (caseId) {
+      try {
+        await api(`/api/cases/${caseId}`);
+        stage('CASE REUSED', caseId);
+      } catch (e) {
+        // stale caseId (e.g., Cloud Run /tmp lost), clear and create new
+        caseId = null;
+        localStorage.removeItem('activeCaseId');
+        const created = await api('/api/cases', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: caseName }),
+        });
+        caseId = created.case_id;
+        localStorage.setItem('activeCaseId', caseId);
+        const short = caseId.length > 16 ? `${caseId.slice(0, 16)}...` : caseId;
+        const lbl = document.querySelector('#caseLabel');
+        if (lbl) { lbl.textContent = `CASE: ${short}`; lbl.title = caseId; }
+        stage('CASE CREATED', caseId);
+      }
+    } else {
+      const created = await api('/api/cases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: caseName }),
+      });
+      caseId = created.case_id;
+      localStorage.setItem('activeCaseId', caseId);
+      const short = caseId.length > 16 ? `${caseId.slice(0, 16)}...` : caseId;
+      const lbl = document.querySelector('#caseLabel');
+      if (lbl) { lbl.textContent = `CASE: ${short}`; lbl.title = caseId; }
+      stage('CASE CREATED', caseId);
+    }
     stage('EVIDENCE RECEIVED', `${selectedFiles.length} file(s)`);
 
     const form = new FormData();
