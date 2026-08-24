@@ -189,6 +189,9 @@ def create_app(
 
     app = FastAPI(title="Sherlock API", version="0.1.0", lifespan=_lifespan)
 
+    from sherlock.auth import add_auth_routes
+    add_auth_routes(app)
+
     def _binding() -> SherlockBinding:
         if state.binding is None:
             raise SherlockValidationError("Sherlock is not running.")

@@ -1,3 +1,5 @@
+import { auth, googleProvider } from "./firebase.js";
+import { signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // HARDENING RETAINED from 3daa162: app.js:28 threshold 3 cooldown 30000 / :42 degradedEnvelope / :56 deadlineMs 10000
 const API = '';
 let activeCaseId = localStorage.getItem('activeCaseId');
@@ -165,7 +167,7 @@ function runRecoveryTyping(){
 const HERO = `
 <header class="topbar">
   <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
-  <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Open workspace →</button></div>
+      <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Open workspace →</button><span id="user-menu" class="user-menu" hidden></span></div>
 </header>
   <section class="hero" id="top">
     <div class="hero__left">
@@ -348,10 +350,39 @@ function wire(){
     dz.addEventListener('drop', async e=>{e.preventDefault(); dz.classList.remove('dragover'); if(e.dataTransfer.files.length) await handleFiles(e.dataTransfer.files);});
     fi.addEventListener('change', async ()=>{ if(fi.files.length) await handleFiles(fi.files);});
   }
-  const signBtns = [document.getElementById('signInGoogleBtn')];
-  signBtns.forEach(b=> b && b.addEventListener('click', async ()=>{ try { await ensureCase(); const lbl=document.getElementById('caseLabel'); if(lbl&&activeCaseId) lbl.textContent=`CASE: ${activeCaseId}`; } catch(e){ console.error(e); }}));
-  const openBtns = [document.getElementById('openWorkspaceBtn')];
-  openBtns.forEach(b=> b && b.addEventListener('click', ()=> location.hash='#workspace=ingestion'));
+  const signBtn = document.getElementById('signInGoogleBtn');
+  const wsBtn = document.getElementById('openWorkspaceBtn');
+  const userMenu = document.getElementById('user-menu');
+  if(signBtn){
+    signBtn.addEventListener('click', async ()=>{
+      try{
+        const cred = await signInWithPopup(auth, googleProvider);
+        const idToken = await cred.user.getIdToken();
+        try{ await fetch('/api/auth/google', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ idToken }) }); }catch(e){ console.error('auth session',e); }
+        try{ await ensureCase(); const lbl=document.getElementById('caseLabel'); if(lbl&&activeCaseId) lbl.textContent=`CASE: ${activeCaseId}`; }catch(e){ console.error(e); }
+      }catch(e){ console.error(e); if(e?.message) alert(e.message); }
+    });
+  }
+  if(wsBtn){
+    wsBtn.disabled = !auth.currentUser;
+    wsBtn.addEventListener('click', ()=> location.hash='#workspace=ingestion');
+  }
+  if(typeof onAuthStateChanged === 'function' && auth){
+    onAuthStateChanged(auth, (user)=>{
+      const signedIn = !!user;
+      if(signBtn) signBtn.style.display = signedIn ? 'none' : '';
+      if(userMenu){
+        userMenu.hidden = !signedIn;
+        userMenu.textContent = user ? (user.displayName || user.email || '') : '';
+      }
+      if(wsBtn) wsBtn.disabled = !signedIn;
+    });
+  }
+  if(userMenu){
+    userMenu.addEventListener('click', async ()=>{
+      try{ await signOut(auth); }catch(e){ console.error(e); }
+    });
+  }
 
   const form = document.getElementById('accessForm');
   if(form){
