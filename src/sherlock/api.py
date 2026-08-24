@@ -97,6 +97,13 @@ _ACCESS_WEBHOOK_URL = os.environ.get("ACCESS_REQUEST_WEBHOOK_URL") or None
 _ACCESS_EMAIL_TO = os.environ.get("ACCESS_REQUEST_EMAIL_TO") or None
 _ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN") or None
 _access_logger = logging.getLogger("sherlock.access")
+# Ensure delivery logs are visible even if no other logging is configured
+# (e.g. `python -m sherlock serve` without uvicorn's default handlers).
+if not logging.getLogger().handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+    logging.getLogger().addHandler(_handler)
+    logging.getLogger().setLevel(logging.INFO)
 
 
 def _init_access_db() -> None:
