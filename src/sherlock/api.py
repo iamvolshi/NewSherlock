@@ -16,6 +16,8 @@ transport layer.
 
 from __future__ import annotations
 
+import datetime
+import logging
 import mimetypes
 import os
 import re
@@ -26,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import requests
 from erie.docket import FileDocketRepository
 from erie.docket.exceptions import (
     DocketError,
@@ -33,7 +36,7 @@ from erie.docket.exceptions import (
     DocketRepositoryError,
 )
 from erie.session.models import SessionState
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -86,6 +89,14 @@ class AccessRequestBody(BaseModel):
 _ACCESS_DB_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 _ACCESS_DB_PATH = _ACCESS_DB_DIR / "app.db"
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+# Optional delivery wiring (resolved from the environment). If unset, access
+# requests simply land in SQLite and are mirrored to the structured logs so
+# they can be read from Cloud Run without a DB shell.
+_ACCESS_WEBHOOK_URL = os.environ.get("ACCESS_REQUEST_WEBHOOK_URL") or None
+_ACCESS_EMAIL_TO = os.environ.get("ACCESS_REQUEST_EMAIL_TO") or None
+_ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN") or None
+_access_logger = logging.getLogger("sherlock.access")
 
 
 def _init_access_db() -> None:
@@ -211,6 +222,7 @@ def create_app(
             raise HTTPException(
                 status_code=422, detail="A working email address is required."
             )
+        ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
         with sqlite3.connect(_ACCESS_DB_PATH) as conn:
             cur = conn.execute(
                 "INSERT INTO access_requests (email, recover) VALUES (?, ?)",
@@ -218,7 +230,47 @@ def create_app(
             )
             case_id = cur.lastrowid or 0
         reference = "SHK-%04d" % (472 + case_id)
+        forward = {
+            "id": case_id,
+            "ts": ts,
+            "email": email,
+            "recover": recover,
+            "reference": reference,
+        }
+        # Delivery: forward to a webhook if configured, but never fail the
+        # request if delivery is unavailable (mirrors the degradedEnvelope
+        # pattern used for the ask endpoint).
+        if _ACCESS_WEBHOOK_URL:
+            try:
+                requests.post(_ACCESS_WEBHOOK_URL, json=forward, timeout=5)  # type: ignore[arg-type]
+            except Exception as exc:  # noqa: BLE001 - delivery is best-effort
+                _access_logger.warning("access_request webhook failed: %s", exc)
+        _access_logger.info("access_request delivered", extra=forward)
         return JSONResponse({"ok": True, "reference": reference})
+
+    @app.get("/api/access-requests")
+    def list_access_requests(x_admin_token: str = Header(default="")) -> JSONResponse:
+        if not _ADMIN_TOKEN:
+            raise HTTPException(status_code=404, detail="Not configured.")
+        if x_admin_token != _ADMIN_TOKEN:
+            raise HTTPException(status_code=401, detail="Invalid admin token.")
+        with sqlite3.connect(_ACCESS_DB_PATH) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT id, ts, email, recover FROM access_requests "
+                "ORDER BY id DESC LIMIT 100"
+            ).fetchall()
+        requests_out = [
+            {
+                "id": r["id"],
+                "ts": r["ts"],
+                "email": r["email"],
+                "recover": r["recover"],
+                "reference": "SHK-%04d" % (472 + (r["id"] or 0)),
+            }
+            for r in rows
+        ]
+        return JSONResponse({"ok": True, "count": len(requests_out), "requests": requests_out})
 
     @app.post("/api/cases")
     def create_case(body: CreateCaseBody) -> dict[str, Any]:

@@ -7,7 +7,7 @@ COPY pyproject.toml README.md ./
 COPY src/ ./src/
 # Install Sherlock without re-resolving erie version (vendor is 1.0.2, pyproject pins 0.1.0 for local dev)
 RUN pip install --no-cache-dir --no-deps -e . \
- && pip install --no-cache-dir fastapi uvicorn python-multipart
+ && pip install --no-cache-dir fastapi uvicorn python-multipart requests
 # Frontend is served via FastAPI StaticFiles from project root; copy public for Hosting build
 COPY public/ ./public/
 COPY index.html ./index.html

@@ -195,7 +195,10 @@ const ACCESS = `
 </section>`;
 
 const FOOTER = `
-<footer class="foot"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId?`CASE: ${activeCaseId}`:'CASE: NO ACTIVE CASE'}</span><span></span></footer>`;
+<footer class="foot">
+  <div class="foot__row"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId?`CASE: ${activeCaseId}`:'CASE: NO ACTIVE CASE'}</span><span class="foot__links"><a href="#system">How it works</a> <a href="#capabilities">Product</a> <a href="#access">Pricing</a> <a href="#faq">FAQ</a></span></div>
+  <div class="foot__meta">ARCHEPERSONA // WORKSPACE RECOVERY SYSTEM · Early access — No card to start · Live in minutes · Undo any change · Your own domain when you want it · © ArchePersona</div>
+</footer>`;
 
 function render(){
   return HERO + PROBLEM + SYSTEM + RECOVERY + CAPABILITIES + ARCHIVE + PRINCIPLES + FAQ + ACCESS + FOOTER;
