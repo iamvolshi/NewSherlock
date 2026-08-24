@@ -383,12 +383,26 @@ function authorize(files) {
 
 function stage(label, result) {
   const terminal = document.querySelector('#terminal');
+  if (!terminal) return null;
   const row = document.createElement('div');
-  row.className = 'stage-row';
-  row.innerHTML = `<span>${label}</span><div class="bar"><i></i></div><b>${result}</b>`;
+  row.className = 'stage-row fade-in';
+  const escResult = escapeHtml(result);
+  const copyBtn = (label === 'CASE CREATED' || label === 'CASE REUSED')
+    ? `<button class="copy-btn" title="Copy case_id" onclick="navigator.clipboard.writeText('${escResult}')">⎘</button>`
+    : '';
+  row.innerHTML = `<span>${label}</span><div class="bar"><i></i></div><b>${escResult}</b>${copyBtn}`;
+  // data-timeline persistent log marker
+  row.setAttribute('data-timeline', label);
   terminal.append(row);
+  // trigger bar fill
+  requestAnimationFrame(() => {
+    const bar = row.querySelector('i');
+    if (bar) bar.style.width = '100%';
+  });
   return row;
 }
+
+const stageSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function startCase() {
   caseName = (document.querySelector('#caseName').value || '').trim() || 'Untitled Case';
@@ -396,14 +410,19 @@ async function startCase() {
   main().innerHTML = `<section class="investigation">
     <div class="eyebrow">${caseName} / INGESTION</div>
     <h2 id="phaseTitle">Creating case</h2>
-    <div class="terminal" id="terminal"></div>
+    <div class="terminal" id="terminal" data-timeline></div>
   </section>`;
   try {
+    // Staged reveal — backend stays fast, UI staggers 380ms per line for readability
+    const reveal = async (label, value) => {
+      await stageSleep(380);
+      stage(label, value);
+    };
     // Reuse active case from SIGN IN if exists and still valid
     if (caseId) {
       try {
         await api(`/api/cases/${caseId}`);
-        stage('CASE REUSED', caseId);
+        await reveal('CASE REUSED', caseId);
       } catch (e) {
         // stale caseId (e.g., Cloud Run /tmp lost), clear and create new
         caseId = null;
@@ -418,7 +437,7 @@ async function startCase() {
         const short = caseId.length > 16 ? `${caseId.slice(0, 16)}...` : caseId;
         const lbl = document.querySelector('#caseLabel');
         if (lbl) { lbl.textContent = `CASE: ${short}`; lbl.title = caseId; }
-        stage('CASE CREATED', caseId);
+        await reveal('CASE CREATED', caseId);
       }
     } else {
       const created = await api('/api/cases', {
@@ -431,9 +450,9 @@ async function startCase() {
       const short = caseId.length > 16 ? `${caseId.slice(0, 16)}...` : caseId;
       const lbl = document.querySelector('#caseLabel');
       if (lbl) { lbl.textContent = `CASE: ${short}`; lbl.title = caseId; }
-      stage('CASE CREATED', caseId);
+      await reveal('CASE CREATED', caseId);
     }
-    stage('EVIDENCE RECEIVED', `${selectedFiles.length} file(s)`);
+    await reveal('EVIDENCE RECEIVED', `${selectedFiles.length} file(s)`);
 
     const form = new FormData();
     selectedFiles.forEach((f) => form.append('files', f));
@@ -441,12 +460,14 @@ async function startCase() {
       method: 'POST',
       body: form,
     });
-    uploaded.registered.forEach((r) =>
-      stage('EVIDENCE REGISTERED', r.filename || r.canonical_id)
-    );
+    for (const r of uploaded.registered) {
+      await reveal('EVIDENCE REGISTERED', r.filename || r.canonical_id);
+    }
 
     manifestCache = await api(`/api/cases/${caseId}/manifest`);
-    stage('MANIFEST BUILT', `${manifestCache.evidence_count} item(s)`);
+    await reveal('MANIFEST BUILT', `${manifestCache.evidence_count} item(s)`);
+    // Keep all 4+ lines visible for 3s before auto-advancing to EVIDENCE/DOCKETS
+    await stageSleep(3000);
 
     document.querySelector('#caseLabel').textContent =
       `${caseName.toUpperCase()} · ${manifestCache.evidence_count} EVIDENCE`;
