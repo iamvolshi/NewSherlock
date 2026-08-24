@@ -184,6 +184,10 @@ const HERO = `
         <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
         <div id="timeline" data-timeline class="timeline"></div>
       </div>
+      <div class="board__terminal-container" id="terminal">
+        <div class="board__timeline" id="timeline-spine"></div>
+        <div class="board__log" id="log"></div>
+      </div>
     </div>
     <div class="board" id="board" aria-hidden="true">
       <div class="board__animation-container" id="animation">
@@ -202,10 +206,6 @@ const HERO = `
           <article class="card" id="card-e" style="--x:5%;--y:75%"><span class="card__tag">NOTE</span><h4>Half-remembered</h4><p>"That thing from March."</p></article>
           <article class="card" id="card-f" style="--x:60%;--y:80%"><span class="card__tag">FILE</span><h4>Export.zip</h4><p>Everything, dumped.</p></article>
         </div>
-      </div>
-      <div class="board__terminal-container">
-        <div class="board__timeline" id="timeline-spine"></div>
-        <div class="board__log" id="log"></div>
       </div>
     </div>
   </section>`;

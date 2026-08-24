@@ -82,9 +82,9 @@ p{margin:0 0 1em}
 .copy-btn:hover{border-color:var(--amber);color:var(--amber)}
 
 /* Board */
-.board{position:relative;width:100%;height:auto;min-height:100vh;overflow:visible;border:1px solid var(--line);
-  border-radius:16px;background:var(--surface);padding-bottom:32px}
-.board__animation-container{position:relative;height:70vh;min-height:600px;width:100%;z-index:10;margin-bottom:48px;pointer-events:none}
+.board{position:relative;width:100%;height:auto;min-height:70vh;overflow:visible;border:1px solid var(--line);
+  border-radius:16px;background:var(--surface)}
+.board__animation-container{position:relative;height:70vh;min-height:600px;width:100%;z-index:10;pointer-events:none}
 .board__links-wrap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:9}
 .board__links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:9}
 .board__links .link{fill:none;stroke:var(--amber);stroke-width:1.4;opacity:0.6;
@@ -103,9 +103,9 @@ p{margin:0 0 1em}
 .card.is-flagged{opacity:0.85;transform:translateY(0);border-color:var(--amber-line)}
 .card.is-lit{opacity:1;transform:translateY(0);border-color:var(--amber);box-shadow:0 0 0 1px var(--amber-line),0 8px 30px rgba(217,164,65,0.10)}
 .card.is-recovered{opacity:1;transform:translateY(0);border-color:var(--amber);box-shadow:0 0 0 1px var(--amber-line)}
-.board__terminal-container{position:relative;z-index:1;margin-top:24px;padding-top:24px;clear:both;height:auto}
+.board__terminal-container{position:relative;z-index:1;margin-top:32px;clear:both;height:auto}
 .board__timeline{position:absolute;left:16px;top:0;bottom:0;width:2px;background:var(--line)}
-.board__log{position:relative;left:48px;right:16px;top:auto;bottom:auto;max-height:none;
+.board__log{position:relative;left:0;right:0;top:auto;bottom:auto;max-height:none;
   overflow:visible;padding:12px 16px 16px 32px;z-index:1;font-family:var(--mono);font-size:10px;line-height:1.6;color:var(--text-2);pointer-events:none;
   background:linear-gradient(to top,var(--surface) 82%,transparent)}
 .log__row{min-height:28px;display:flex;gap:12px;align-items:center;padding:4px 0;opacity:0;animation:fadeIn .3s ease forwards}
