@@ -49,7 +49,7 @@ function render(){
   return `
   <header class="topbar"><div class="brand">SHERLOCK Find Your Work</div><div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Open workspace \u2192</button></div></header>
   <main class="page-center"><div class="hero-center"><span class="eyebrow">SHERLOCK</span><h1>Find Your Work</h1><p class="sub">Reconstruct years of work from documents, email, images, audio, and more.</p></div><div id="dropZone" class="drop-card"><div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS \u00b7 EMAIL \u00b7 IMAGES \u00b7 AUDIO \u00b7 ARCHIVES</div></div><input id="fileInput" type="file" multiple hidden /></div><p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p><div id="timeline" data-timeline class="timeline"></div><div id="app"></div></main>
-  <footer class="foot"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId?`CASE: ${activeCaseId}`:'CASE: NO ACTIVE CASE'}</span><span><button id="signInGoogleBtn2" class="btn-dark">G Sign in with Google</button><button id="signOutBtn" class="btn-dark">SIGN OUT</button><button id="openWorkspaceBtn2" class="btn-cyan">Open workspace \u2192</button></span></footer>`;
+  <footer class="foot"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId?`CASE: ${activeCaseId}`:'CASE: NO ACTIVE CASE'}</span><span></span></footer>`;
 }
 
 function stageTimeline(rows){
@@ -99,11 +99,10 @@ function wire(){
     dz.addEventListener('drop', async e=>{e.preventDefault(); dz.classList.remove('dragover'); if(e.dataTransfer.files.length) await handleFiles(e.dataTransfer.files);});
     fi.addEventListener('change', async ()=>{ if(fi.files.length) await handleFiles(fi.files);});
   }
-  const signBtns = [document.getElementById('signInGoogleBtn'), document.getElementById('signInGoogleBtn2')];
+  const signBtns = [document.getElementById('signInGoogleBtn')];
   signBtns.forEach(b=> b && b.addEventListener('click', async ()=>{ try { await ensureCase(); const lbl=document.getElementById('caseLabel'); if(lbl&&activeCaseId) lbl.textContent=`CASE: ${activeCaseId}`; } catch(e){ console.error(e); }}));
-  const signOutBtn = document.getElementById('signOutBtn');
-  if(signOutBtn) signOutBtn.addEventListener('click', ()=>{ localStorage.removeItem('activeCaseId'); activeCaseId=null; updateCaseLabel(); const tl=document.getElementById('timeline'); if(tl) tl.classList.remove('show'); });
-  const openBtns = [document.getElementById('openWorkspaceBtn'), document.getElementById('openWorkspaceBtn2')];
+  // Bottom signOut removed for minimal footer — topbar handles sign-in only for Page 1
+  const openBtns = [document.getElementById('openWorkspaceBtn')];
   openBtns.forEach(b=> b && b.addEventListener('click', ()=> location.hash='#workspace=ingestion'));
 }
 
