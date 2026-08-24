@@ -1,4 +1,4 @@
-/* Sherlock frontend — wired to the Sherlock API.
+/* Sherlock frontend ΓÇö wired to the Sherlock API.
  *
  * Keeps the existing visual shell (topbar, landing, gate, ingestion terminal,
  * evidence drawer, SHERLOCK terminal) but replaces every simulated data source
@@ -157,11 +157,11 @@ function openDocketIndexDrawer() {
   drawer.innerHTML = `
     <div class="drawer-head">
       <span class="eyebrow">DOCKET INDEX</span>
-      <button class="x" data-close="docketIndexDrawer">×</button>
+      <button class="x" data-close="docketIndexDrawer">├ù</button>
     </div>
     <div class="drawer-body">
       <div class="drawer-title">Case: ${escapeHtml(caseName)}</div>
-      <div class="docket-index-status">loading…</div>
+      <div class="docket-index-status">loadingΓÇª</div>
       <table class="docket-index-table">
         <thead><tr><th>ID</th><th>TARGET</th><th>EVIDENCE</th><th>ACTIONS</th></tr></thead>
         <tbody></tbody>
@@ -191,7 +191,7 @@ function openDocketIndexDrawer() {
         <tr>
           <td><code>${escapeHtml(d.docket_id)}</code></td>
           <td>${escapeHtml(d.target)}</td>
-          <td>${(d.member_evidence_ids || []).map(escapeHtml).join(', ') || '—'}</td>
+          <td>${(d.member_evidence_ids || []).map(escapeHtml).join(', ') || 'ΓÇö'}</td>
           <td><button class="ghost inspect-btn" data-id="${escapeHtml(d.docket_id)}">Inspect</button></td>
         </tr>
       `).join('');
@@ -211,25 +211,25 @@ function shell() {
   appEl.innerHTML = `<div class="shell">
     <header class="topbar">
       <div class="brand">SHERLOCK</div>
-      <div class="top-actions"><span id="caseLabel">NO ACTIVE CASE</span><button class="ghost" id="signInBtn">SIGN IN</button></div>
+      <div class="top-actions"><span id="caseLabel">NO ACTIVE CASE</span><button class="ghost" id="signInGoogleBtn"><span class="g-icon">G</span> Sign in with Google</button><button class="ghost" id="signInBtn">SIGN IN</button><button class="primary" id="openWorkspaceBtn">Open workspace →</button></div>
     </header>
     <main id="main"></main>
     <button class="talk hidden" id="talk">TALK TO SHERLOCK</button>
     <section class="chat-drawer" id="chat">
-      <div class="chat-head"><b>SHERLOCK TERMINAL</b><button class="x" data-close="chat">×</button></div>
+      <div class="chat-head"><b>SHERLOCK TERMINAL</b><button class="x" data-close="chat">├ù</button></div>
       <div class="tabs"><button data-tab="all" class="active">ALL</button><button data-tab="sherlock">SHERLOCK</button></div>
       <div class="messages" id="messages"></div>
-      <form class="composer" id="composer"><input id="question" placeholder="Ask Sherlock about this case…"/><button>ASK</button></form>
+      <form class="composer" id="composer"><input id="question" placeholder="Ask Sherlock about this caseΓÇª"/><button>ASK</button></form>
     </section>
     <section class="evidence-drawer" id="evidenceDrawer">
-      <div class="drawer-top"><div><span class="eyebrow">RECOVERED EVIDENCE</span><h3 id="evidenceTitle">Evidence Room</h3></div><button class="x" data-close="evidenceDrawer">×</button></div>
+      <div class="drawer-top"><div><span class="eyebrow">RECOVERED EVIDENCE</span><h3 id="evidenceTitle">Evidence Room</h3></div><button class="x" data-close="evidenceDrawer">├ù</button></div>
       <div class="help"><b>SELECT WHAT YOU NEED.</b> Browse recovered evidence here. Search filters by canonical id.</div>
-      <div class="file-tools"><input id="evidenceSearch" placeholder="Filter evidence…"></div>
+      <div class="file-tools"><input id="evidenceSearch" placeholder="Filter evidenceΓÇª"></div>
       <div class="file-list" id="fileList"></div>
       <div class="selection-summary"><span id="selectionCount">Nothing selected</span></div>
-      <div class="drawer-actions"><button class="ghost" id="backGroups">← TYPES</button><button class="primary no-margin" id="watsonBtn">INVESTIGATE WITH WATSON</button></div>
+      <div class="drawer-actions"><button class="ghost" id="backGroups">ΓåÉ TYPES</button><button class="primary no-margin" id="watsonBtn">INVESTIGATE WITH WATSON</button></div>
     </section>
-    <footer class="evidence-footer hidden" id="evidenceFooter"><button id="openEvidence"><span class="folder">▱</span><b>EVIDENCE</b></button><button id="docketIndexBtn"><span class="folder">📋</span><b>DOCKETS</b></button></footer>
+    <footer class="evidence-footer hidden" id="evidenceFooter"><button id="openEvidence"><span class="folder">Γû▒</span><b>EVIDENCE</b></button><button id="docketIndexBtn"><span class="folder">≡ƒôï</span><b>DOCKETS</b></button></footer>
   </div>`;
   wireShell();
   landing();
@@ -276,8 +276,10 @@ function wireShell() {
   document.querySelector('#backGroups').onclick = () => {};
   document.querySelector('#watsonBtn').onclick = generateWatsonReport;
   document.querySelector('#docketIndexBtn').onclick = openDocketIndexDrawer;
-  // SIGN IN — creates active case via POST /api/cases (api() preserves circuitBreaker at :28 and degradedEnvelope at :42)
-  const signInBtn = document.querySelector('#signInBtn');
+  const openWorkspaceBtn = document.querySelector('#openWorkspaceBtn');
+  if (openWorkspaceBtn) openWorkspaceBtn.onclick = () => { const id = localStorage.getItem('activeCaseId'); if (!id) { const lbl = document.querySelector('#caseLabel'); if (lbl) lbl.textContent = 'NO ACTIVE CASE (sign in first)'; } else { document.querySelector('#evidenceDrawer').classList.add('open'); } };
+  // SIGN IN ΓÇö creates active case via POST /api/cases (api() preserves circuitBreaker at :28 and degradedEnvelope at :42)
+  const signInBtn = document.querySelector('#signInBtn') || document.querySelector('#signInGoogleBtn');
   const caseLabelEl = document.querySelector('#caseLabel');
   const updateCaseLabel = (id) => {
     if (!caseLabelEl) return;
@@ -346,13 +348,14 @@ function wireShell() {
 
 function landing() {
   main().innerHTML = `<section class="hero">
-    <div class="eyebrow">EVIDENCE-FIRST RECONSTRUCTION</div>
-    <h1>Find out what the record actually says.</h1>
-    <p>Sherlock turns scattered exports, documents, conversations, media and archives into an evidence record you can investigate.</p>
+    <div class="eyebrow">SHERLOCK</div>
+    <h1>Find Your Work</h1>
+    <p>Reconstruct years of work from documents, email, images, audio, and more.</p>
     <div class="dropzone" id="drop">
-      <div class="drop-icon">＋</div>
-      <strong>Add evidence</strong>
-      <span>Drop files, folders or exports here</span>
+      <div class="drop-icon">∩╝ï</div>
+      <strong>Drop your work here</strong>
+      <span>or choose files</span>
+      <span class="types">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</span>
       <button class="primary" id="choose">CHOOSE EVIDENCE</button>
       <input id="files" class="hidden" type="file" multiple>
     </div>
@@ -360,13 +363,29 @@ function landing() {
   </section>`;
   const fileInput = document.querySelector('#files');
   const drop = document.querySelector('#drop');
-  document.querySelector('#choose').onclick = () => fileInput.click();
-  fileInput.onchange = () => authorize(fileInput.files);
-  drop.ondragover = (e) => e.preventDefault();
-  drop.ondrop = (e) => {
-    e.preventDefault();
-    authorize(e.dataTransfer.files);
-  };
+  const fileInputLight = document.querySelector('#fileInput');
+  const dropZoneLight = document.querySelector('#dropZone');
+  const chooseLight = document.querySelector('#chooseFilesBtn');
+  if (fileInput && drop) {
+    const chooseBtn = document.querySelector('#choose');
+    if (chooseBtn) chooseBtn.onclick = () => fileInput.click();
+    fileInput.onchange = () => authorize(fileInput.files);
+    drop.ondragover = (e) => e.preventDefault();
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      authorize(e.dataTransfer.files);
+    };
+  }
+  if (fileInputLight && dropZoneLight) {
+    if (chooseLight) chooseLight.onclick = () => fileInputLight.click();
+    fileInputLight.onchange = () => authorize(fileInputLight.files);
+    dropZoneLight.ondragover = (e) => e.preventDefault();
+    dropZoneLight.ondrop = (e) => {
+      e.preventDefault();
+      authorize(e.dataTransfer.files);
+    };
+    dropZoneLight.addEventListener('click', () => fileInputLight.click());
+  }
 }
 
 function authorize(files) {
@@ -388,7 +407,7 @@ function stage(label, result) {
   row.className = 'stage-row fade-in';
   const escResult = escapeHtml(result);
   const copyBtn = (label === 'CASE CREATED' || label === 'CASE REUSED')
-    ? `<button class="copy-btn" title="Copy case_id" onclick="navigator.clipboard.writeText('${escResult}')">⎘</button>`
+    ? `<button class="copy-btn" title="Copy case_id" onclick="navigator.clipboard.writeText('${escResult}')">ΓÄÿ</button>`
     : '';
   row.innerHTML = `<span>${label}</span><div class="bar"><i></i></div><b>${escResult}</b>${copyBtn}`;
   // data-timeline persistent log marker
@@ -413,7 +432,7 @@ async function startCase() {
     <div class="terminal" id="terminal" data-timeline></div>
   </section>`;
   try {
-    // Staged reveal — backend stays fast, UI staggers 380ms per line for readability
+    // Staged reveal ΓÇö backend stays fast, UI staggers 380ms per line for readability
     const reveal = async (label, value) => {
       await stageSleep(380);
       stage(label, value);
@@ -470,7 +489,7 @@ async function startCase() {
     await stageSleep(3000);
 
     document.querySelector('#caseLabel').textContent =
-      `${caseName.toUpperCase()} · ${manifestCache.evidence_count} EVIDENCE`;
+      `${caseName.toUpperCase()} ┬╖ ${manifestCache.evidence_count} EVIDENCE`;
     document.querySelector('#evidenceFooter').classList.remove('hidden');
     document.querySelector('#talk').classList.remove('hidden');
     renderManifest();
@@ -508,9 +527,9 @@ function renderProvenance(provenance) {
     let custodyHint = '';
     if (provenance.custody) {
       custodyHint =
-        ` · ${provenance.custody.nodes.length}n / ${provenance.custody.edges.length}e`;
+        ` ┬╖ ${provenance.custody.nodes.length}n / ${provenance.custody.edges.length}e`;
       if (provenance.custody.missing_docket_ids.length) {
-        custodyHint += ` · <b>[MISSING]</b> ${provenance.custody.missing_docket_ids.length}`;
+        custodyHint += ` ┬╖ <b>[MISSING]</b> ${provenance.custody.missing_docket_ids.length}`;
       }
     }
     return `PROVENANCE <span class="prov-badge prov-ok" data-docket="${escapeHtml(docketId)}" title="${escapeHtml(docketId)}">docket:${escapeHtml(shortId)}</span><span class="prov-hint">${custodyHint}</span>`;
@@ -530,11 +549,11 @@ async function openDocketDrawer(caseId, docketId) {
   drawer.innerHTML = `
     <div class="drawer-head">
       <span class="eyebrow">DOCKET PROVENANCE</span>
-      <button class="x" data-close="docketDrawer">×</button>
+      <button class="x" data-close="docketDrawer">├ù</button>
     </div>
     <div class="drawer-body">
       <div class="drawer-title">${escapeHtml(docketId)}</div>
-      <div class="drawer-status">loading…</div>
+      <div class="drawer-status">loadingΓÇª</div>
       <div class="drawer-custody"></div>
     </div>
   `;
@@ -572,7 +591,7 @@ async function openDocketDrawer(caseId, docketId) {
       }
       if (custody.edges.length) {
         html += '<div class="custody-section"><b>edges</b><ul>' +
-          custody.edges.map((e) => `<li><b>[${escapeHtml(e.kind)}]</b> {from: <code>${escapeHtml(e.from.ref_id)}</code> → to: <code>${escapeHtml(e.to.ref_id)}</code>}</li>`).join('') +
+          custody.edges.map((e) => `<li><b>[${escapeHtml(e.kind)}]</b> {from: <code>${escapeHtml(e.from.ref_id)}</code> ΓåÆ to: <code>${escapeHtml(e.to.ref_id)}</code>}</li>`).join('') +
           '</ul></div>';
       }
       if (!custody.nodes.length && !custody.edges.length && !missing.length) {
@@ -602,11 +621,11 @@ function generateWatsonReport() {
   drawer.innerHTML = `
     <div class="drawer-head">
       <span class="eyebrow">WATSON CASE REPORT</span>
-      <button class="x" data-close="watsonDrawer">×</button>
+      <button class="x" data-close="watsonDrawer">├ù</button>
     </div>
        <div class="drawer-body">
       <div class="drawer-title">${escapeHtml(caseName)}</div>
-      <div class="report-content">generating…</div>
+      <div class="report-content">generatingΓÇª</div>
     </div>
   `;
   backdrop.append(drawer);
