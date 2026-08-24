@@ -2,6 +2,7 @@
 const API = '';
 let activeCaseId = localStorage.getItem('activeCaseId');
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 const circuitBreaker = { failures: 0, trippedUntil: 0, threshold: 3, cooldownMs: 30000, trip() { this.failures = 0; this.trippedUntil = Date.now() + this.cooldownMs; }, isTripped() { return Date.now() < this.trippedUntil; } };
 const degradedEnvelope = (statusText) => ({ service_status: 'degraded', question: '', status: 'NO_SUPPORT', answer: 'Service temporarily unavailable.', supporting_refs: [], claims: [], provenance: { available: false, reason: 'not_created' }, error: statusText });
@@ -45,12 +46,127 @@ function updateCaseLabel(){
   if(el) el.textContent = activeCaseId ? `CASE: ${activeCaseId}` : 'CASE: NO ACTIVE CASE';
 }
 
+function stageTimeline(rows){
+  const tl = document.getElementById('timeline');
+  if(!tl) return;
+  tl.classList.add('show');
+  tl.innerHTML = '';
+  rows.forEach((r,i)=>{
+    setTimeout(()=>{
+      const div = document.createElement('div');
+      div.className = 'timeline-row fade-in';
+      const esc = escapeHtml(r.value);
+      const copy = r.label === 'CASE CREATED' ? `<button class="copy-btn" title="Copy case_id" onclick="navigator.clipboard.writeText('${esc}')">⏎</button>` : '';
+      div.innerHTML = `<span>${r.label}</span><span>${esc}${copy}</span>`;
+      div.setAttribute('data-timeline', r.label);
+      tl.appendChild(div);
+    }, i*380);
+  });
+}
+
+async function handleFiles(files){
+  const caseId = await ensureCase();
+  const fd = new FormData();
+  for(const f of files) fd.append('files', f);
+  try{
+    await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
+  }catch(e){}
+  stageTimeline([
+    { label:'CASE CREATED', value: caseId },
+    { label:'EVIDENCE RECEIVED', value: `${files.length} file(s)` },
+    { label:'EVIDENCE REGISTERED', value: files[0]?.name || 'file' },
+    { label:'MANIFEST BUILT', value: `${files.length} item(s)` },
+  ]);
+}
+
+const PHASES = [
+  { at: 600,  cls:'ph-ingest',  label:'ARTIFACT FOUND',            stamp:'00:01', line:'<b>artifact found</b> · 6 sources ingested',        run:()=>setNodes(['a','b','c','d','e','f'],'is-flagged') },
+  { at: 2600, cls:'ph-index',   label:'SOURCE VERIFIED',           stamp:'00:03', line:'<b>source verified</b> · origin traced',            run:()=>setNodes(['c'],'is-lit') },
+  { at: 5200, cls:'ph-chrono',  label:'CHRONOLOGY RECONSTRUCTED',  stamp:'00:07', line:'<b>chronology reconstructed</b> · 11 days · 3 sessions', run:()=>setNodes(['a','f'],'is-flagged') },
+  { at: 6800, cls:'ph-context', label:'CONTEXT RECOVERED',         stamp:'00:09', line:'<b>context recovered</b> · decision thread',      run:()=>setNodes(['d'],'is-lit') },
+  { at: 8000, cls:'ph-connect', label:'RELATED EVIDENCE',          stamp:'00:11', line:'<b>related evidence</b> · 6 links across 4 sources', run:()=>{ setNodes(['c','d'],'is-flagged'); setNodes(['c'],'is-lit'); } },
+  { at: 9600, cls:'ph-recover', label:'RECOVERY READY',            stamp:'00:13', line:'<b>recovery ready</b> · case file assembled',       run:()=>setNodes(['a','b','c','d','e','f'],'is-recovered') },
+];
+const LINKS = [['a','c'],['c','d'],['d','f'],['a','e'],['b','c'],['e','f']];
+let boardStarted = false;
+
+function setNodes(ids, cls){ ids.forEach(id=>{ const el=document.getElementById('card-'+id); if(el) el.classList.add(cls); }); }
+function center(id, brect){
+  const el = document.getElementById('card-'+id);
+  const r = el.getBoundingClientRect();
+  return { x: r.left - brect.left + r.width/2, y: r.top - brect.top + r.height/2 };
+}
+function drawLinks(){
+  const board = document.getElementById('board'); const svg = document.getElementById('links');
+  if(!board || !svg) return;
+  const brect = board.getBoundingClientRect();
+  const w = Math.round(brect.width), h = Math.round(brect.height);
+  if(w<=0||h<=0) return;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.innerHTML = '';
+  LINKS.forEach(([a,b])=>{
+    const ca = center(a, brect), cb = center(b, brect);
+    const mx = (ca.x + cb.x)/2;
+    const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+    p.setAttribute('d', `M ${ca.x} ${ca.y} C ${mx} ${ca.y}, ${mx} ${cb.y}, ${cb.x} ${cb.y}`);
+    p.setAttribute('class','link');
+    svg.appendChild(p);
+    const len = Math.round(p.getTotalLength());
+    p.style.strokeDasharray = `${len}`;
+    p.style.strokeDashoffset = `${len}`;
+  });
+}
+function revealLinks(){
+  document.querySelectorAll('#links .link').forEach(p=>{ p.style.strokeDashoffset = '0'; });
+}
+function logLine(label, stamp, html){
+  const log = document.getElementById('log'); if(!log) return;
+  const row = document.createElement('div'); row.className='log__row';
+  row.innerHTML = `<span class="log__stamp">${stamp}</span><span class="log__label">${label}</span><span class="log__detail">${html}</span>`;
+  log.appendChild(row);
+  log.scrollTop = log.scrollHeight;
+}
+function setBoardPhase(cls, label, stamp, line){
+  const board = document.getElementById('board'); if(!board) return;
+  board.classList.add(cls);
+  logLine(label, stamp, line);
+}
+function startBoard(){
+  if(boardStarted) return; boardStarted = true;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(drawLinks, 200);
+  if(reduce){
+    PHASES.forEach(p=>{ setBoardPhase(p.cls, p.label, p.stamp, p.line); p.run(); });
+    revealLinks();
+    const sc = document.getElementById('scrubber'); if(sc) sc.style.height='100%';
+    return;
+  }
+  let i = 0;
+  const timer = setInterval(()=>{
+    if(i >= PHASES.length){ clearInterval(timer); return; }
+    const p = PHASES[i];
+    setBoardPhase(p.cls, p.label, p.stamp, p.line);
+    p.run();
+    if(p.cls==='ph-connect' || p.cls==='ph-recover') revealLinks();
+    const sc = document.getElementById('scrubber'); if(sc) sc.style.height = `${((i+1)/PHASES.length)*100}%`;
+    i++;
+  }, 1600);
+  setTimeout(drawLinks, 400);
+}
+
+function runRecoveryTyping(){
+  const el = document.getElementById('recoveryQuery'); if(!el) return;
+  const txt = 'the conversation where we agreed on the price, the doc from March with the diagram, and the email right after the offsite';
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = txt; return; }
+  let n = 0;
+  const t = setInterval(()=>{ n++; el.firstChild ? el.firstChild.textContent = txt.slice(0,n) : el.textContent = txt.slice(0,n); if(n>=txt.length) clearInterval(t); }, 26);
+}
+
 const HERO = `
 <header class="topbar">
   <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
   <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Open workspace →</button></div>
 </header>
-<main>
 <section class="hero" id="top">
   <div class="hero__copy">
     <p class="eyebrow"><span class="eyebrow__dot"></span>ARCHEPERSONA &nbsp;//&nbsp; WORKSPACE RECOVERY SYSTEM</p>
@@ -60,26 +176,33 @@ const HERO = `
       <a class="btn btn--primary" href="#access">START RECOVERY</a>
       <a class="btn btn--ghost" href="#system">SEE HOW IT WORKS</a>
     </div>
-    <div id="dropZone" class="drop-card">
-      <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
-      <input id="fileInput" type="file" multiple hidden />
-    </div>
-    <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
-    <div id="timeline" data-timeline class="timeline"></div>
   </div>
   <div class="board" id="board" aria-hidden="true">
-    <div class="board__cards">
-      <article class="card" id="card-a" style="--x:6%;--y:4%"><span class="card__tag">CONVERSATION</span><h4>The licensing call</h4><p>Three people, one decision.</p></article>
-      <article class="card" id="card-b" style="--x:64%;--y:8%"><span class="card__tag">IMAGE</span><h4>Whiteboard photo</h4><p>Architecture sketch.</p></article>
-      <article class="card" id="card-c" style="--x:14%;--y:48%"><span class="card__tag">DOCUMENT</span><h4>Spec v3</h4><p>The agreed scope.</p></article>
-      <article class="card" id="card-d" style="--x:58%;--y:54%"><span class="card__tag">RESEARCH</span><h4>Thread summary</h4><p>What we learned.</p></article>
-      <article class="card" id="card-e" style="--x:8%;--y:82%"><span class="card__tag">NOTE</span><h4>Half-remembered</h4><p>“That thing from March.”</p></article>
-      <article class="card" id="card-f" style="--x:62%;--y:84%"><span class="card__tag">FILE</span><h4>Export.zip</h4><p>Everything, dumped.</p></article>
+    <div class="board__links-wrap">
+      <svg class="board__links" id="links" preserveAspectRatio="none"></svg>
+      <div class="board__axis-wrap">
+        <div class="board__axis" id="axis"></div>
+        <div class="scrubber" id="scrubber"></div>
+      </div>
     </div>
-    <svg class="board__links" id="links" preserveAspectRatio="none"></svg>
-    <div class="board__axis"><div class="scrubber" id="scrubber"></div></div>
+    <div class="board__cards">
+      <article class="card" id="card-a" style="--x:6%;--y:8%"><span class="card__tag">CONVERSATION</span><h4>The licensing call</h4><p>Three people, one decision.</p></article>
+      <article class="card" id="card-b" style="--x:56%;--y:10%"><span class="card__tag">IMAGE</span><h4>Whiteboard photo</h4><p>Architecture sketch.</p></article>
+      <article class="card" id="card-c" style="--x:6%;--y:40%"><span class="card__tag">DOCUMENT</span><h4>Spec v3</h4><p>The agreed scope.</p></article>
+      <article class="card" id="card-d" style="--x:56%;--y:42%"><span class="card__tag">RESEARCH</span><h4>Thread summary</h4><p>What we learned.</p></article>
+      <article class="card" id="card-e" style="--x:6%;--y:74%"><span class="card__tag">NOTE</span><h4>Half-remembered</h4><p>"That thing from March."</p></article>
+      <article class="card" id="card-f" style="--x:56%;--y:76%"><span class="card__tag">FILE</span><h4>Export.zip</h4><p>Everything, dumped.</p></article>
+    </div>
     <div class="board__log" id="log"></div>
   </div>
+</section>
+<section class="drop-section">
+  <div id="dropZone" class="drop-card">
+    <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
+    <input id="fileInput" type="file" multiple hidden />
+  </div>
+  <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
+  <div id="timeline" data-timeline class="timeline"></div>
 </section>`;
 
 const PROBLEM = `
@@ -109,11 +232,13 @@ const SYSTEM = `
 <section class="section system" id="system">
   <h2 class="section__title display">SHERLOCK investigates your archive.</h2>
   <div class="rail">
-    <input type="radio" name="stage" id="stage-1" checked/><label for="stage-1">INGEST</label>
-    <input type="radio" name="stage" id="stage-2"/><label for="stage-2">INDEX</label>
-    <input type="radio" name="stage" id="stage-3"/><label for="stage-3">RECONSTRUCT</label>
-    <input type="radio" name="stage" id="stage-4"/><label for="stage-4">CONNECT</label>
-    <input type="radio" name="stage" id="stage-5"/><label for="stage-5">RECOVER</label>
+    <div class="rail__labels">
+      <input type="radio" name="stage" id="stage-1" checked/><label for="stage-1">INGEST</label>
+      <input type="radio" name="stage" id="stage-2"/><label for="stage-2">INDEX</label>
+      <input type="radio" name="stage" id="stage-3"/><label for="stage-3">RECONSTRUCT</label>
+      <input type="radio" name="stage" id="stage-4"/><label for="stage-4">CONNECT</label>
+      <input type="radio" name="stage" id="stage-5"/><label for="stage-5">RECOVER</label>
+    </div>
     <div class="rail__panel" data-stage="1"><h4>INGEST</h4><p>SHERLOCK reads the raw material of your work — documents, email, chat, images, audio, and exports.</p><p class="note">No content leaves the archive. Everything is processed in place.</p></div>
     <div class="rail__panel" data-stage="2"><h4>INDEX</h4><p>Every artifact is placed and sourced. SHERLOCK records where each piece came from and when.</p><p class="note">Source verification is explicit: if it can't be traced, it isn't claimed.</p></div>
     <div class="rail__panel" data-stage="3"><h4>RECONSTRUCT</h4><p>The chronology is rebuilt — not guessed. SHERLOCK orders events by evidence, not by filename.</p><p class="note">Timeline is derived from artifact timestamps and cross-references.</p></div>
@@ -204,124 +329,6 @@ function render(){
   return HERO + PROBLEM + SYSTEM + RECOVERY + CAPABILITIES + ARCHIVE + PRINCIPLES + FAQ + ACCESS + FOOTER;
 }
 
-function stageTimeline(rows){
-  const tl = document.getElementById('timeline');
-  if(!tl) return;
-  tl.classList.add('show');
-  tl.innerHTML = '';
-  rows.forEach((r,i)=>{
-    setTimeout(()=>{
-      const div = document.createElement('div');
-      div.className = 'timeline-row fade-in';
-      const esc = escapeHtml(r.value);
-      const copy = r.label === 'CASE CREATED' ? `<button class="copy-btn" title="Copy case_id" onclick="navigator.clipboard.writeText('${esc}')">⏎</button>` : '';
-      div.innerHTML = `<span>${r.label}</span><span>${esc}${copy}</span>`;
-      div.setAttribute('data-timeline', r.label);
-      tl.appendChild(div);
-    }, i*380);
-  });
-}
-
-async function handleFiles(files){
-  const caseId = await ensureCase();
-  const fd = new FormData();
-  for(const f of files) fd.append('files', f);
-  try{
-    await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
-  }catch(e){}
-  stageTimeline([
-    { label:'CASE CREATED', value: caseId },
-    { label:'EVIDENCE RECEIVED', value: `${files.length} file(s)` },
-    { label:'EVIDENCE REGISTERED', value: files[0]?.name || 'file' },
-    { label:'MANIFEST BUILT', value: `${files.length} item(s)` },
-  ]);
-}
-
-// ---- Mined investigation board (six-phase state machine) ----
-const PHASES = [
-  { at: 600,  cls:'ph-ingest',  label:'ARTIFACT FOUND',          stamp:'00:01', line:'<b>artifact found</b> · 6 sources ingested',                          run:()=>setNodes(['a','b','c','d','e','f'],'is-flagged') },
-  { at: 2600, cls:'ph-index',   label:'SOURCE VERIFIED',         stamp:'00:03', line:'<b>source verified</b> · origin traced for each artifact',          run:()=>setNodes(['c'],'is-lit') },
-  { at: 5200, cls:'ph-chrono',  label:'CHRONOLOGY RECONSTRUCTED', stamp:'00:07', line:'<b>chronology reconstructed</b> · 11 days · 3 sessions',            run:()=>setNodes(['a','f'],'is-flagged') },
-  { at: 6800, cls:'ph-context', label:'CONTEXT RECOVERED',       stamp:'00:09', line:'<b>context recovered</b> · decision thread assembled',              run:()=>setNodes(['d'],'is-lit') },
-  { at: 8000, cls:'ph-connect', label:'RELATED EVIDENCE',        stamp:'00:11', line:'<b>related evidence</b> · 6 links across 4 sources',                 run:()=>{ setNodes(['c','d'],'is-flagged'); setNodes(['c'],'is-lit'); } },
-  { at: 9600, cls:'ph-recover', label:'RECOVERY READY',          stamp:'00:13', line:'<b>recovery ready</b> · case file assembled',                       run:()=>setNodes(['a','b','c','d','e','f'],'is-recovered') },
-];
-const LINKS = [['a','c'],['c','d'],['d','f'],['a','e'],['b','c'],['e','f']];
-let boardStarted = false;
-
-function setNodes(ids, cls){
-  ids.forEach(id=>{ const el=document.getElementById('card-'+id); if(el) el.classList.add(cls); });
-}
-function center(id, brect){
-  const el = document.getElementById('card-'+id);
-  const r = el.getBoundingClientRect();
-  return { x: r.left - brect.left + r.width/2, y: r.top - brect.top + r.height/2 };
-}
-function drawLinks(){
-  const board = document.getElementById('board'); const svg = document.getElementById('links');
-  if(!board || !svg) return;
-  const brect = board.getBoundingClientRect();
-  svg.setAttribute('viewBox', `0 0 ${brect.width} ${brect.height}`);
-  svg.innerHTML = '';
-  LINKS.forEach(([a,b])=>{
-    const ca = center(a, brect), cb = center(b, brect);
-    const mx = (ca.x + cb.x)/2;
-    const p = document.createElementNS('http://www.w3.org/2000/svg','path');
-    p.setAttribute('d', `M ${ca.x} ${ca.y} C ${mx} ${ca.y}, ${mx} ${cb.y}, ${cb.x} ${cb.y}`);
-    p.setAttribute('class','link');
-    svg.appendChild(p);
-    const len = p.getTotalLength();
-    p.style.strokeDasharray = `${len}`;
-    p.style.strokeDashoffset = `${len}`;
-  });
-}
-function revealLinks(){
-  document.querySelectorAll('#links .link').forEach(p=>{ p.style.strokeDashoffset = '0'; });
-}
-function logLine(label, stamp, html){
-  const log = document.getElementById('log'); if(!log) return;
-  const row = document.createElement('div'); row.className='log__row';
-  row.innerHTML = `<span class="log__stamp">${stamp}</span><span class="log__label">${label}</span><span class="log__detail">${html}</span>`;
-  log.appendChild(row);
-  log.scrollTop = log.scrollHeight;
-}
-function setBoardPhase(cls, label, stamp, line){
-  const board = document.getElementById('board'); if(!board) return;
-  board.classList.add(cls);
-  logLine(label, stamp, line);
-}
-function startBoard(){
-  if(boardStarted) return; boardStarted = true;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  drawLinks();
-  if(reduce){
-    PHASES.forEach(p=>{ setBoardPhase(p.cls, p.label, p.stamp, p.line); p.run(); });
-    revealLinks();
-    const sc = document.getElementById('scrubber'); if(sc) sc.style.width='100%';
-    return;
-  }
-  let i = 0;
-  const timer = setInterval(()=>{
-    if(i >= PHASES.length){ clearInterval(timer); return; }
-    const p = PHASES[i];
-    setBoardPhase(p.cls, p.label, p.stamp, p.line);
-    p.run();
-    if(p.cls==='ph-connect' || p.cls==='ph-recover') revealLinks();
-    const sc = document.getElementById('scrubber'); if(sc) sc.style.width = `${((i+1)/PHASES.length)*100}%`;
-    i++;
-  }, 2000);
-  // safety redraw once layout settles
-  setTimeout(drawLinks, 400);
-}
-
-function runRecoveryTyping(){
-  const el = document.getElementById('recoveryQuery'); if(!el) return;
-  const txt = 'the conversation where we agreed on the price, the doc from March with the diagram, and the email right after the offsite';
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = txt; return; }
-  let n = 0;
-  const t = setInterval(()=>{ n++; el.firstChild ? el.firstChild.textContent = txt.slice(0,n) : el.textContent = txt.slice(0,n); if(n>=txt.length) clearInterval(t); }, 28);
-}
-
 function wire(){
   const root = document.getElementById('root');
   if(!root) return;
@@ -348,7 +355,7 @@ function wire(){
       const email = document.getElementById('accessEmail').value.trim();
       const recover = document.getElementById('accessRecover').value.trim();
       const out = document.getElementById('accessResult');
-      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ out.textContent = 'A working email address is required.'; out.classList.add('is-error'); return; }
+      if(!EMAIL_RE.test(email)){ out.textContent = 'A working email address is required.'; out.classList.add('is-error'); return; }
       out.textContent = 'Opening case…'; out.classList.remove('is-error');
       try{
         const r = await fetch('/api/access-request', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email, recover }) });
@@ -359,21 +366,19 @@ function wire(){
     });
   }
 
-  // Board: only animate while on screen
   const board = document.getElementById('board');
   if(board && 'IntersectionObserver' in window){
     const io = new IntersectionObserver((entries)=>{ entries.forEach(en=>{ if(en.isIntersecting) startBoard(); }); }, { threshold: 0.3 });
     io.observe(board);
   } else if(board){ startBoard(); }
 
-  // Rail tabs (CSS-only via radio; JS just toggles panel visibility for no-JS-safe fallback)
   document.querySelectorAll('.rail input[name="stage"]').forEach(radio=>{
     radio.addEventListener('change', ()=>{
       const n = radio.id.replace('stage-','');
       document.querySelectorAll('.rail__panel').forEach(p=>{ p.style.display = p.getAttribute('data-stage')===n ? 'block' : 'none'; });
     });
   });
-  const first = document.querySelector('.rail__panel[data-stage="1"]'); if(first) first.style.display='block';
+  const firstPanel = document.querySelector('.rail__panel[data-stage="1"]'); if(firstPanel) firstPanel.style.display='block';
 
   runRecoveryTyping();
 }
