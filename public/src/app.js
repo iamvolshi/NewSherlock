@@ -220,7 +220,7 @@ function shell() {
       <div class="tabs"><button data-tab="all" class="active">ALL</button><button data-tab="sherlock">SHERLOCK</button></div>
       <div class="messages" id="messages"></div>
       <form class="composer" id="composer"><input id="question" placeholder="Ask Sherlock about this caseΓÇª"/><button>ASK</button></form>
-    </section>
+    </div>
     <section class="evidence-drawer" id="evidenceDrawer">
       <div class="drawer-top"><div><span class="eyebrow">RECOVERED EVIDENCE</span><h3 id="evidenceTitle">Evidence Room</h3></div><button class="x" data-close="evidenceDrawer">├ù</button></div>
       <div class="help"><b>SELECT WHAT YOU NEED.</b> Browse recovered evidence here. Search filters by canonical id.</div>
@@ -347,11 +347,11 @@ function wireShell() {
 }
 
 function landing() {
-  main().innerHTML = `<section class="hero">
+  main().innerHTML = `<div class="hero-center">
     <div class="eyebrow">SHERLOCK</div>
     <h1>Find Your Work</h1>
     <p>Reconstruct years of work from documents, email, images, audio, and more.</p>
-    <div class="dropzone" id="drop">
+    <div id="dropZone" class="drop-card">
       <div class="drop-icon">∩╝ï</div>
       <strong>Drop your work here</strong>
       <span>or choose files</span>
