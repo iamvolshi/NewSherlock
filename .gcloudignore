@@ -1,0 +1,13 @@
+.git
+.gitignore
+.mypy_cache
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+*.pyo
+.sherlock
+seed/
+docs/
+tests/
+vendor/erie/src/erie/__pycache__
