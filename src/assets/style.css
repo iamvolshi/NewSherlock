@@ -50,13 +50,15 @@ p{margin:0 0 1em}
 /* Hero */
 .hero{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;
   max-width:var(--maxw);margin:0 auto;padding:8px 24px 16px;min-height:100vh;height:auto}
-.hero__copy{max-width:520px}
+.hero__left{display:flex;flex-direction:column;gap:8px;max-width:520px}
+.hero__left{display:flex;flex-direction:column;gap:8px;max-width:520px}
 .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:0.18em;color:var(--text-2);
   display:flex;align-items:center;gap:8px;margin:0 0 8px 0;padding:0;line-height:1;text-transform:uppercase}
 .eyebrow__dot{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber-line)}
 .hero__title{font-size:clamp(44px,6vw,76px);line-height:1.04;margin:0 0 8px 0}
 .lede{color:var(--text-2);font-size:18px;max-width:46ch;margin:0 0 12px 0}
-.hero__cta{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px 0}
+.hero__cta{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 24px 0}
+.drop-section{width:100%;max-width:480px;margin:0 auto}
 
 /* Drop section (kept behavior, moved out of hero to avoid overlap) */
 .drop-section{padding:16px;text-align:center}
@@ -211,12 +213,13 @@ p{margin:0 0 1em}
 @media (max-width:880px){
   html{scroll-padding-top:44px}
   .hero{grid-template-columns:1fr;gap:12px;padding:8px 20px 12px;min-height:auto}
-  .hero__copy{max-width:100%}
+   .hero__left{max-width:100%}
    .board{height:auto;min-height:100vh}
-  .board__log{max-height:none}
-  .section{padding:22px 20px;scroll-margin-top:44px}
-  .brand__sub{display:none}
- }
+   .board__log{max-height:none}
+   .section{padding:22px 20px;scroll-margin-top:44px}
+   .brand__sub{display:none}
+   .drop-section{max-width:100%}
+}
 @media (prefers-reduced-motion:reduce){
   .card{transition:none}
   .board__links .link{transition:none;stroke-dashoffset:0 !important}

@@ -167,47 +167,48 @@ const HERO = `
   <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
   <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Open workspace →</button></div>
 </header>
-<section class="hero" id="top">
-  <div class="hero__copy">
-    <p class="eyebrow"><span class="eyebrow__dot"></span>ARCHEPERSONA &nbsp;//&nbsp; WORKSPACE RECOVERY SYSTEM</p>
-    <h1 class="display hero__title">Find Your&nbsp;Work.</h1>
-    <p class="lede">SHERLOCK reconstructs the history of your digital work so you can find the conversation, document, decision, idea, or piece of evidence you thought was gone.</p>
-    <div class="hero__cta">
-      <a class="btn btn--primary" href="#access">START RECOVERY</a>
-      <a class="btn btn--ghost" href="#system">SEE HOW IT WORKS</a>
+  <section class="hero" id="top">
+    <div class="hero__left">
+      <p class="eyebrow"><span class="eyebrow__dot"></span>ARCHEPERSONA &nbsp;//&nbsp; WORKSPACE RECOVERY SYSTEM</p>
+      <h1 class="display hero__title">Find Your&nbsp;Work.</h1>
+      <p class="lede">SHERLOCK reconstructs the history of your digital work so you can find the conversation, document, decision, idea, or piece of evidence you thought was gone.</p>
+      <div class="hero__cta">
+        <a class="btn btn--primary" href="#access">START RECOVERY</a>
+        <a class="btn btn--ghost" href="#system">SEE HOW IT WORKS</a>
+      </div>
+      <div class="drop-section" id="drop-zone">
+        <div id="dropZone" class="drop-card">
+          <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
+          <input id="fileInput" type="file" multiple hidden />
+        </div>
+        <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
+        <div id="timeline" data-timeline class="timeline"></div>
+      </div>
     </div>
-  </div>
-  <div class="board" id="board" aria-hidden="true">
-    <div class="board__animation-container" id="animation">
-      <div class="board__links-wrap">
-        <svg class="board__links" id="links" preserveAspectRatio="none"></svg>
-        <div class="board__axis-wrap">
-          <div class="board__axis" id="axis"></div>
-          <div class="scrubber" id="scrubber"></div>
+    <div class="board" id="board" aria-hidden="true">
+      <div class="board__animation-container" id="animation">
+        <div class="board__links-wrap">
+          <svg class="board__links" id="links" preserveAspectRatio="none"></svg>
+          <div class="board__axis-wrap">
+            <div class="board__axis" id="axis"></div>
+            <div class="scrubber" id="scrubber"></div>
+          </div>
+        </div>
+        <div class="board__cards">
+          <article class="card" id="card-a" style="--x:5%;--y:5%"><span class="card__tag">CONVERSATION</span><h4>The licensing call</h4><p>Three people, one decision.</p></article>
+          <article class="card" id="card-b" style="--x:65%;--y:8%"><span class="card__tag">IMAGE</span><h4>Whiteboard photo</h4><p>Architecture sketch.</p></article>
+          <article class="card" id="card-c" style="--x:5%;--y:40%"><span class="card__tag">DOCUMENT</span><h4>Spec v3</h4><p>The agreed scope.</p></article>
+          <article class="card" id="card-d" style="--x:60%;--y:45%"><span class="card__tag">RESEARCH</span><h4>Thread summary</h4><p>What we learned.</p></article>
+          <article class="card" id="card-e" style="--x:5%;--y:75%"><span class="card__tag">NOTE</span><h4>Half-remembered</h4><p>"That thing from March."</p></article>
+          <article class="card" id="card-f" style="--x:60%;--y:80%"><span class="card__tag">FILE</span><h4>Export.zip</h4><p>Everything, dumped.</p></article>
         </div>
       </div>
-      <div class="board__cards">
-        <article class="card" id="card-a" style="--x:5%;--y:5%"><span class="card__tag">CONVERSATION</span><h4>The licensing call</h4><p>Three people, one decision.</p></article>
-        <article class="card" id="card-b" style="--x:65%;--y:8%"><span class="card__tag">IMAGE</span><h4>Whiteboard photo</h4><p>Architecture sketch.</p></article>
-        <article class="card" id="card-c" style="--x:5%;--y:40%"><span class="card__tag">DOCUMENT</span><h4>Spec v3</h4><p>The agreed scope.</p></article>
-        <article class="card" id="card-d" style="--x:60%;--y:45%"><span class="card__tag">RESEARCH</span><h4>Thread summary</h4><p>What we learned.</p></article>
-        <article class="card" id="card-e" style="--x:5%;--y:75%"><span class="card__tag">NOTE</span><h4>Half-remembered</h4><p>"That thing from March."</p></article>
-        <article class="card" id="card-f" style="--x:60%;--y:80%"><span class="card__tag">FILE</span><h4>Export.zip</h4><p>Everything, dumped.</p></article>
+      <div class="board__terminal-container">
+        <div class="board__timeline" id="timeline-spine"></div>
+        <div class="board__log" id="log"></div>
       </div>
     </div>
-    <div class="board__terminal-container">
-      <div class="board__timeline" id="timeline-spine"></div>
-      <div class="board__log" id="log"></div>
-    </div>
-  </section>
-<section class="drop-section">
-  <div id="dropZone" class="drop-card">
-    <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
-    <input id="fileInput" type="file" multiple hidden />
-  </div>
-  <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
-  <div id="timeline" data-timeline class="timeline"></div>
-</section>`;
+  </section>`;
 
 const PROBLEM = `
 <section class="section problem" id="problem">
