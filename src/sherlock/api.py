@@ -16,7 +16,10 @@ transport layer.
 
 from __future__ import annotations
 
+import mimetypes
 import os
+import re
+import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -69,6 +72,34 @@ DEFAULT_CASE_STORE = ".sherlock"
 
 class CreateCaseBody(BaseModel):
     name: str = "Untitled Case"
+
+
+class AccessRequestBody(BaseModel):
+    email: str
+    recover: str = ""
+
+
+# Mined from the see.io build (58f1a64): the only stateful surface is the
+# START RECOVERY form. Access requests live in a small SQLite store under
+# /data (the volume is empty on a fresh deploy, so the schema is created on
+# first boot) and answer with a SHK- reference.
+_ACCESS_DB_DIR = Path(os.environ.get("DATA_DIR", "/data"))
+_ACCESS_DB_PATH = _ACCESS_DB_DIR / "app.db"
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _init_access_db() -> None:
+    """First-boot initialization: /data may be empty or absent on a fresh deploy."""
+    _ACCESS_DB_DIR.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(_ACCESS_DB_PATH) as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS access_requests ("
+            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "  ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+            "  email TEXT NOT NULL,"
+            "  recover TEXT NOT NULL DEFAULT ''"
+            ")"
+        )
 
 
 class RetrieveBody(BaseModel):
@@ -128,6 +159,7 @@ def create_app(
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> Any:
+        _init_access_db()
         state.binding = start("Sherlock", evidence_store_path=store_path)
         try:
             yield
@@ -170,6 +202,23 @@ def create_app(
     def health() -> dict[str, Any]:
         bound = state.binding is not None and is_running(state.binding)
         return {"ok": True, "service": "sherlock", "erie_bound": bound}
+
+    @app.post("/api/access-request")
+    def access_request(payload: AccessRequestBody) -> JSONResponse:
+        email = payload.email.strip()[:180]
+        recover = payload.recover.strip()[:1200]
+        if not _EMAIL_RE.match(email):
+            raise HTTPException(
+                status_code=422, detail="A working email address is required."
+            )
+        with sqlite3.connect(_ACCESS_DB_PATH) as conn:
+            cur = conn.execute(
+                "INSERT INTO access_requests (email, recover) VALUES (?, ?)",
+                (email, recover),
+            )
+            case_id = cur.lastrowid or 0
+        reference = "SHK-%04d" % (472 + case_id)
+        return JSONResponse({"ok": True, "reference": reference})
 
     @app.post("/api/cases")
     def create_case(body: CreateCaseBody) -> dict[str, Any]:
@@ -532,3 +581,8 @@ def create_app(
         app.mount("/", StaticFiles(directory=resolved_static, html=True), name="static")
 
     return app
+
+
+# Serve self-hosted woff2 fonts with the correct type (slim images otherwise
+# mark them application/octet-stream and browsers refuse to decode them).
+mimetypes.add_type("font/woff2", ".woff2")
