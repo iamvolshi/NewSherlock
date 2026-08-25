@@ -68,7 +68,7 @@ def _stored_docket_id(client: TestClient, case_id: str) -> str:
 
 class TestErrorHandling:
     def test_unknown_case_returns_404(self, client: TestClient) -> None:
-        response = _get_provenance(client, "does-not-exist", PLAUSIBLE_ABSENT_DOCKET_ID)
+        response = _get_provenance(client, "investigation_deadbeefdeadbeef", PLAUSIBLE_ABSENT_DOCKET_ID)
         assert response.status_code == 404
 
     def test_malformed_docket_id_returns_400(

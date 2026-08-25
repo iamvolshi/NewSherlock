@@ -161,7 +161,7 @@ class TestErrorHandling:
         assert _index(client, case_id, target="   ").status_code == 400
 
     def test_unknown_case_returns_404(self, client: TestClient) -> None:
-        response = _index(client, "does-not-exist", target="contract")
+        response = _index(client, "investigation_deadbeefdeadbeef", target="contract")
         assert response.status_code == 404
 
     def test_broken_docket_store_returns_400(

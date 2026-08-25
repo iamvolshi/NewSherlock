@@ -253,7 +253,7 @@ class TestFailureAndDurability:
         self, client: TestClient
     ) -> None:
         response = client.post(
-            "/api/cases/does-not-exist/ask", json={"question": "contract"}
+            "/api/cases/investigation_deadbeefdeadbeef/ask", json={"question": "contract"}
         )
         assert response.status_code == 404
 

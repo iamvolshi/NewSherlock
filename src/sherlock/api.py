@@ -71,6 +71,8 @@ from sherlock.repository import FileSherlockRepository, SherlockRepositoryError
 from sherlock.retrieval import retrieve
 
 DEFAULT_CASE_STORE = ".sherlock"
+_VALID_CASE_ID = re.compile(r"^investigation_[0-9a-fA-F]{16}$")
+MAX_EVIDENCE_BYTES = 25 * 1024 * 1024
 
 
 class CreateCaseBody(BaseModel):
@@ -198,6 +200,8 @@ def create_app(
         return state.binding
 
     def _require_case(case_id: str) -> InvestigationContext:
+        if not _VALID_CASE_ID.match(case_id):
+            raise HTTPException(status_code=400, detail=f"invalid case id: {case_id!r}")
         open_case = state.cases.get(case_id)
         if open_case is None:
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
@@ -327,6 +331,8 @@ def create_app(
 
     def _reload_context(case_id: str) -> InvestigationContext:
         """Reload a persisted case on disk into a transient context (read-only)."""
+        if not _VALID_CASE_ID.match(case_id):
+            raise HTTPException(status_code=400, detail=f"invalid case id: {case_id!r}")
         if not library.exists(case_id):
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
         repository = FileSherlockRepository(library.case_path(case_id))
@@ -400,13 +406,18 @@ def create_app(
         registered: list[dict[str, Any]] = []
         for upload in files:
             contents = await upload.read()
+            if len(contents) > MAX_EVIDENCE_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"file '{upload.filename}' exceeds maximum size of {MAX_EVIDENCE_BYTES // (1024*1024)} MB",
+                )
             suffix = Path(upload.filename or "file").suffix or ".bin"
             temp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
             try:
                 temp.write(contents)
                 temp.close()
                 before = set(context.workspace.evidence_ids)
-                context = register_file(context, temp.name)
+                context = register_file(context, temp.name, source_location=upload.filename or temp.name)
             finally:
                 Path(temp.name).unlink(missing_ok=True)
             new_ids = set(context.workspace.evidence_ids) - before

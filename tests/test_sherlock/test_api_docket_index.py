@@ -58,7 +58,7 @@ def _index(client: TestClient, case_id: str) -> dict[str, Any]:
 
 class TestErrorAndEmptyHandling:
     def test_unknown_case_returns_404(self, client: TestClient) -> None:
-        response = client.get("/api/cases/does-not-exist/dockets")
+        response = client.get("/api/cases/investigation_deadbeefdeadbeef/dockets")
         assert response.status_code == 404
 
     def test_existing_case_with_no_dockets_returns_empty_index(

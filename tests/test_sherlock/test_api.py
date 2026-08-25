@@ -135,7 +135,7 @@ def test_report_builds_from_validated_case_state(
 
 
 def test_unknown_case_returns_404(client: TestClient) -> None:
-    assert client.get("/api/cases/does-not-exist").status_code == 404
+    assert client.get("/api/cases/investigation_deadbeefdeadbeef").status_code == 404
 
 
 def test_frontend_is_served_and_mock_warning_removed(client: TestClient) -> None:

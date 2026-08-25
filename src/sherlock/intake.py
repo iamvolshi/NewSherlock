@@ -86,6 +86,7 @@ def register_file(
     path: str,
     *,
     source_id: str | None = None,
+    source_location: str | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> InvestigationContext:
     """Register an investigator-supplied file as canonical ERIE evidence.
@@ -123,7 +124,7 @@ def register_file(
     media_type, _ = mimetypes.guess_type(str(file_path))
     file_metadata: dict[str, Any] = {
         "original_filename": file_path.name,
-        "location": str(file_path),
+        "location": source_location or str(file_path),
         "source_type": "file",
         "content_encoding": content_encoding,
     }
@@ -132,7 +133,7 @@ def register_file(
     file_metadata.update(dict(metadata or {}))
 
     try:
-        source = _create_source("file", str(file_path))
+        source = _create_source("file", source_location or str(file_path))
         artifact = _create_artifact(source, content)
         canonical = _canonicalize(artifact)
     except EvidenceError as exc:
