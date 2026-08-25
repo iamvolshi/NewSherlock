@@ -164,6 +164,198 @@ function runRecoveryTyping(){
   const t = setInterval(()=>{ n++; el.firstChild ? el.firstChild.textContent = txt.slice(0,n) : el.textContent = txt.slice(0,n); if(n>=txt.length) clearInterval(t); }, 26);
 }
 
+const INVESTIGATION_STEPS = [
+  { agent:'wiggins', label:'WIGGINS',      color:'#E9A35A', message:'Scouring Export.zip — found 247 emails in hidden threads', what:'What it is: gathering evidence from your archive. Whats its for: surfacing every relevant artifact before modeling.' },
+  { agent:'erie',     label:'ERIE',        color:'#6CBF8A', message:'Building deterministic semantic model — grounding Spec v3 to licensing call — pulling text to find decisions', what:'What it is: structuring evidence into a deterministic model. Whats its for: anchoring every claim to grounded evidence.' },
+  { agent:'watson',   label:'WATSON',      color:'#C49A6C', message:'Threading licensing call → Spec v3 — what it\'s for, connecting evidence', what:'What it is: reasoning across the evidence graph. Whats its for: revealing how artifacts relate to each other.' },
+  { agent:'lestrade', label:'LESTRADE',    color:'#8A7DCC', message:'Evaluating confidence — 87% — checking alibis, assessing claims', what:'What it is: assessing confidence and validity. Whats its for: ensuring only well-supported conclusions survive.' },
+  { agent:'mycroft',  label:'MYCROFT',     color:'#A8B8C8', message:'Orchestrating whole board — dependencies mapped — directing attention to licensing chain', what:'What it is: synthesizing the whole board. Whats its for: directing investigative attention to the highest-value path.' },
+];
+
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+function investigationModalHTML(){
+  const nav = [
+    { id:'mission-control', label:'MISSION CONTROL', section:'summary' },
+    { id:'pocket-watch',   label:'POCKET WATCH',     section:'watson' },
+    { id:'chambers',       label:'CHAMBERS',         section:'files' },
+  ];
+  const navHTML = nav.map(n=>`<div class="investigation-nav__item" data-nav="${n.id}">${n.label}</div>`).join('');
+  const metricsHTML = `
+    <div class="investigation-metrics__card">
+      <h4>Evidence Overview</h4>
+      <div class="metric-item"><span class="metric-item__label">Evidence Items</span><span class="metric-item__value" id="metric-evidence">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Entities</span><span class="metric-item__value" id="metric-entities">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Claims</span><span class="metric-item__value" id="metric-claims">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Relations</span><span class="metric-item__value" id="metric-relations">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Confidence</span><span class="metric-item__value" id="metric-confidence">0%</span></div>
+      <div class="investigation-metrics__evidence-footer">DOCS · EMAIL · IMAGES · AUDIO · ARCHIVES</div>
+    </div>
+    <div class="investigation-metrics__card">
+      <h4>Live Counters</h4>
+      <div class="metric-item"><span class="metric-item__label">Documents</span><span class="metric-item__value" id="metric-docs">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Emails</span><span class="metric-item__value" id="metric-email">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Images</span><span class="metric-item__value" id="metric-images">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Audio</span><span class="metric-item__value" id="metric-audio">0</span></div>
+      <div class="metric-item"><span class="metric-item__label">Archives</span><span class="metric-item__value" id="metric-archives">0</span></div>
+    </div>
+  `;
+  return `
+<div class="investigation-modal" id="investigationModal">
+  <div class="investigation-modal__ambient"></div>
+  <div class="investigation-modal__content">
+    <div class="investigation-nav">
+      ${navHTML}
+    </div>
+    <div class="investigation-terminal" id="investigationTerminal">
+      <div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>
+    </div>
+    <div class="investigation-metrics" id="investigationMetrics">
+      ${metricsHTML}
+    </div>
+  </div>
+</div>
+<div class="investigation-popup hidden" id="investigationPopup">
+  <h3>Report ready to be exported</h3>
+  <p>Your investigation is complete. Export the full case file or view it in Chambers.</p>
+  <div style="display:flex;gap:12px;justify-content:center">
+    <button class="btn btn--primary" id="exportReportBtn">CASE GPT Export</button>
+    <button class="btn btn--ghost" id="viewInChambersBtn">View in Chambers</button>
+  </div>
+</div>
+`;
+}
+
+function openInvestigationModal(){
+  const existing = document.getElementById('investigationModal');
+  if(existing) return;
+  document.body.insertAdjacentHTML('beforeend', investigationModalHTML());
+  document.body.style.overflow = 'hidden';
+  const btn = document.getElementById('startInvestigationBtn');
+  if(btn) btn.style.display = 'none';
+  const modal = document.getElementById('investigationModal');
+  if(modal) modal.style.display = 'flex';
+  wireInvestigation(modal);
+}
+
+function closeInvestigationModal(){
+  const modal = document.getElementById('investigationModal');
+  if(modal) modal.style.display = 'none';
+  document.body.style.overflow = '';
+  const btn = document.getElementById('startInvestigationBtn');
+  if(btn) btn.style.display = '';
+}
+
+function wireInvestigation(modal){
+  if(!modal) return;
+
+  const startBtn = document.createElement('button');
+  startBtn.id = 'startInvestigationFlowBtn';
+  startBtn.className = 'btn btn--primary';
+  startBtn.textContent = 'Starts Investigation';
+  startBtn.style.marginTop = '12px';
+  const terminal = document.getElementById('investigationTerminal');
+  if(terminal) terminal.appendChild(startBtn);
+
+  startBtn.addEventListener('click', async ()=>{
+    startBtn.disabled = true;
+    startBtn.textContent = 'Investigating…';
+    await runInvestigationSequence();
+  });
+
+  const navItems = modal.querySelectorAll('.investigation-nav__item');
+  navItems.forEach(item=>{
+    item.addEventListener('click', ()=>{
+      navItems.forEach(i=>i.classList.remove('active'));
+      item.classList.add('active');
+    });
+  });
+  if(navItems.length) navItems[0].classList.add('active');
+}
+
+async function runInvestigationSequence(){
+  const terminal = document.getElementById('investigationTerminal');
+  if(!terminal) return;
+
+  const startBtn = document.getElementById('startInvestigationFlowBtn');
+  if(startBtn){ startBtn.style.display = 'none'; }
+
+  let evidenceCount = 0;
+  const increment = (id, target) => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    const cur = parseInt(el.textContent) || 0;
+    const step = Math.ceil((target - cur) / 20);
+    const iv = setInterval(()=>{
+      const next = cur + step > target ? target : cur + step;
+      el.textContent = `${next}`;
+      if(next >= target){ el.textContent = `${target}`; clearInterval(iv); }
+    }, 60);
+  };
+
+  INVESTIGATION_STEPS.forEach((s, idx)=>{
+    setTimeout(async ()=>{
+      const line = document.createElement('div');
+      line.className = 'investigation-modal__line';
+      const stampNum = String(idx + 1).padStart(2, '0');
+      line.innerHTML = `<span class="investigation-modal__timestamp">${stampNum}:00</span> <span class="agent--${s.agent} investigation-modal__agent-label">${s.label}</span><span class="investigation-modal__message">${s.message}</span> <span class="investigation-modal__what" style="display:block;margin-top:4px;color:#a9a49b;font-size:11px;">${s.what}</span>`;
+      terminal.appendChild(line);
+      terminal.scrollTop = terminal.scrollHeight;
+
+      // Live metrics
+      if(s.agent === 'wiggins') increment('metric-docs', 12);
+      if(s.agent === 'wiggins') increment('metric-email', 247);
+      if(s.agent === 'erie') increment('metric-evidence', 1246);
+      if(s.agent === 'erie') increment('metric-entities', 428);
+      if(s.agent === 'watson') increment('metric-relations', 1982);
+      if(s.agent === 'lestrade') increment('metric-claims', 312);
+      if(s.agent === 'lestrade') {
+        const conf = document.getElementById('metric-confidence');
+        if(conf) conf.textContent = '87%';
+      }
+      if(s.agent === 'mycroft') increment('metric-images', 23);
+
+      // Final step: Sherlock chat appears
+      if(idx === INVESTIGATION_STEPS.length - 1){
+        const chat = document.createElement('div');
+        chat.className = 'sherlock-chat';
+        chat.id = 'sherlockChat';
+        chat.innerHTML = `
+          <div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div>
+          <input class="sherlock-input" placeholder="Ask SHERLOCK anything…" />
+        `;
+        terminal.appendChild(chat);
+        setTimeout(()=>chat.classList.add('show'), 100);
+        const popup = document.getElementById('investigationPopup');
+        if(popup) popup.classList.remove('hidden');
+      }
+    }, idx * 1500);
+  });
+
+  // Ensure final timing completes
+  setTimeout(()=>{
+    const popup = document.getElementById('investigationPopup');
+    if(popup) popup.classList.remove('hidden');
+  }, INVESTIGATION_STEPS.length * 1500);
+
+  // Honor prefers-reduced-motion
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    INVESTIGATION_STEPS.forEach((s, idx)=>{
+      const stampNum = String(idx + 1).padStart(2, '0');
+      const line = document.createElement('div');
+      line.className = 'investigation-modal__line';
+      line.innerHTML = `<span class="investigation-modal__timestamp">${stampNum}:00</span> <span class="agent--${s.agent} investigation-modal__agent-label">${s.label}</span><span class="investigation-modal__message">${s.message}</span>`;
+      terminal.appendChild(line);
+    });
+    const chat = document.createElement('div');
+    chat.className = 'sherlock-chat show';
+    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><input class="sherlock-input" placeholder="Ask SHERLOCK anything…" />`;
+    terminal.appendChild(chat);
+    const popup = document.getElementById('investigationPopup');
+    if(popup) popup.classList.remove('hidden');
+  }
+}
+
 const HERO = `
 <header class="topbar">
   <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
@@ -177,6 +369,7 @@ const HERO = `
       <div class="hero__cta">
         <a class="btn btn--primary" href="#access">START RECOVERY</a>
         <a class="btn btn--ghost" href="#system">SEE HOW IT WORKS</a>
+        <button id="startInvestigationBtn" class="btn btn--primary" style="margin-left:12px">Start Investigation</button>
       </div>
       <div class="drop-section" id="drop-zone">
         <div id="dropZone" class="drop-card">
@@ -350,6 +543,13 @@ function wire(){
     dz.addEventListener('drop', async e=>{e.preventDefault(); dz.classList.remove('dragover'); if(e.dataTransfer.files.length) await handleFiles(e.dataTransfer.files);});
     fi.addEventListener('change', async ()=>{ if(fi.files.length) await handleFiles(fi.files);});
   }
+  const startBtn = document.getElementById('startInvestigationBtn');
+  if(startBtn){
+    startBtn.addEventListener('click', (e)=>{
+      e.preventDefault();
+      openInvestigationModal();
+    });
+  }
   const signBtn = document.getElementById('signInGoogleBtn');
   const wsBtn = document.getElementById('openWorkspaceBtn');
   const userMenu = document.getElementById('user-menu');
@@ -442,6 +642,15 @@ function wire(){
   const firstPanel = document.querySelector('.rail__panel[data-stage="1"]'); if(firstPanel) firstPanel.style.display='block';
 
   runRecoveryTyping();
+
+  const popup = document.getElementById('investigationPopup');
+  if(popup){
+    popup.addEventListener('click', (e)=>{
+      if(e.target.id === 'exportReportBtn' || e.target.id === 'viewInChambersBtn'){
+        closeInvestigationModal();
+      }
+    });
+  }
 }
 
 wire();
