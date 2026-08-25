@@ -368,12 +368,35 @@ function wire(){
     wsBtn.addEventListener('click', ()=> location.hash='#workspace=ingestion');
   }
   if(typeof onAuthStateChanged === 'function' && auth){
-    onAuthStateChanged(auth, (user)=>{
+    onAuthStateChanged(auth, async (user)=>{
       const signedIn = !!user;
       if(signBtn) signBtn.style.display = signedIn ? 'none' : '';
-      if(userMenu){
-        userMenu.hidden = !signedIn;
-        userMenu.textContent = user ? (user.displayName || user.email || '') : '';
+      if(auth.currentUser){
+        let backendUser = null;
+        try{ const r = await fetch('/api/me', { credentials:'include' }); if(r.ok){ backendUser = await r.json(); } }catch(e){}
+        const displayName = (backendUser && (backendUser.name || backendUser.email))
+          || user.displayName || user.email || '';
+        const photoURL = auth.currentUser.photoURL
+          || (backendUser && backendUser.picture)
+          || '';
+        if(userMenu){
+          userMenu.hidden = false;
+          if(photoURL){
+            userMenu.innerHTML = `
+              <span style="display:inline-flex;align-items:center;gap:8px;">
+                <img src="${photoURL}" alt="${displayName || 'Account'}"
+                     style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid rgba(217,164,65,0.4);"
+                     referrerpolicy="no-referrer" />
+                <span>${displayName}</span>
+              </span>`;
+          } else {
+            userMenu.textContent = displayName;
+          }
+          userMenu.style.display = 'inline-flex';
+        }
+      } else if(userMenu){
+        userMenu.hidden = true;
+        userMenu.innerHTML = '';
       }
       if(wsBtn) wsBtn.disabled = !signedIn;
     });
@@ -381,6 +404,8 @@ function wire(){
   if(userMenu){
     userMenu.addEventListener('click', async ()=>{
       try{ await signOut(auth); }catch(e){ console.error(e); }
+      try{ await fetch('/api/auth/logout', { method:'POST' }); }catch(e){}
+      userMenu.innerHTML = '';
     });
   }
 
