@@ -1,16 +1,13 @@
 // Firebase client config for the sherlock-xprize web app (sherlock-ui).
-//
-// PLACEHOLDER: replace apiKey below with the value from the Firebase console:
-//   Project Settings -> General -> Your apps -> sherlock-ui -> Config.
-// The other fields are derivable from the project and are intentionally NOT
-// secrets (apiKey is a public browser key tied to the enabled APIs).
+// Sourced from `firebase apps:sdkconfig web 1:621733676533:web:ba4f26ca934952c85fccbc --project=sherlock-xprize`.
 export const firebaseConfig = {
-  apiKey: "<YOUR_WEB_API_KEY_FROM_FIREBASE_CONSOLE>",
+  apiKey: "AIzaSyAMOIqIApDlKMSjk5HH9Jj9wnzVNqdgIuM",
   authDomain: "sherlock-xprize.firebaseapp.com",
   projectId: "sherlock-xprize",
-  storageBucket: "sherlock-xprize.appspot.com",
+  storageBucket: "sherlock-xprize.firebasestorage.app",
   messagingSenderId: "621733676533",
-  appId: "1:621733676533:web:ba4f26ca934952c85fccbc"
+  appId: "1:621733676533:web:ba4f26ca934952c85fccbc",
+  measurementId: "G-BV8KQVQRLQ"
 };
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
