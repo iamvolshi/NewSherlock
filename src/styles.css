@@ -63,8 +63,18 @@ p{margin:0 0 1em}
 
 /* Drop section (kept behavior, moved out of hero to avoid overlap) */
 .drop-section{padding:16px;text-align:center}
-.drop-card{background:var(--surface);border:2px dashed var(--line);border-radius:16px;
-  padding:24px 20px;cursor:pointer;transition:all .18s;text-align:center;max-width:640px;margin:0 auto}
+.drop-card{
+  border:1px dashed rgba(236,230,220,0.25);
+  border-radius:16px;
+  padding:20px;
+  background:rgba(14,14,18,0.6);
+  display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;
+  min-height:140px;
+  margin-top:-9px;
+  align-self:center;
+  width:100%;
+  max-width:480px;
+}
 .drop-card:hover,.drop-card.dragover{border-color:var(--amber);background:var(--surface-2)}
 .drop-inner strong{display:block;font-size:17px;margin-bottom:4px}
 .drop-inner span{color:var(--text-2);font-size:13px}
@@ -210,7 +220,8 @@ p{margin:0 0 1em}
    .board{grid-column:1;grid-row:2;min-height:50vh;margin-top:24px}
    .section{padding:22px 20px;scroll-margin-top:44px}
    .brand__sub{display:none}
-    .drop-section{max-width:100%}
+     .drop-section{max-width:100%;}
+     .drop-card{max-width:100%;margin-top:0;align-self:stretch}
  }
 
 /* === OCME-066: Investigation Modal CSS === */
