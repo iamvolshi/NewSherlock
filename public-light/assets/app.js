@@ -366,17 +366,17 @@ const HERO = `
       <p class="eyebrow"><span class="eyebrow__dot"></span>ARCHEPERSONA &nbsp;//&nbsp; WORKSPACE RECOVERY SYSTEM</p>
       <h1 class="display hero__title">Find Your&nbsp;Work.</h1>
       <p class="lede">SHERLOCK reconstructs the history of your digital work so you can find the conversation, document, decision, idea, or piece of evidence you thought was gone.</p>
-      <div class="hero__cta">
+       <div class="hero__cta">
         <a class="btn btn--primary" href="#access">START RECOVERY</a>
         <a class="btn btn--ghost" href="#system">SEE HOW IT WORKS</a>
-        <button id="startInvestigationBtn" class="btn btn--primary" style="margin-left:12px">Start Investigation</button>
       </div>
-      <div class="drop-section" id="drop-zone">
-        <div id="dropZone" class="drop-card">
-          <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
-          <input id="fileInput" type="file" multiple hidden />
-        </div>
-        <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
+       <div class="drop-section" id="drop-zone">
+         <div id="dropZone" class="drop-card">
+           <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
+           <input id="fileInput" type="file" multiple hidden />
+         </div>
+         <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
+         <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
         <div id="timeline" data-timeline class="timeline"></div>
       </div>
       <div class="board__terminal-container" id="terminal">
