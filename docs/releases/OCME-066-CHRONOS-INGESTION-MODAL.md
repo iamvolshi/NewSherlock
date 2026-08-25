@@ -23,9 +23,9 @@ This is OCME-066 / `:00015-agent-terminal-modal`.
 
 | Property        | Value                      |
 |-----------------|----------------------------|
-| Background      | `#0A0E14` (deep dark, matches ERIE poster) |
+| Background      | `--ground` = `#0a0a0d` (existing `body` background; modal overlay uses same) |
 | Ambient layer   | radial gold diffusion, **5–7% opacity**, spread ≥200% viewport, centered slightly above middle |
-| Ambient color   | ERIE/Watson bronze `#C49A6C` @ 5–7% opacity — **NOT** solid gold `#d9a441` |
+| Ambient color   | WATSON bronze `#C49A6C` @ 5–7% opacity — **NOT** solid gold `--amber` |
 | Info surfaces   | crisp, restrained, high-contrast, **no gold fills** |
 | Result          | center feels subtly illuminated like a modern reconstruction workspace |
 
@@ -159,12 +159,12 @@ New (optional, stubbed in this PR):
 
 ## 8. Styling tokens (must NOT change)
 
-| Token        | Value       | Used By                          |
-|--------------|-------------|----------------------------------|
-| Topbar bg    | `#0a0a0c`   | `.topbar`                        |
-| Body bg      | `#0A0E14`     | page + modal                     |
-| Accent gold  | `#d9a441`   | buttons, "Open workspace →"      |
-| Off-white    | `#ece6dc`   | body text, terminal message      |
+| Token        | CSS Variable        | Value       | Used By                          |
+|--------------|---------------------|-------------|----------------------------------|
+| Topbar bg    | `--surface`         | `#0e0e12`   | `.topbar`                        |
+| Body bg      | `--ground`          | `#0a0a0d`   | page + modal overlay             |
+| Amber        | `--amber`           | `#d9a441`   | buttons, "Open workspace →"      |
+| Off-white    | `--text`            | `#ece6dc`   | body text, terminal message      |
 | System grey  | `#9AA0A6`   | SYSTEM agent                     |
 | Electric blue| `#2CE5FF`   | SHERLOCK agent                   |
 | Bronze       | `#C49A6C`   | WATSON agent + ambient diffusion |
