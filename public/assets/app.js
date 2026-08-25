@@ -121,17 +121,9 @@ function drawLinks(){
 function revealLinks(){
   document.querySelectorAll('#links .link').forEach(p=>{ p.style.strokeDashoffset = '0'; });
 }
-function logLine(label, stamp, html){
-  const log = document.getElementById('log'); if(!log) return;
-  const row = document.createElement('div'); row.className='log__row';
-  row.innerHTML = `<span class="log__stamp">${stamp}</span><span class="log__label">${label}</span><span class="log__detail">${html}</span>`;
-  log.appendChild(row);
-  log.scrollTop = log.scrollHeight;
-}
 function setBoardPhase(cls, label, stamp, line){
   const board = document.getElementById('board'); if(!board) return;
   board.classList.add(cls);
-  logLine(label, stamp, line);
 }
 function startBoard(){
   if(boardStarted) return; boardStarted = true;
@@ -377,13 +369,9 @@ const HERO = `
          </div>
          <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
          <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
-        <div id="timeline" data-timeline class="timeline"></div>
-      </div>
-      <div class="board__terminal-container" id="terminal">
-        <div class="board__timeline" id="timeline-spine"></div>
-        <div class="board__log" id="log"></div>
-      </div>
-    </div>
+         <div id="timeline" data-timeline class="timeline"></div>
+       </div>
+     </div>
     <div class="board" id="board" aria-hidden="true">
       <div class="board__animation-container" id="animation">
         <div class="board__links-wrap">
