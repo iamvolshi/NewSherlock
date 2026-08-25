@@ -369,9 +369,9 @@ const HERO = `
          </div>
          <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
          <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
-         <div id="timeline" data-timeline class="timeline"></div>
-       </div>
-     </div>
+          <div id="timeline" data-timeline class="timeline"></div>
+        </div>
+      </div>
     <div class="board" id="board" aria-hidden="true">
       <div class="board__animation-container" id="animation">
         <div class="board__links-wrap">
