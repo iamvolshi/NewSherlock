@@ -62,7 +62,7 @@ p{margin:0 0 1em}
 .drop-section{width:100%;max-width:480px;margin:0 auto}
 
 /* Drop section (kept behavior, moved out of hero to avoid overlap) */
-.drop-section{padding:16px;text-align:center}
+.drop-section{padding:0 16px 16px;text-align:center}
 .drop-card{
   border:1px dashed rgba(236,230,220,0.25);
   border-radius:16px;
@@ -70,7 +70,7 @@ p{margin:0 0 1em}
   background:rgba(14,14,18,0.6);
   display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;
   min-height:140px;
-  margin-top:-14px;
+  margin-top:-10px;
   align-self:center;
   width:100%;
   max-width:480px;
