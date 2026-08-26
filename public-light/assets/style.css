@@ -49,19 +49,39 @@ p{margin:0 0 1em}
 .user-menu{font-family:var(--mono);font-size:12px;letter-spacing:0.08em;color:var(--text-2);
   cursor:pointer;white-space:nowrap}.user-menu:hover{color:var(--text)}
 
-/* Hero */
-.hero{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;align-items:start;
-  max-width:var(--maxw);margin:0 auto;padding:24px;min-height:100vh;height:auto}
-.hero__left{grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:18px;max-width:520px}
+/* HERO - LOCKED FROM @8d56664 GOOD LAYOUT — OCME-071 FINAL */
+.hero{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px 24px;
+  max-width:var(--maxw);
+  margin:0 auto;
+  padding:24px 24px 32px 24px;
+  align-items:start;
+}
+.hero__left{
+  grid-column:1;
+  grid-row:1;
+  max-width:520px;
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+  padding-bottom:24px;
+}
 .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:0.18em;color:var(--text-2);
   display:flex;align-items:center;gap:8px;margin:0 0 8px 0;padding:0;line-height:1;text-transform:uppercase}
 .eyebrow__dot{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber-line)}
 .hero__title{font-size:clamp(44px,6vw,76px);line-height:1.04;margin:0 0 8px 0}
 .lede{color:var(--text-2);font-size:18px;max-width:46ch;margin:0 0 12px 0}
-.hero__cta{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 24px 0}
+.hero__cta{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  margin:0 0 24px 0;
+}
 .drop-section{width:100%;max-width:480px;margin:0 auto}
 
-/* Drop section (kept behavior, moved out of hero to avoid overlap) */
+/* Drop section (kept behavior) */
 .drop-section{padding:0 16px 16px;text-align:center}
 .drop-card{
   border:1px dashed rgba(236,230,220,0.25);
@@ -70,7 +90,7 @@ p{margin:0 0 1em}
   background:rgba(14,14,18,0.6);
   display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;
   min-height:140px;
-  margin-top:-10px;
+  margin-top:-10px; /* LOCKED: 18px gap -10px = 8px visible gap — THIS HIGH */
   align-self:center;
   width:100%;
   max-width:480px;
@@ -79,7 +99,21 @@ p{margin:0 0 1em}
 .drop-inner strong{display:block;font-size:17px;margin-bottom:4px}
 .drop-inner span{color:var(--text-2);font-size:13px}
 .pills{margin-top:14px;font-size:11px;letter-spacing:.08em;color:var(--text-3);font-family:var(--mono);text-transform:uppercase}
-.hint{margin-top:16px;font-size:13px;color:var(--text-3);text-align:center}
+.hint{
+  margin:8px 0 0 0;
+  font-size:12px;
+  color:var(--text-2);
+  font-family:'JetBrains Mono',monospace;
+  line-height:1.4;
+  max-width:480px;
+  align-self:center;
+  width:100%;
+  text-align:center;
+  opacity:0.9;
+  display:block !important;
+  position:relative;
+  z-index:1;
+}
 .hint strong{color:var(--text-2)}
 
 /* Timeline (retained 380ms staged) */
@@ -94,7 +128,7 @@ p{margin:0 0 1em}
 
 /* Board */
 .board{position:relative;width:100%;height:auto;min-height:70vh;overflow:visible;border:1px solid var(--line);
-  border-radius:16px;background:rgba(14,14,18,0.6);grid-column:2;grid-row:1}
+  border-radius:16px;background:rgba(14,14,18,0.6);grid-column:2;grid-row:1;align-self:start}
 .board::before{content:'';position:absolute;left:3px;top:24px;bottom:24px;width:2px;background:var(--amber);opacity:0.8}
 .board__graph{position:absolute;inset:0;overflow:visible;z-index:1}
 .board__animation-container{position:relative;height:70vh;min-height:600px;width:100%;z-index:10;pointer-events:none}
