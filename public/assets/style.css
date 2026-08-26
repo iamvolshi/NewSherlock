@@ -49,14 +49,14 @@ p{margin:0 0 1em}
 .user-menu{font-family:var(--mono);font-size:12px;letter-spacing:0.08em;color:var(--text-2);
   cursor:pointer;white-space:nowrap}.user-menu:hover{color:var(--text)}
 
-/* HERO - LOCKED FROM @8d56664 GOOD LAYOUT - OCME-071 FINAL */
+/* HERO - LOCKED FROM @8d56664 GOOD LAYOUT - OCME-075 DIAL BACK */
 .hero{
   display:grid;
   grid-template-columns:1fr 1fr;
   gap:12px;
   max-width:var(--maxw);
   margin:0 auto;
-  padding:24px 24px 80px 24px;
+  padding:24px 24px 48px 24px;
   align-items:start;
 }
 .hero__left{max-width:520px;display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
@@ -78,11 +78,11 @@ p{margin:0 0 1em}
 .drop-card{
   border:1px dashed rgba(236,230,220,0.25);
   border-radius:16px;
-  padding:16px 20px;
+  padding:18px 20px;
   background:rgba(14,14,18,0.6);
-  display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;
-  min-height:110px;
-  margin-top:-48px;
+  display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;
+  min-height:125px;
+  margin-top:-26px;
   align-self:center;
   width:100%;
   max-width:480px;
