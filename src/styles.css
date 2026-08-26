@@ -325,16 +325,23 @@ p{margin:0 0 1em}
 }
 .sherlock-input::placeholder{color:#a9a49b}
 .investigation-popup{
-  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
-  z-index:10000;background:var(--surface);
-  border:1px solid rgba(233,226,214,0.09);
-  border-radius:12px;padding:28px;text-align:center;
-  box-shadow:0 0 60px rgba(196,154,108,0.15);
-  backdrop-filter:blur(8px);
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  min-width:340px;max-width:90vw;
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;
+  z-index:5;
+  cursor:grab;user-select:none;
+  box-shadow:0 20px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(236,230,220,0.08);
 }
+.investigation-popup.dragging{cursor:grabbing;opacity:0.92;transform:none !important;z-index:10}
+.investigation-popup__title{cursor:grab;padding-right:24px;margin:0 0 8px;font-size:18px;color:#ece6dc}
+.investigation-popup__close{
+  position:absolute;top:10px;right:10px;
+  width:28px;height:28px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(14,14,18,0.8);color:var(--text-2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+.investigation-popup__close:hover{background:var(--amber);color:#0a0a0d;border-color:var(--amber)}
 .investigation-popup.hidden{display:none}
-.investigation-popup h3{margin:0 0 8px;font-size:18px;color:#ece6dc}
-.investigation-popup p{margin:0 0 20px;color:#a9a49b;font-size:13px}
 .investigation-popup .btn{padding:8px 20px;border-radius:6px;cursor:pointer}
 .investigation-popup .btn--primary{background:#d9a441;color:#0a0a0d;font-weight:600}
 .investigation-popup .btn--ghost{background:transparent;border:1px solid #a9a49b;color:#ece6dc}

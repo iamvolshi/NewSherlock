@@ -207,14 +207,16 @@ function investigationModalHTML(){
     </div>
   </div>
 </div>
-<div class="investigation-popup hidden" id="investigationPopup">
-  <h3>Report ready to be exported</h3>
-  <p>Your investigation is complete. Export the full case file or view it in Chambers.</p>
-  <div style="display:flex;gap:12px;justify-content:center">
+  <div class="investigation-popup hidden" id="investigationPopup">
+    <button id="closeInvestigationPopup" class="investigation-popup__close" aria-label="Close">✕</button>
+    <div class="investigation-popup__title">Report ready to be exported</div>
+    <div style="font-size:12px;color:var(--text-2);margin-bottom:16px;font-family:JetBrains Mono">Your investigation is complete. Export the full case file or view it in Chambers.</div>
     <button class="btn btn--primary" id="exportReportBtn">CASE GPT Export</button>
-    <button class="btn btn--ghost" id="viewInChambersBtn">View in Chambers</button>
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
+      <button class="btn" id="viewInChambersBtn" onclick="document.getElementById('investigationPopup').classList.add('hidden')">View in Chambers</button>
+      <button class="btn btn--ghost" id="backToFirstPageBtn">Back to Start</button>
+    </div>
   </div>
-</div>
 `;
 }
 
@@ -236,6 +238,40 @@ function closeInvestigationModal(){
   document.body.style.overflow = '';
   const btn = document.getElementById('startInvestigationBtn');
   if(btn) btn.style.display = '';
+  const popup = document.getElementById('investigationPopup');
+  if(popup){ popup.style.left=''; popup.style.top=''; popup.style.transform=''; popup.classList.add('hidden'); }
+}
+
+function closePopupOnly(){
+  const popup = document.getElementById('investigationPopup');
+  if(popup) popup.classList.add('hidden');
+}
+
+function makePopupDraggable(){
+  const popup = document.getElementById('investigationPopup');
+  if(!popup || popup.dataset.dragBound) return;
+  popup.dataset.dragBound='1';
+  let startX=0,startY=0,origX=0,origY=0,dragging=false;
+  function onDown(e){
+    if(e.target.closest('.investigation-popup__close') || e.target.closest('button')) return;
+    dragging=true;popup.classList.add('dragging');
+    const rect=popup.getBoundingClientRect();
+    popup.style.transform='none';popup.style.left=rect.left+'px';popup.style.top=rect.top+'px';
+    startX=(e.touches?e.touches[0].clientX:e.clientX);startY=(e.touches?e.touches[0].clientY:e.clientY);
+    origX=rect.left;origY=rect.top;e.preventDefault();
+  }
+  function onMove(e){
+    if(!dragging) return;
+    const cx=(e.touches?e.touches[0].clientX:e.clientX),cy=(e.touches?e.touches[0].clientY:e.clientY);
+    popup.style.left=(origX+(cx-startX))+'px'; popup.style.top=(origY+(cy-startY))+'px';
+  }
+  function onUp(){ dragging=false;popup.classList.remove('dragging'); }
+  popup.addEventListener('mousedown',onDown);
+  popup.addEventListener('touchstart',onDown,{passive:false});
+  window.addEventListener('mousemove',onMove);
+  window.addEventListener('touchmove',onMove,{passive:false});
+  window.addEventListener('mouseup',onUp);
+  window.addEventListener('touchend',onUp);
 }
 
 function wireInvestigation(modal){
@@ -263,6 +299,17 @@ function wireInvestigation(modal){
     });
   });
   if(navItems.length) navItems[0].classList.add('active');
+
+  document.getElementById('closeInvestigationPopup')?.addEventListener('click', closePopupOnly);
+  document.getElementById('backToFirstPageBtn')?.addEventListener('click', closeInvestigationModal);
+  document.getElementById('exportReportBtn')?.addEventListener('click', closeInvestigationModal);
+  makePopupDraggable();
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'Escape'){
+      const p = document.getElementById('investigationPopup');
+      if(p && !p.classList.contains('hidden')) closePopupOnly(); else closeInvestigationModal();
+    }
+  });
 }
 
 async function runInvestigationSequence(){
@@ -630,15 +677,6 @@ function wire(){
   const firstPanel = document.querySelector('.rail__panel[data-stage="1"]'); if(firstPanel) firstPanel.style.display='block';
 
   runRecoveryTyping();
-
-  const popup = document.getElementById('investigationPopup');
-  if(popup){
-    popup.addEventListener('click', (e)=>{
-      if(e.target.id === 'exportReportBtn' || e.target.id === 'viewInChambersBtn'){
-        closeInvestigationModal();
-      }
-    });
-  }
 }
 
 wire();
