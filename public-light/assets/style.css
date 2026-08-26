@@ -281,7 +281,7 @@ p{margin:0 0 1em}
   background:rgba(13,13,24,0.4);
   border:1px solid rgba(233,226,214,0.09);
   border-radius:8px;padding:20px;
-  overflow-y:auto;min-height:300px;
+  overflow-y:auto;min-height:300px;max-height:60vh;
 }
 .investigation-modal__line{margin:0}
 .investigation-modal__timestamp{color:#6AA1B8;}
@@ -312,17 +312,21 @@ p{margin:0 0 1em}
   background:rgba(13,13,24,0.4);
   border:1px solid rgba(233,226,214,0.09);
   border-radius:8px;opacity:0;transition:opacity .6s ease;
+  max-height:28vh;overflow:auto;
 }
 .sherlock-chat.show{opacity:1}
 .sherlock-chat__message{
   color:#2CE5FF;font-family:var(--mono);font-size:13px;line-height:1.6;
 }
+.sherlock-chat__user{text-align:right;margin-bottom:10px}
+.sherlock-chat__user span{background:rgba(217,164,65,0.15);border:1px solid rgba(217,164,65,0.3);padding:6px 10px;border-radius:12px;display:inline-block}
+.sherlock-input-row{display:flex;gap:8px;margin-top:16px;align-items:center}
 .sherlock-input{
-  width:100%;margin-top:12px;
-  background:rgba(10,14,20,0.6);border:1px solid rgba(233,226,214,0.09);
-  border-radius:6px;padding:8px 12px;font-family:var(--mono);
-  font-size:13px;color:#ece6dc;outline:none;
+  flex:1;
+  background:rgba(14,14,18,0.9);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+  color:var(--text);font-family:JetBrains Mono;font-size:13px;outline:none;
 }
+.sherlock-input:focus{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
 .sherlock-input::placeholder{color:#a9a49b}
 .investigation-popup{
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);

@@ -213,7 +213,7 @@ function investigationModalHTML(){
     <div style="font-size:12px;color:var(--text-2);margin-bottom:16px;font-family:JetBrains Mono">Your investigation is complete. Export the full case file or view it in Chambers.</div>
     <button class="btn btn--primary" id="exportReportBtn">CASE GPT Export</button>
     <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
-      <button class="btn" id="viewInChambersBtn" onclick="document.getElementById('investigationPopup').classList.add('hidden')">View in Chambers</button>
+      <button class="btn" id="viewChambersBtn">View in Chambers</button>
       <button class="btn btn--ghost" id="backToFirstPageBtn">Back to Start</button>
     </div>
   </div>
@@ -274,6 +274,28 @@ function makePopupDraggable(){
   window.addEventListener('touchend',onUp);
 }
 
+function sendSherlockMessage(){
+  const input = document.getElementById('sherlockInput');
+  const chat = document.getElementById('sherlockChat');
+  if(!input||!chat) return;
+  const text=input.value.trim(); if(!text) return;
+  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${text}</span>`; chat.appendChild(userLine);
+  input.value='';
+  setTimeout(()=>{
+    const reply=document.createElement('div'); reply.className='sherlock-chat__msg';
+    let resp="Got it — I found 3 related threads. The licensing call from March links to Spec v3 and the thread summary. Want me to open Chambers?";
+    if(text.toLowerCase().includes('yes')) resp="Opening Chambers — Spec v3 → licensing call → thread summary chain ready. Confidence 87%.";
+    reply.textContent='SHERLOCK: '+resp; chat.appendChild(reply); chat.scrollTop=chat.scrollHeight;
+  },600);
+}
+
+function wireChat(){
+  const input=document.getElementById('sherlockInput'); const sendBtn=document.getElementById('sherlockSendBtn');
+  if(!input||input.dataset.bound) return; input.dataset.bound='1';
+  input.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); sendSherlockMessage(); } });
+  if(sendBtn) sendBtn.addEventListener('click', sendSherlockMessage);
+}
+
 function wireInvestigation(modal){
   if(!modal) return;
 
@@ -303,7 +325,9 @@ function wireInvestigation(modal){
   document.getElementById('closeInvestigationPopup')?.addEventListener('click', closePopupOnly);
   document.getElementById('backToFirstPageBtn')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('exportReportBtn')?.addEventListener('click', closeInvestigationModal);
+  document.getElementById('viewChambersBtn')?.addEventListener('click', closePopupOnly);
   makePopupDraggable();
+  wireChat();
   document.addEventListener('keydown', (e)=>{
     if(e.key === 'Escape'){
       const p = document.getElementById('investigationPopup');
@@ -361,10 +385,15 @@ async function runInvestigationSequence(){
         chat.id = 'sherlockChat';
         chat.innerHTML = `
           <div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div>
-          <input class="sherlock-input" placeholder="Ask SHERLOCK anything…" />
+          <div class="sherlock-input-row" id="sherlockInputRow">
+            <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
+            <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
+          </div>
         `;
         terminal.appendChild(chat);
         setTimeout(()=>chat.classList.add('show'), 100);
+        wireChat();
+        const input=document.getElementById('sherlockInput'); if(input) setTimeout(()=>input.focus(),100);
         const popup = document.getElementById('investigationPopup');
         if(popup) popup.classList.remove('hidden');
       }
@@ -388,8 +417,9 @@ async function runInvestigationSequence(){
     });
     const chat = document.createElement('div');
     chat.className = 'sherlock-chat show';
-    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><input class="sherlock-input" placeholder="Ask SHERLOCK anything…" />`;
+    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
     terminal.appendChild(chat);
+    wireChat();
     const popup = document.getElementById('investigationPopup');
     if(popup) popup.classList.remove('hidden');
   }
