@@ -31,16 +31,30 @@ async function api(path, opts={}) {
     throw e;
   } finally { clearTimeout(timer); }
 }
+function makeCaseName(){
+  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `sherlock-demo-${stamp}-${rand}`;
+}
 
 async function ensureCase(){
   if(activeCaseId) {
-    try { await api(`/api/cases/${activeCaseId}`); return activeCaseId; } catch(e){ activeCaseId=null; localStorage.removeItem('activeCaseId'); }
+    try { await api(`/api/cases/${activeCaseId}`); return activeCaseId; }
+    catch(e){ activeCaseId=null; localStorage.removeItem('activeCaseId'); }
   }
-  const j = await api('/api/cases', { method:'POST', body: JSON.stringify({ name: 'event-2026-rc1' }) });
-  activeCaseId = j.case_id || j.id || `investigation_${Date.now().toString(16)}`;
-  localStorage.setItem('activeCaseId', activeCaseId);
-  updateCaseLabel();
-  return activeCaseId;
+  // OCME-095: unique case name per session; retry once on conflict (backend 409s
+  // duplicate names). Fresh unique names avoid a shared global case across users.
+  let lastErr;
+  for(let attempt = 0; attempt < 2; attempt++){
+    try{
+      const j = await api('/api/cases', { method:'POST', body: JSON.stringify({ name: makeCaseName() }) });
+      activeCaseId = j.case_id || j.id || `investigation_${Date.now().toString(16)}`;
+      localStorage.setItem('activeCaseId', activeCaseId);
+      updateCaseLabel();
+      return activeCaseId;
+    }catch(e){ lastErr = e; }
+  }
+  throw lastErr;
 }
 
 function updateCaseLabel(){
