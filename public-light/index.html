@@ -1,3 +1,45 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>SHERLOCK - Find Your Work</title><link rel="icon" href="./assets/favicon.svg"/><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap" rel="stylesheet"/><link rel="stylesheet" href="./assets/style.css"/></head><body><div id="root"></div><script type="module" src="./assets/app.js"></script>  <div id="app"></div>
-</body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SHERLOCK XPRIZE — ARCHIVE</title>
+  <style>
+    :root { --bg:#f4f1ea; --ink:#1c1c1c; --muted:#6b655c; --line:#d8d2c4; --accent:#9a7b4f; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    html,body { height:100%; }
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      background:var(--bg); color:var(--ink); line-height:1.6;
+      display:flex; align-items:center; justify-content:center;
+      padding:32px;
+    }
+    .plate {
+      max-width:560px; width:100%; text-align:center;
+      border:1px solid var(--line); border-radius:14px;
+      background:#fbf9f4; padding:48px 36px;
+      box-shadow:0 10px 30px rgba(0,0,0,0.06);
+    }
+    .tag {
+      font-family:'Courier New',monospace; font-size:11px; letter-spacing:0.18em;
+      text-transform:uppercase; color:var(--accent); margin-bottom:18px;
+    }
+    h1 { font-size:34px; font-weight:700; letter-spacing:0.02em; margin-bottom:14px; }
+    p { color:var(--muted); margin-bottom:14px; }
+    .rule { height:1px; background:var(--line); margin:24px 0; }
+    a { color:var(--accent); text-decoration:none; border-bottom:1px solid var(--line); }
+    a:hover { border-color:var(--accent); }
+    .note { font-size:13px; }
+  </style>
+</head>
+<body>
+  <main class="plate">
+    <div class="tag">Sherlock XPRIZE · Legacy Surface</div>
+    <h1>SHERLOCK XPRIZE ARCHIVE</h1>
+    <p>This legacy site surface is preserved. The NewSherlock production experience is served separately and does not live here.</p>
+    <div class="rule"></div>
+    <p class="note">NewSherlock production: <a href="https://newsherlock-v1-0-0.web.app">newsherlock-v1-0-0.web.app</a></p>
+    <p class="note">This page is a static archive placeholder and carries no investigation UI, scripts, or backend client.</p>
+  </main>
+</body>
+</html>

@@ -192,18 +192,17 @@ function investigationModalHTML(){
       <div class="metric-item"><span class="metric-item__label">Archives</span><span class="metric-item__value" id="metric-archives">0</span></div>
     </div>
   `;
-  return `
+return `
 <div class="investigation-modal" id="investigationModal">
+  <button id="closeInvestigationModal" class="investigation-modal__close" aria-label="Close">✕</button>
   <div class="investigation-modal__ambient"></div>
   <div class="investigation-modal__content">
     <div class="investigation-nav">
       ${navHTML}
+      <button class="btn btn--ghost" id="backToFirstPageBtn">← Back to Start</button>
     </div>
     <div class="investigation-terminal" id="investigationTerminal">
       <div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>
-    </div>
-    <div class="investigation-metrics" id="investigationMetrics">
-      ${metricsHTML}
     </div>
   </div>
 </div>
@@ -214,7 +213,6 @@ function investigationModalHTML(){
     <button class="btn btn--primary" id="exportReportBtn">CASE GPT Export</button>
     <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
       <button class="btn" id="viewChambersBtn">View in Chambers</button>
-      <button class="btn btn--ghost" id="backToFirstPageBtn">Back to Start</button>
     </div>
   </div>
 `;
@@ -222,7 +220,13 @@ function investigationModalHTML(){
 
 function openInvestigationModal(){
   const existing = document.getElementById('investigationModal');
-  if(existing) return;
+  if(existing){
+    existing.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    const btn0 = document.getElementById('startInvestigationBtn');
+    if(btn0) btn0.style.display = 'none';
+    return;
+  }
   document.body.insertAdjacentHTML('beforeend', investigationModalHTML());
   document.body.style.overflow = 'hidden';
   const btn = document.getElementById('startInvestigationBtn');
@@ -233,6 +237,8 @@ function openInvestigationModal(){
 }
 
 function closeInvestigationModal(){
+  // OCME-082: invalidate all in-flight theater timers immediately
+  investigationRun++;
   const modal = document.getElementById('investigationModal');
   if(modal) modal.style.display = 'none';
   document.body.style.overflow = '';
@@ -240,6 +246,12 @@ function closeInvestigationModal(){
   if(btn) btn.style.display = '';
   const popup = document.getElementById('investigationPopup');
   if(popup){ popup.style.left=''; popup.style.top=''; popup.style.transform=''; popup.classList.add('hidden'); }
+  // restore terminal to a usable idle state (start button must come back on reopen)
+  const terminal = document.getElementById('investigationTerminal');
+  if(terminal){
+    terminal.innerHTML = TERMINAL_IDLE_HTML;
+    installStartButton(terminal);
+  }
 }
 
 function closePopupOnly(){
@@ -296,22 +308,30 @@ function wireChat(){
   if(sendBtn) sendBtn.addEventListener('click', sendSherlockMessage);
 }
 
-function wireInvestigation(modal){
-  if(!modal) return;
+// OCME-082: run token cancels every pending timer the moment the modal closes
+let investigationRun = 0;
 
+const TERMINAL_IDLE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>';
+
+function installStartButton(terminal){
+  if(!terminal || document.getElementById('startInvestigationFlowBtn')) return;
   const startBtn = document.createElement('button');
   startBtn.id = 'startInvestigationFlowBtn';
   startBtn.className = 'btn btn--primary';
   startBtn.textContent = 'Starts Investigation';
   startBtn.style.marginTop = '12px';
-  const terminal = document.getElementById('investigationTerminal');
-  if(terminal) terminal.appendChild(startBtn);
-
+  terminal.appendChild(startBtn);
   startBtn.addEventListener('click', async ()=>{
     startBtn.disabled = true;
     startBtn.textContent = 'Investigating…';
     await runInvestigationSequence();
   });
+}
+
+function wireInvestigation(modal){
+  if(!modal) return;
+
+  installStartButton(document.getElementById('investigationTerminal'));
 
   const navItems = modal.querySelectorAll('.investigation-nav__item');
   navItems.forEach(item=>{
@@ -322,6 +342,7 @@ function wireInvestigation(modal){
   });
   if(navItems.length) navItems[0].classList.add('active');
 
+  document.getElementById('closeInvestigationModal')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('closeInvestigationPopup')?.addEventListener('click', closePopupOnly);
   document.getElementById('backToFirstPageBtn')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('exportReportBtn')?.addEventListener('click', closeInvestigationModal);
@@ -339,25 +360,52 @@ function wireInvestigation(modal){
 async function runInvestigationSequence(){
   const terminal = document.getElementById('investigationTerminal');
   if(!terminal) return;
+  const runId = investigationRun;
+  const alive = ()=> runId === investigationRun;
 
   const startBtn = document.getElementById('startInvestigationFlowBtn');
   if(startBtn){ startBtn.style.display = 'none'; }
 
-  let evidenceCount = 0;
+  // OCME-082: reduced-motion path renders everything instantly and RETURNS, so the
+  // staged setTimeout chain never runs (it previously ran in parallel -> duplicate lines + flicker)
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    INVESTIGATION_STEPS.forEach((s, idx)=>{
+      if(!alive()) return;
+      const stampNum = String(idx + 1).padStart(2, '0');
+      const line = document.createElement('div');
+      line.className = 'investigation-modal__line';
+      line.innerHTML = `<span class="investigation-modal__timestamp">${stampNum}:00</span> <span class="agent--${s.agent} investigation-modal__agent-label">${s.label}</span><span class="investigation-modal__message">${s.message}</span>`;
+      terminal.appendChild(line);
+    });
+    if(!alive()) return;
+    const chat = document.createElement('div');
+    chat.className = 'sherlock-chat show';
+    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
+    terminal.appendChild(chat);
+    wireChat();
+    const popup = document.getElementById('investigationPopup');
+    if(popup) popup.classList.remove('hidden');
+    return;
+  }
+
+  // OCME-082: fixed counter — previous version captured a stale `cur` outside the interval
+  // so `next >= target` was never true and DOM writes ran at 60ms forever (the flicker).
   const increment = (id, target) => {
     const el = document.getElementById(id);
-    if(!el) return;
-    const cur = parseInt(el.textContent) || 0;
-    const step = Math.ceil((target - cur) / 20);
+    if(!el || !alive()) return;
+    let cur = parseInt(el.textContent) || 0;
+    const step = Math.max(1, Math.ceil((target - cur) / 20));
     const iv = setInterval(()=>{
-      const next = cur + step > target ? target : cur + step;
-      el.textContent = `${next}`;
-      if(next >= target){ el.textContent = `${target}`; clearInterval(iv); }
+      if(!alive()){ clearInterval(iv); return; }
+      cur = Math.min(target, cur + step);
+      el.textContent = `${cur}`;
+      if(cur >= target) clearInterval(iv);
     }, 60);
   };
 
   INVESTIGATION_STEPS.forEach((s, idx)=>{
     setTimeout(async ()=>{
+      if(!alive()) return;
       const line = document.createElement('div');
       line.className = 'investigation-modal__line';
       const stampNum = String(idx + 1).padStart(2, '0');
@@ -391,38 +439,21 @@ async function runInvestigationSequence(){
           </div>
         `;
         terminal.appendChild(chat);
-        setTimeout(()=>chat.classList.add('show'), 100);
+        setTimeout(()=>{ if(alive()) chat.classList.add('show'); }, 100);
         wireChat();
-        const input=document.getElementById('sherlockInput'); if(input) setTimeout(()=>input.focus(),100);
+        const input=document.getElementById('sherlockInput'); if(input) setTimeout(()=>{ if(alive()) input.focus(); },100);
         const popup = document.getElementById('investigationPopup');
-        if(popup) popup.classList.remove('hidden');
+        if(popup && alive()) popup.classList.remove('hidden');
       }
     }, idx * 1500);
   });
 
   // Ensure final timing completes
   setTimeout(()=>{
+    if(!alive()) return;
     const popup = document.getElementById('investigationPopup');
     if(popup) popup.classList.remove('hidden');
   }, INVESTIGATION_STEPS.length * 1500);
-
-  // Honor prefers-reduced-motion
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    INVESTIGATION_STEPS.forEach((s, idx)=>{
-      const stampNum = String(idx + 1).padStart(2, '0');
-      const line = document.createElement('div');
-      line.className = 'investigation-modal__line';
-      line.innerHTML = `<span class="investigation-modal__timestamp">${stampNum}:00</span> <span class="agent--${s.agent} investigation-modal__agent-label">${s.label}</span><span class="investigation-modal__message">${s.message}</span>`;
-      terminal.appendChild(line);
-    });
-    const chat = document.createElement('div');
-    chat.className = 'sherlock-chat show';
-    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
-    terminal.appendChild(chat);
-    wireChat();
-    const popup = document.getElementById('investigationPopup');
-    if(popup) popup.classList.remove('hidden');
-  }
 }
 
 const HERO = `

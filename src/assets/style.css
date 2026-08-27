@@ -244,26 +244,40 @@ p{margin:0 0 1em}
  }
 
 /* === OCME-066: Investigation Modal CSS === */
-.investigation-modal{
-  position:fixed;inset:0;z-index:9000;
-  background:rgba(10,14,20,0.98);
-  display:none;align-items:center;justify-content:center;
-  padding:24px;overflow-y:auto;
+.investigation-modal{display:none;align-items:center;justify-content:center;}
+.investigation-modal__close{
+  position:absolute;top:14px;right:14px;z-index:5;
+  width:32px;height:32px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(14,14,18,0.8);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  color:var(--text-2);font-size:16px;
 }
+.investigation-modal__close:hover{border-color:var(--amber);color:var(--amber)}
+.investigation-modal__close{
+  position:absolute;top:14px;right:14px;z-index:5;
+  width:32px;height:32px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(14,14,18,0.8);
+  display:flex;align-items:center;justify-content:center;
+  color:var(--text-2);cursor:pointer;font-size:16px;
+}
+.investigation-modal__close:hover{border-color:var(--amber);color:var(--amber)}
 .investigation-modal__ambient{
   position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse at 50% 45%,rgba(196,154,108,0.07) 0%,rgba(233,163,90,0.03) 30%,transparent 70%);
   filter:blur(60px);
-  animation:pulse-glow 12s ease-in-out infinite;
+  animation:none;
 }
+/* OCME-082: visual stability lock - no CSS animation anywhere inside the investigation modal */
+.investigation-modal,.investigation-modal *{animation-name:none}
 .investigation-modal__content{
   position:relative;z-index:1;
-  display:grid;grid-template-columns:200px 1fr 300px;
+  display:grid;grid-template-columns:240px 1fr;
   gap:24px;max-width:1400px;width:100%;
   height:auto;max-height:90vh;
 }
 .investigation-nav{
-  display:flex;flex-direction:column;gap:4px;
+  display:flex;flex-direction:column;gap:16px;
+  overflow-y:auto;
 }
 .investigation-nav__item{
   padding:10px 14px;border-radius:6px;
@@ -280,8 +294,9 @@ p{margin:0 0 1em}
   color:#ece6dc;white-space:pre-wrap;
   background:rgba(13,13,24,0.4);
   border:1px solid rgba(233,226,214,0.09);
-  border-radius:8px;padding:20px;
+  border-radius:8px;padding:32px 28px;
   overflow-y:auto;min-height:300px;max-height:60vh;
+  max-width:900px;
 }
 .investigation-modal__line{margin:0}
 .investigation-modal__timestamp{color:#6AA1B8;}
@@ -294,8 +309,10 @@ p{margin:0 0 1em}
 .agent--watson .investigation-modal__agent-label{color:#C49A6C}
 .agent--lestrade .investigation-modal__agent-label{color:#8A7DCC}
 .agent--mycroft .investigation-modal__agent-label{color:#A8B8C8}
-.investigation-metrics{
+.nav-metrics{
   display:flex;flex-direction:column;gap:16px;
+  border:1px solid var(--line);border-radius:12px;
+  padding:12px;background:rgba(14,14,18,0.6);font-size:11px;
 }
 .investigation-metrics__card{
   background:rgba(13,13,24,0.4);
@@ -312,7 +329,7 @@ p{margin:0 0 1em}
   background:rgba(13,13,24,0.4);
   border:1px solid rgba(233,226,214,0.09);
   border-radius:8px;opacity:0;transition:opacity .6s ease;
-  max-height:28vh;overflow:auto;
+  max-height:28vh;overflow:visible;
 }
 .sherlock-chat.show{opacity:1}
 .sherlock-chat__message{
@@ -349,19 +366,20 @@ p{margin:0 0 1em}
 .investigation-popup .btn{padding:8px 20px;border-radius:6px;cursor:pointer}
 .investigation-popup .btn--primary{background:#d9a441;color:#0a0a0d;font-weight:600}
 .investigation-popup .btn--ghost{background:transparent;border:1px solid #a9a49b;color:#ece6dc}
-@keyframes pulse-glow{
-  0%,100%{filter:blur(60px)}
-  50%{filter:blur(70px)}
-}
-
 @media (max-width:880px){
   .investigation-modal__content{grid-template-columns:1fr;gap:16px}
-  .investigation-nav{display:flex;flex-direction:row;flex-wrap:wrap}
+  .investigation-nav{display:flex;flex-direction:column;max-width:none}
   .investigation-nav__item{flex:1;text-align:center}
   .investigation-modal{padding:12px}
 }
 
 @media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:0.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:0.001ms !important;
+    scroll-behavior:auto !important;
+  }
   .card{transition:none}
   .board__links .link{transition:none;stroke-dashoffset:0 !important}
   .scrubber{transition:none}
