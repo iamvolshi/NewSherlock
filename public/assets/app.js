@@ -621,6 +621,27 @@ const FOOTER = `
   <div class="foot__meta">ARCHEPERSONA // WORKSPACE RECOVERY SYSTEM · Early access — No card to start · Live in minutes · Undo any change · Your own domain when you want it · © ArchePersona</div>
 </footer>`;
 
+// OCME-083: explicit hash-route reconciliation. Scrolls only; never re-renders the app.
+function routeFromHash(options = {}){
+  const raw = window.location.hash || '';
+  const hash = raw.replace(/^#/, '');
+  const behavior = options.behavior || 'smooth';
+
+  if(!hash || hash === 'top'){
+    window.scrollTo({ top: 0, behavior });
+    return;
+  }
+
+  if(hash === 'workspace=ingestion'){
+    const target = document.getElementById('drop-zone') || document.getElementById('dropZone') || document.getElementById('top');
+    if(target) target.scrollIntoView({ behavior, block: 'center' });
+    return;
+  }
+
+  const target = document.getElementById(hash);
+  if(target) target.scrollIntoView({ behavior, block: 'start' });
+}
+
 function render(){
   return HERO + PROBLEM + SYSTEM + RECOVERY + CAPABILITIES + ARCHIVE + PRINCIPLES + FAQ + ACCESS + FOOTER;
 }
@@ -661,7 +682,15 @@ function wire(){
   }
   if(wsBtn){
     wsBtn.disabled = !auth.currentUser;
-    wsBtn.addEventListener('click', ()=> location.hash='#workspace=ingestion');
+    wsBtn.addEventListener('click', (event)=>{
+      event.preventDefault();
+      const nextHash = '#workspace=ingestion';
+      if(window.location.hash === nextHash){
+        routeFromHash({ behavior: 'smooth' });
+      } else {
+        window.location.hash = nextHash;
+      }
+    });
   }
   if(typeof onAuthStateChanged === 'function' && auth){
     onAuthStateChanged(auth, async (user)=>{
@@ -736,6 +765,27 @@ function wire(){
     });
   });
   const firstPanel = document.querySelector('.rail__panel[data-stage="1"]'); if(firstPanel) firstPanel.style.display='block';
+
+  // OCME-083: honor the URL hash after the rendered targets exist
+  requestAnimationFrame(() => routeFromHash({ behavior: 'auto' }));
+
+  // Guard against duplicate listeners if wire() ever runs more than once
+  if(!window.__ocme083HashBound){
+    window.addEventListener('hashchange', () => routeFromHash({ behavior: 'smooth' }));
+    window.__ocme083HashBound = true;
+  }
+
+  // Same-hash CTA clicks must not no-op
+  document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+    anchor.addEventListener('click', (event)=>{
+      const href = anchor.getAttribute('href');
+      if(!href || href === '#') return;
+      if(window.location.hash === href){
+        event.preventDefault();
+        routeFromHash({ behavior: 'smooth' });
+      }
+    });
+  });
 
   runRecoveryTyping();
 }
