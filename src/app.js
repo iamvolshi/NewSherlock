@@ -70,6 +70,7 @@ async function handleFiles(files){
   const caseId = await ensureCase();
   const fd = new FormData();
   for(const f of files) fd.append('files', f);
+  stagedFiles.push(...files);
   try{
     await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
   }catch(e){}
@@ -249,7 +250,7 @@ function closeInvestigationModal(){
   // restore terminal to a usable idle state (start button must come back on reopen)
   const terminal = document.getElementById('investigationTerminal');
   if(terminal){
-    terminal.innerHTML = TERMINAL_IDLE_HTML;
+    terminal.innerHTML = hasStagedFiles() ? TERMINAL_IDLE_HTML : EMPTY_STATE_HTML;
     installStartButton(terminal);
   }
 }
@@ -310,11 +311,18 @@ function wireChat(){
 
 // OCME-082: run token cancels every pending timer the moment the modal closes
 let investigationRun = 0;
+let stagedFiles = [];
+const EMPTY_STATE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Add files first to begin reconstruction.</span></div><div class="investigation-modal__hint">Use Workspace to stage your files, then start the investigation.</div>';
+function hasStagedFiles(){ return Array.isArray(stagedFiles) && stagedFiles.length > 0; }
 
 const TERMINAL_IDLE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>';
 
 function installStartButton(terminal){
   if(!terminal || document.getElementById('startInvestigationFlowBtn')) return;
+  // OCME-094: zero-file guard — show empty-state instruction instead of a fake run
+  if(!hasStagedFiles()){
+    terminal.innerHTML = EMPTY_STATE_HTML;
+  }
   const startBtn = document.createElement('button');
   startBtn.id = 'startInvestigationFlowBtn';
   startBtn.className = 'btn btn--primary';
@@ -322,6 +330,11 @@ function installStartButton(terminal){
   startBtn.style.marginTop = '12px';
   terminal.appendChild(startBtn);
   startBtn.addEventListener('click', async ()=>{
+    if(!hasStagedFiles()){
+      terminal.innerHTML = EMPTY_STATE_HTML;
+      terminal.appendChild(startBtn);
+      return;
+    }
     startBtn.disabled = true;
     startBtn.textContent = 'Investigating…';
     await runInvestigationSequence();
@@ -474,7 +487,7 @@ async function runInvestigationSequence(){
 const HERO = `
 <header class="topbar">
   <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
-      <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Add your files →</button><span id="user-menu" class="user-menu" hidden></span></div>
+      <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Workspace</button><span id="user-menu" class="user-menu" hidden></span></div>
 </header>
   <section class="hero" id="top">
     <div class="hero__left">
