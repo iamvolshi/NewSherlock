@@ -15,9 +15,12 @@ classifiers = [
     "Private :: Do Not Upload",
 ]
 dependencies = [
-    "erie==0.1.0",
+    "erie @ git+ssh://git@github.com/ArchePersona/ERIE.git@54974468a4bad8f8d228222f3f36c3f279edc85a",
     "fastapi",
     "uvicorn",
+    "python-multipart",
+    "requests",
+    "firebase-admin",
 ]
 
 [project.scripts]

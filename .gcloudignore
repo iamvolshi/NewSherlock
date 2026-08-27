@@ -10,4 +10,5 @@ __pycache__
 seed/
 docs/
 tests/
+vendor/
 vendor/erie/src/erie/__pycache__
