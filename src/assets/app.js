@@ -474,7 +474,7 @@ async function runInvestigationSequence(){
 const HERO = `
 <header class="topbar">
   <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
-      <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Open workspace →</button><span id="user-menu" class="user-menu" hidden></span></div>
+      <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Add your files →</button><span id="user-menu" class="user-menu" hidden></span></div>
 </header>
   <section class="hero" id="top">
     <div class="hero__left">
@@ -485,7 +485,7 @@ const HERO = `
         <a class="btn btn--primary" href="#access">START RECOVERY</a>
         <a class="btn btn--ghost" href="#system">SEE HOW IT WORKS</a>
       </div>
-       <div class="drop-section" id="drop-zone">
+        <div class="drop-section" id="file-intake">
          <div id="dropZone" class="drop-card">
            <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
            <input id="fileInput" type="file" multiple hidden />
@@ -648,7 +648,7 @@ function routeFromHash(options = {}){
   }
 
   if(hash === 'workspace=ingestion'){
-    const target = document.getElementById('drop-zone') || document.getElementById('dropZone') || document.getElementById('top');
+    const target = document.getElementById('file-intake') || document.getElementById('dropZone') || document.getElementById('top');
     if(target) target.scrollIntoView({ behavior, block: 'center' });
     return;
   }
