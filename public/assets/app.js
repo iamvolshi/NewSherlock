@@ -220,21 +220,19 @@ return `
 }
 
 function openInvestigationModal(){
-  const existing = document.getElementById('investigationModal');
-  if(existing){
-    existing.style.display = 'flex';
+  let modal = document.getElementById('investigationModal');
+  if(!modal){
+    document.body.insertAdjacentHTML('beforeend', investigationModalHTML());
     document.body.style.overflow = 'hidden';
-    const btn0 = document.getElementById('startInvestigationBtn');
-    if(btn0) btn0.style.display = 'none';
-    return;
+    modal = document.getElementById('investigationModal');
+    wireInvestigation(modal);
   }
-  document.body.insertAdjacentHTML('beforeend', investigationModalHTML());
+  modal.style.display = 'flex';
   document.body.style.overflow = 'hidden';
-  const btn = document.getElementById('startInvestigationBtn');
-  if(btn) btn.style.display = 'none';
-  const modal = document.getElementById('investigationModal');
-  if(modal) modal.style.display = 'flex';
-  wireInvestigation(modal);
+  const btn0 = document.getElementById('startInvestigationBtn');
+  if(btn0) btn0.style.display = 'none';
+  // OCME-094: render body from staged state on every open (empty vs staged)
+  renderWorkspaceModalState();
 }
 
 function closeInvestigationModal(){
@@ -247,12 +245,8 @@ function closeInvestigationModal(){
   if(btn) btn.style.display = '';
   const popup = document.getElementById('investigationPopup');
   if(popup){ popup.style.left=''; popup.style.top=''; popup.style.transform=''; popup.classList.add('hidden'); }
-  // restore terminal to a usable idle state (start button must come back on reopen)
-  const terminal = document.getElementById('investigationTerminal');
-  if(terminal){
-    terminal.innerHTML = hasStagedFiles() ? TERMINAL_IDLE_HTML : EMPTY_STATE_HTML;
-    installStartButton(terminal);
-  }
+  // restore modal body to a usable state (empty or staged) so re-open is correct
+  renderWorkspaceModalState();
 }
 
 function closePopupOnly(){
@@ -312,17 +306,13 @@ function wireChat(){
 // OCME-082: run token cancels every pending timer the moment the modal closes
 let investigationRun = 0;
 let stagedFiles = [];
-const EMPTY_STATE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Add files first to begin reconstruction.</span></div><div class="investigation-modal__hint">Use Workspace to stage your files, then start the investigation.</div>';
+const EMPTY_STATE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Add files first to begin reconstruction.</span></div><div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div><button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
 function hasStagedFiles(){ return Array.isArray(stagedFiles) && stagedFiles.length > 0; }
 
 const TERMINAL_IDLE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>';
 
 function installStartButton(terminal){
   if(!terminal || document.getElementById('startInvestigationFlowBtn')) return;
-  // OCME-094: zero-file guard — show empty-state instruction instead of a fake run
-  if(!hasStagedFiles()){
-    terminal.innerHTML = EMPTY_STATE_HTML;
-  }
   const startBtn = document.createElement('button');
   startBtn.id = 'startInvestigationFlowBtn';
   startBtn.className = 'btn btn--primary';
@@ -330,21 +320,39 @@ function installStartButton(terminal){
   startBtn.style.marginTop = '12px';
   terminal.appendChild(startBtn);
   startBtn.addEventListener('click', async ()=>{
-    if(!hasStagedFiles()){
-      terminal.innerHTML = EMPTY_STATE_HTML;
-      terminal.appendChild(startBtn);
-      return;
-    }
     startBtn.disabled = true;
     startBtn.textContent = 'Investigating…';
     await runInvestigationSequence();
   });
 }
 
+// OCME-094: render the workspace modal body from current staged state.
+// Zero staged files -> stable empty-state with a path back to the lander intake.
+// Staged files -> show case/evidence/manifest status + the continue/start control.
+function renderWorkspaceModalState(){
+  const terminal = document.getElementById('investigationTerminal');
+  if(!terminal) return;
+  if(!hasStagedFiles()){
+    terminal.innerHTML = EMPTY_STATE_HTML;
+    const addBtn = document.getElementById('addFilesBtn');
+    if(addBtn) addBtn.addEventListener('click', ()=>{
+      closeInvestigationModal();
+      const intake = document.getElementById('file-intake') || document.getElementById('dropZone') || document.getElementById('top');
+      if(intake) intake.scrollIntoView({ behavior:'smooth', block:'center' });
+    });
+    return;
+  }
+  const names = stagedFiles.map(f=>escapeHtml(f.name)).join(', ');
+  terminal.innerHTML =
+    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">CASE: ' + escapeHtml(activeCaseId || 'pending') + '</span></div>' +
+    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">EVIDENCE: ' + stagedFiles.length + ' file(s) staged</span></div>' +
+    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">FILES: ' + names + '</span></div>' +
+    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">MANIFEST: ' + stagedFiles.length + ' item(s) built</span></div>';
+  installStartButton(terminal);
+}
+
 function wireInvestigation(modal){
   if(!modal) return;
-
-  installStartButton(document.getElementById('investigationTerminal'));
 
   const navItems = modal.querySelectorAll('.investigation-nav__item');
   navItems.forEach(item=>{
@@ -661,8 +669,7 @@ function routeFromHash(options = {}){
   }
 
   if(hash === 'workspace=ingestion'){
-    const target = document.getElementById('file-intake') || document.getElementById('dropZone') || document.getElementById('top');
-    if(target) target.scrollIntoView({ behavior, block: 'center' });
+    openInvestigationModal();
     return;
   }
 
@@ -709,14 +716,11 @@ function wire(){
     });
   }
   if(wsBtn){
-    wsBtn.disabled = !auth.currentUser;
     wsBtn.addEventListener('click', (event)=>{
       event.preventDefault();
-      const nextHash = '#workspace=ingestion';
-      if(window.location.hash === nextHash){
-        routeFromHash({ behavior: 'smooth' });
-      } else {
-        window.location.hash = nextHash;
+      openInvestigationModal();
+      if(window.location.hash !== '#workspace=ingestion'){
+        history.pushState('', document.title, '#workspace=ingestion');
       }
     });
   }
@@ -751,7 +755,6 @@ function wire(){
         userMenu.hidden = true;
         userMenu.innerHTML = '';
       }
-      if(wsBtn) wsBtn.disabled = !signedIn;
     });
   }
   if(userMenu){
