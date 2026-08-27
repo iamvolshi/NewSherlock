@@ -1,0 +1,44 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    id: build-backend
+    entrypoint: bash
+    secretEnv:
+      - ERIE_SSH_KEY
+    args:
+      - -lc
+      - |
+        set -euo pipefail
+
+        mkdir -p /root/.ssh
+        printf "%s" "$$ERIE_SSH_KEY" > /root/.ssh/id_ed25519
+        chmod 600 /root/.ssh/id_ed25519
+        ssh-keyscan github.com >> /root/.ssh/known_hosts
+
+        DOCKER_BUILDKIT=1 docker build \
+          --ssh default=/root/.ssh/id_ed25519 \
+          -t us-central1-docker.pkg.dev/$PROJECT_ID/newsherlock-api/newsherlock-api-v1-0-0:$COMMIT_SHA \
+          .
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: deploy-backend
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - newsherlock-api-v1-0-0
+      - --image
+      - us-central1-docker.pkg.dev/$PROJECT_ID/newsherlock-api/newsherlock-api-v1-0-0:$COMMIT_SHA
+      - --region
+      - us-central1
+      - --platform
+      - managed
+      - --project
+      - $PROJECT_ID
+
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/newsherlock-api/newsherlock-api-v1-0-0:$COMMIT_SHA
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/$PROJECT_ID/secrets/ERIE_SSH_KEY/versions/latest
+      env: ERIE_SSH_KEY
