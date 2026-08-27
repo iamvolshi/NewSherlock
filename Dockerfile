@@ -7,6 +7,11 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git openssh-client \
  && rm -rf /var/lib/apt/lists/*
 
+# Populate GitHub host key inside the image so the ERIE git+ssh clone during
+# the pip install step (which receives only the deploy key via BuildKit SSH
+# mount) can verify the host without an interactive prompt.
+RUN mkdir -p /root/.ssh && ssh-keyscan github.com >> /root/.ssh/known_hosts
+
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
 

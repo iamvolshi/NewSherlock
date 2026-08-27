@@ -18,6 +18,10 @@ steps:
           --ssh default=/root/.ssh/id_ed25519 \
           -t us-central1-docker.pkg.dev/$PROJECT_ID/newsherlock-api/newsherlock-api-v1-0-0:$COMMIT_SHA \
           .
+        # Push here (not via the post-step `images:` list) so the deploy step
+        # below can pull it — Cloud Build only pushes `images:` after all steps
+        # succeed, which would never happen since deploy needs the image first.
+        docker push us-central1-docker.pkg.dev/$PROJECT_ID/newsherlock-api/newsherlock-api-v1-0-0:$COMMIT_SHA
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     id: deploy-backend
@@ -34,9 +38,6 @@ steps:
       - managed
       - --project
       - $PROJECT_ID
-
-images:
-  - us-central1-docker.pkg.dev/$PROJECT_ID/newsherlock-api/newsherlock-api-v1-0-0:$COMMIT_SHA
 
 availableSecrets:
   secretManager:
