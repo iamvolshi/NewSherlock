@@ -344,7 +344,22 @@ function wireInvestigation(modal){
 
   document.getElementById('closeInvestigationModal')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('closeInvestigationPopup')?.addEventListener('click', closePopupOnly);
-  document.getElementById('backToFirstPageBtn')?.addEventListener('click', closeInvestigationModal);
+  document.getElementById('backToFirstPageBtn')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    // OCME-091: "Back to Start" must return to the landing top, not just close
+    // the modal. Close any open investigation first, clear the route hash, then
+    // reconcile through the existing hash router so the viewport returns to top
+    // and no stale modal/hash state remains.
+    if (typeof closeInvestigationModal === 'function') closeInvestigationModal();
+    if (window.location.hash) {
+      history.pushState('', document.title, window.location.pathname + window.location.search);
+    }
+    if (typeof routeFromHash === 'function') {
+      requestAnimationFrame(() => routeFromHash({ behavior: 'auto' }));
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
   document.getElementById('exportReportBtn')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('viewChambersBtn')?.addEventListener('click', closePopupOnly);
   makePopupDraggable();
