@@ -244,7 +244,7 @@ p{margin:0 0 1em}
  }
 
 /* === OCME-066: Investigation Modal CSS === */
-.investigation-modal{display:none;position:fixed;inset:0;z-index:1000;overflow:auto;align-items:center;justify-content:center;}
+.investigation-modal{display:none;position:fixed;inset:0;z-index:1000;background:rgba(8,8,11,0.85);backdrop-filter:blur(6px);overflow:auto;align-items:center;justify-content:center;padding:24px;}
 .investigation-modal__close{
   position:absolute;top:14px;right:14px;z-index:5;
   width:32px;height:32px;border-radius:999px;
@@ -274,6 +274,11 @@ p{margin:0 0 1em}
   display:grid;grid-template-columns:240px 1fr;
   gap:24px;max-width:1400px;width:100%;
   height:auto;max-height:90vh;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:28px;
+  box-shadow:0 30px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(236,230,220,0.06);
 }
 .investigation-nav{
   display:flex;flex-direction:column;gap:16px;
