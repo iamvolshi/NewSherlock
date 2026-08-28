@@ -307,6 +307,8 @@ p{margin:0 0 1em}
 .investigation-modal__timestamp{color:#6AA1B8;}
 .investigation-modal__agent-label{display:inline-block;min-width:80px;font-weight:600;text-transform:uppercase;font-size:12px;}
 .investigation-modal__message{margin-left:8px}
+.investigation-modal__pending{color:#E9A35A;font-style:italic;font-size:11px;margin-left:6px}
+.investigation-modal__error{color:#E94A3B;font-style:italic;font-size:11px;margin-left:6px}
 .agent--system .investigation-modal__agent-label{color:#9AA0A6}
 .agent--sherlock .investigation-modal__agent-label{color:#2CE5FF}
 .agent--wiggins .investigation-modal__agent-label{color:#E9A35A}

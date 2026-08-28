@@ -81,19 +81,49 @@ function stageTimeline(rows){
 }
 
 async function handleFiles(files){
-  const caseId = await ensureCase();
-  const fd = new FormData();
-  for(const f of files) fd.append('files', f);
-  stagedFiles.push(...files);
+  const incoming = Array.from(files || []);
+  if(!incoming.length) return;
+
+  // Local-first staging: files appear immediately regardless of backend
+  for(const f of incoming) stagedFiles.push(f);
+
+  // Update case state to pending if no active case
+  if(!activeCaseId){
+    caseState.status = 'pending';
+    caseState.error = null;
+  } else {
+    caseState.status = 'ready';
+    caseState.id = activeCaseId;
+    caseState.error = null;
+  }
+
+  // Immediately reflect local staged state in UI
+  renderWorkspaceModalState();
+
   try{
-    await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
-  }catch(e){}
-  stageTimeline([
-    { label:'CASE CREATED', value: caseId },
-    { label:'EVIDENCE RECEIVED', value: `${files.length} file(s)` },
-    { label:'EVIDENCE REGISTERED', value: files[0]?.name || 'file' },
-    { label:'MANIFEST BUILT', value: `${files.length} item(s)` },
-  ]);
+    const caseId = await ensureCase();
+    caseState.status = 'ready';
+    caseState.id = caseId;
+    caseState.error = null;
+
+    const fd = new FormData();
+    for(const f of incoming) fd.append('files', f);
+    try{
+      await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
+    }catch(e){}
+
+    stageTimeline([
+      { label:'CASE CREATED', value: caseId },
+      { label:'EVIDENCE RECEIVED', value: `${incoming.length} file(s)` },
+      { label:'EVIDENCE REGISTERED', value: incoming[0]?.name || 'file' },
+      { label:'MANIFEST BUILT', value: `${incoming.length} item(s)` },
+    ]);
+  }catch(err){
+    caseState.status = 'failed';
+    caseState.error = err?.message || 'Case creation failed. Files remain staged locally.';
+    // Keep staged files; UI will show error state
+    renderWorkspaceModalState();
+  }
 }
 
 const PHASES = [
@@ -320,6 +350,7 @@ function wireChat(){
 // OCME-082: run token cancels every pending timer the moment the modal closes
 let investigationRun = 0;
 let stagedFiles = [];
+let caseState = { status: 'idle', id: null, error: null };
 const EMPTY_STATE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Add files first to begin reconstruction.</span></div><div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div><button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
 function hasStagedFiles(){ return Array.isArray(stagedFiles) && stagedFiles.length > 0; }
 
@@ -357,11 +388,17 @@ function renderWorkspaceModalState(){
     return;
   }
   const names = stagedFiles.map(f=>escapeHtml(f.name)).join(', ');
+  let caseLine = 'CASE: ' + escapeHtml(activeCaseId || 'pending');
+  if(caseState.status === 'pending'){
+    caseLine += ' <span class="investigation-modal__pending">(creating case…)</span>';
+  } else if(caseState.status === 'failed'){
+    caseLine += ' <span class="investigation-modal__error">(failed: ' + escapeHtml(caseState.error) + ')</span>';
+  }
   terminal.innerHTML =
-    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">CASE: ' + escapeHtml(activeCaseId || 'pending') + '</span></div>' +
+    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">' + caseLine + '</span></div>' +
     '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">EVIDENCE: ' + stagedFiles.length + ' file(s) staged</span></div>' +
     '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">FILES: ' + names + '</span></div>' +
-    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">MANIFEST: ' + stagedFiles.length + ' item(s) built</span></div>';
+    '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">MANIFEST: ' + (caseState.status === 'ready' ? stagedFiles.length + ' item(s) built' : 'pending') + '</span></div>';
   installStartButton(terminal);
 }
 
