@@ -36,6 +36,7 @@ steps:
       - us-central1
       - --platform
       - managed
+      - --allow-unauthenticated
       - --project
       - $PROJECT_ID
 
