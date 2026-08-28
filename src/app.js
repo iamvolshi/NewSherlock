@@ -244,7 +244,6 @@ return `
   <div class="investigation-modal__content">
     <div class="investigation-nav">
       ${navHTML}
-      <button class="btn btn--ghost" id="backToFirstPageBtn">← Back to Start</button>
     </div>
     <div class="investigation-terminal" id="investigationTerminal">
       <div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>
@@ -416,22 +415,6 @@ function wireInvestigation(modal){
 
   document.getElementById('closeInvestigationModal')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('closeInvestigationPopup')?.addEventListener('click', closePopupOnly);
-  document.getElementById('backToFirstPageBtn')?.addEventListener('click', (event) => {
-    event.preventDefault();
-    // OCME-091: "Back to Start" must return to the landing top, not just close
-    // the modal. Close any open investigation first, clear the route hash, then
-    // reconcile through the existing hash router so the viewport returns to top
-    // and no stale modal/hash state remains.
-    if (typeof closeInvestigationModal === 'function') closeInvestigationModal();
-    if (window.location.hash) {
-      history.pushState('', document.title, window.location.pathname + window.location.search);
-    }
-    if (typeof routeFromHash === 'function') {
-      requestAnimationFrame(() => routeFromHash({ behavior: 'auto' }));
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  });
   document.getElementById('exportReportBtn')?.addEventListener('click', closeInvestigationModal);
   document.getElementById('viewChambersBtn')?.addEventListener('click', closePopupOnly);
   makePopupDraggable();
