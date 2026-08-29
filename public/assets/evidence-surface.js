@@ -1,39 +1,17 @@
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const NEUTRAL_STEPS = {
-  WIGGINS: {
-    stamp: '01:00', agent: 'wiggins', label: 'WIGGINS',
-    message: 'Gathering provided material — indexing uploaded files',
-    what: 'What it is: gathering evidence from the current case. What it is for: surfacing relevant artifacts before modeling.'
-  },
-  ERIE: {
-    stamp: '02:00', agent: 'erie', label: 'ERIE',
-    message: 'Building deterministic semantic model — grounding claims to provided evidence',
-    what: 'What it is: structuring evidence into a deterministic model. What it is for: anchoring every claim to evidence from this case.'
-  },
-  WATSON: {
-    stamp: '03:00', agent: 'watson', label: 'WATSON',
-    message: 'Connecting related evidence — mapping references across the case',
-    what: 'What it is: reasoning across the evidence graph. What it is for: revealing how provided artifacts relate to each other.'
-  },
-  LESTRADE: {
-    stamp: '04:00', agent: 'lestrade', label: 'LESTRADE',
-    message: 'Evaluating support — checking claims against available evidence',
-    what: 'What it is: assessing whether a claim is supported. What it is for: keeping unsupported conclusions out of the answer.'
-  },
-  MYCROFT: {
-    stamp: '05:00', agent: 'mycroft', label: 'MYCROFT',
-    message: 'Orchestrating case board — directing attention to the strongest evidence trail',
-    what: 'What it is: synthesizing the case board. What it is for: focusing the investigation on the highest-value path.'
-  },
-  SHERLOCK: {
-    stamp: '06:00', agent: 'sherlock', label: 'SHERLOCK',
-    message: 'Investigation ready — ask what you want reconstructed',
-    what: 'What it is: opening the case-bound question path. What it is for: answering only from current case evidence.'
-  }
-};
+const NEUTRAL_STEPS = [
+  ['01:00', 'wiggins', 'WIGGINS', 'Gathering provided material — indexing uploaded files', 'What it is: gathering evidence from the current case. What it is for: surfacing relevant artifacts before modeling.'],
+  ['02:00', 'erie', 'ERIE', 'Building deterministic semantic model — grounding claims to provided evidence', 'What it is: structuring evidence into a deterministic model. What it is for: anchoring every claim to evidence from this case.'],
+  ['03:00', 'watson', 'WATSON', 'Connecting related evidence — mapping references across the case', 'What it is: reasoning across the evidence graph. What it is for: revealing how provided artifacts relate to each other.'],
+  ['04:00', 'lestrade', 'LESTRADE', 'Evaluating support — checking claims against available evidence', 'What it is: assessing whether a claim is supported. What it is for: keeping unsupported conclusions out of the answer.'],
+  ['05:00', 'mycroft', 'MYCROFT', 'Orchestrating case board — directing attention to the strongest evidence trail', 'What it is: synthesizing the case board. What it is for: focusing the investigation on the highest-value path.'],
+  ['06:00', 'sherlock', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed', 'What it is: opening the case-bound question path. What it is for: answering only from current case evidence.']
+];
 
-const FAKE_SEQUENCE_RE = /Spec v3|licensing call|licensing chain|Confidence 87|found 247 emails|Export\.zip|hidden threads|pulling text to find decisions/i;
+const STEP_BY_LABEL = Object.fromEntries(NEUTRAL_STEPS.map(step => [step[2], step]));
+const FAKE_SEQUENCE_RE = /Spec\s+v3|licensing\s+call|licensing\s+chain|Confidence\s+87|found\s+247\s+emails|Export\.zip|hidden\s+threads|pulling\s+text\s+to\s+find\s+decisions/i;
+const FAKE_CHAT_RE = /found\s+3\s+related\s+threads|Opening\s+Chambers|Confidence\s+87|Spec\s+v3|licensing\s+call\s+from\s+March/i;
 
 function ensureEvidenceSurfaceStyles(){
   if(document.getElementById('sherlockEvidenceSurfaceStyles')) return;
@@ -45,29 +23,41 @@ function ensureEvidenceSurfaceStyles(){
       flex-direction:column !important;
       overflow:hidden !important;
       min-height:0 !important;
+      height:100% !important;
     }
-    #sherlockInvestigationLog{
-      flex:1 1 auto;
-      min-height:0;
-      overflow-y:auto;
-      padding-right:8px;
+    #sherlockAgentTerminal{
+      flex:0 0 42% !important;
+      min-height:120px !important;
+      max-height:42% !important;
+      overflow-y:auto !important;
+      padding-right:8px !important;
+      border-bottom:1px solid rgba(255,255,255,0.08) !important;
+      margin-bottom:14px !important;
+      padding-bottom:12px !important;
     }
     .sherlock-chat{
-      flex:0 0 auto !important;
-      margin-top:14px !important;
-      max-height:42vh;
+      flex:1 1 auto !important;
+      min-height:0 !important;
+      max-height:none !important;
+      display:flex !important;
+      flex-direction:column !important;
+      overflow:hidden !important;
+      margin-top:0 !important;
     }
     .sherlock-chat__messages{
-      max-height:28vh;
-      overflow-y:auto;
-      min-height:86px;
+      flex:1 1 auto !important;
+      min-height:0 !important;
+      max-height:none !important;
+      overflow-y:auto !important;
+      padding-right:8px !important;
     }
     .sherlock-input-row{
       flex:0 0 auto !important;
-      position:relative;
-      z-index:2;
-      background:rgba(7,8,13,0.98);
-      padding-top:10px;
+      position:relative !important;
+      z-index:3 !important;
+      background:rgba(7,8,13,0.98) !important;
+      padding-top:10px !important;
+      margin-top:10px !important;
     }
     .sherlock-evidence-surface{
       border:1px solid rgba(217,164,65,0.22);
@@ -81,18 +71,7 @@ function ensureEvidenceSurfaceStyles(){
       max-height:180px;
       overflow:auto;
     }
-    .sherlock-evidence-surface__head{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      color:var(--text,#f4efe5);
-      font-weight:600;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-      font-size:11px;
-      margin-bottom:8px;
-    }
+    .sherlock-evidence-surface__head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text,#f4efe5);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:11px;margin-bottom:8px;}
     .sherlock-evidence-surface__status{color:var(--accent,#d9a441);white-space:nowrap;}
     .sherlock-evidence-surface__section{margin-top:8px;}
     .sherlock-evidence-surface__label{color:var(--text,#f4efe5);display:block;margin-bottom:4px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;}
@@ -143,30 +122,13 @@ function renderEvidenceSurface(messages, payload){
   const provenance = payload?.provenance && typeof payload.provenance === 'object' ? payload.provenance : null;
   const provenanceAvailable = provenance && provenance.available !== false;
   const provenanceReason = provenance && provenance.reason ? String(provenance.reason) : '';
-
   const surface = document.createElement('div');
   surface.className = 'sherlock-evidence-surface';
   surface.innerHTML = `
-    <div class="sherlock-evidence-surface__head">
-      <span>Evidence Surface</span>
-      <span class="sherlock-evidence-surface__status">${escapeHtml(payload?.status || 'UNKNOWN')}</span>
-    </div>
-    <div class="sherlock-evidence-surface__section">
-      <span class="sherlock-evidence-surface__label">Supporting refs</span>
-      ${refs.length
-        ? `<div class="sherlock-evidence-surface__chips">${refs.map(ref=>`<span class="sherlock-evidence-surface__chip">${escapeHtml(ref)}</span>`).join('')}</div>`
-        : '<div class="sherlock-evidence-surface__empty">No supporting refs returned.</div>'}
-    </div>
-    <div class="sherlock-evidence-surface__section">
-      <span class="sherlock-evidence-surface__label">Claims</span>
-      ${claims.length
-        ? claims.map(claim=>`<div class="sherlock-evidence-surface__claim">${escapeHtml(typeof claim === 'string' ? claim : JSON.stringify(claim))}</div>`).join('')
-        : '<div class="sherlock-evidence-surface__empty">No claims returned.</div>'}
-    </div>
-    <div class="sherlock-evidence-surface__section">
-      <span class="sherlock-evidence-surface__label">Provenance</span>
-      <div>${provenanceAvailable ? 'available' : 'not available'}${provenanceReason ? ` — ${escapeHtml(provenanceReason)}` : ''}</div>
-    </div>
+    <div class="sherlock-evidence-surface__head"><span>Evidence Surface</span><span class="sherlock-evidence-surface__status">${escapeHtml(payload?.status || 'UNKNOWN')}</span></div>
+    <div class="sherlock-evidence-surface__section"><span class="sherlock-evidence-surface__label">Supporting refs</span>${refs.length ? `<div class="sherlock-evidence-surface__chips">${refs.map(ref=>`<span class="sherlock-evidence-surface__chip">${escapeHtml(ref)}</span>`).join('')}</div>` : '<div class="sherlock-evidence-surface__empty">No supporting refs returned.</div>'}</div>
+    <div class="sherlock-evidence-surface__section"><span class="sherlock-evidence-surface__label">Claims</span>${claims.length ? claims.map(claim=>`<div class="sherlock-evidence-surface__claim">${escapeHtml(typeof claim === 'string' ? claim : JSON.stringify(claim))}</div>`).join('') : '<div class="sherlock-evidence-surface__empty">No claims returned.</div>'}</div>
+    <div class="sherlock-evidence-surface__section"><span class="sherlock-evidence-surface__label">Provenance</span><div>${provenanceAvailable ? 'available' : 'not available'}${provenanceReason ? ` — ${escapeHtml(provenanceReason)}` : ''}</div></div>
   `;
   messages.appendChild(surface);
   messages.scrollTop = messages.scrollHeight;
@@ -176,7 +138,6 @@ async function handleSherlockSend(event){
   const sendTarget = event.target?.closest?.('#sherlockSendBtn');
   const enterTarget = event.type === 'keydown' && event.key === 'Enter' && event.target?.id === 'sherlockInput';
   if(!sendTarget && !enterTarget) return;
-
   event.preventDefault();
   event.stopPropagation();
   if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
@@ -184,7 +145,6 @@ async function handleSherlockSend(event){
   const input = document.getElementById('sherlockInput');
   const messages = document.getElementById('sherlockMessages');
   if(!input || !messages) return;
-
   const question = input.value.trim();
   if(!question) return;
 
@@ -201,13 +161,9 @@ async function handleSherlockSend(event){
   try{
     const payload = await askCase(caseId, question);
     if(loading.parentNode) loading.parentNode.removeChild(loading);
-
     const backendAnswer = String(payload?.answer || '').trim();
     const supported = payload?.status !== 'NO_SUPPORT';
-    const answer = supported && backendAnswer
-      ? backendAnswer
-      : (backendAnswer || 'I do not have enough evidence in this case to support an answer yet.');
-
+    const answer = supported && backendAnswer ? backendAnswer : (backendAnswer || 'I do not have enough evidence in this case to support an answer yet.');
     appendLine(messages, 'sherlock-chat__msg', `SHERLOCK: ${answer}`);
     renderEvidenceSurface(messages, payload);
   }catch(err){
@@ -228,8 +184,8 @@ function appendInvestigationLine(container, stamp, agent, label, message, what){
 
 function getStepForLine(line){
   const text = line.textContent || '';
-  for(const key of Object.keys(NEUTRAL_STEPS)){
-    if(text.includes(key)) return NEUTRAL_STEPS[key];
+  for(const [stamp, agent, label, message, what] of NEUTRAL_STEPS){
+    if(text.includes(label)) return [stamp, agent, label, message, what];
   }
   return null;
 }
@@ -240,51 +196,65 @@ function neutralizeFakeLine(line){
   if(!FAKE_SEQUENCE_RE.test(text)) return;
   const step = getStepForLine(line);
   if(!step){ line.remove(); return; }
+  const [stamp, agent, label, message, what] = step;
   line.dataset.sherlockNeutralized = '1';
-  line.innerHTML = `<span class="investigation-modal__timestamp">${escapeHtml(step.stamp)}</span> <span class="agent--${escapeHtml(step.agent)} investigation-modal__agent-label">${escapeHtml(step.label)}</span><span class="investigation-modal__message">${escapeHtml(step.message)}</span><span class="investigation-modal__what" style="display:block;margin-top:4px;color:#a9a49b;font-size:11px;">${escapeHtml(step.what)}</span>`;
+  line.innerHTML = `<span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span><span class="investigation-modal__what" style="display:block;margin-top:4px;color:#a9a49b;font-size:11px;">${escapeHtml(what)}</span>`;
 }
 
-function ensureStaticChatLayout(){
+function removeFakeChatMessages(root){
+  root.querySelectorAll('.sherlock-chat__msg, .sherlock-chat__message').forEach(node=>{
+    if(FAKE_CHAT_RE.test(node.textContent || '')) node.remove();
+  });
+}
+
+function ensureSplitPanes(){
   ensureEvidenceSurfaceStyles();
   const terminal = document.getElementById('investigationTerminal');
-  if(!terminal) return;
+  if(!terminal) return null;
 
-  let log = document.getElementById('sherlockInvestigationLog');
-  if(!log){
-    log = document.createElement('div');
-    log.id = 'sherlockInvestigationLog';
-    const children = Array.from(terminal.childNodes);
-    for(const child of children){
-      if(child.nodeType === 1 && child.id === 'sherlockChat') continue;
-      log.appendChild(child);
+  let agentPane = document.getElementById('sherlockAgentTerminal');
+  if(!agentPane){
+    agentPane = document.createElement('div');
+    agentPane.id = 'sherlockAgentTerminal';
+    terminal.insertBefore(agentPane, terminal.firstChild);
+  }
+
+  let chat = document.getElementById('sherlockChat') || terminal.querySelector('.sherlock-chat');
+  if(chat){
+    chat.id = 'sherlockChat';
+  }
+
+  const children = Array.from(terminal.childNodes);
+  for(const child of children){
+    if(child === agentPane || child === chat) continue;
+    if(child.nodeType !== 1){ agentPane.appendChild(child); continue; }
+    const el = child;
+    if(el.classList.contains('sherlock-chat')){
+      chat = el;
+      chat.id = 'sherlockChat';
+      continue;
     }
-    terminal.insertBefore(log, terminal.firstChild);
+    agentPane.appendChild(el);
   }
 
-  const chat = document.getElementById('sherlockChat') || terminal.querySelector('.sherlock-chat');
-  if(chat && chat.parentElement !== terminal){
-    terminal.appendChild(chat);
-  }
-  if(chat && chat.previousElementSibling !== log){
-    terminal.appendChild(chat);
-  }
+  if(chat && chat.parentElement !== terminal) terminal.appendChild(chat);
+  if(chat && chat !== terminal.lastElementChild) terminal.appendChild(chat);
 
-  for(const node of Array.from(terminal.childNodes)){
-    if(node === log || node === chat) continue;
-    log.appendChild(node);
-  }
-
-  log.querySelectorAll('.investigation-modal__line').forEach(neutralizeFakeLine);
+  agentPane.querySelectorAll('.investigation-modal__line').forEach(neutralizeFakeLine);
+  if(chat) removeFakeChatMessages(chat);
+  return { terminal, agentPane, chat };
 }
 
-function ensureChat(terminal){
-  let chat = document.getElementById('sherlockChat') || document.querySelector('.sherlock-chat');
+function ensureChat(){
+  const parts = ensureSplitPanes();
+  if(!parts) return null;
+  let { terminal, chat } = parts;
   if(chat){
     chat.id = 'sherlockChat';
     terminal.appendChild(chat);
-    ensureStaticChatLayout();
     const input = document.getElementById('sherlockInput');
     if(input) input.focus();
+    ensureSplitPanes();
     return chat;
   }
   chat = document.createElement('div');
@@ -300,7 +270,7 @@ function ensureChat(terminal){
     </div>
   `;
   terminal.appendChild(chat);
-  ensureStaticChatLayout();
+  ensureSplitPanes();
   const input = document.getElementById('sherlockInput');
   if(input) setTimeout(()=>input.focus(), 50);
   return chat;
@@ -309,49 +279,41 @@ function ensureChat(terminal){
 async function handleNeutralInvestigationStart(event){
   const startTarget = event.target?.closest?.('#startInvestigationFlowBtn');
   if(!startTarget) return;
-
   event.preventDefault();
   event.stopPropagation();
   if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
 
-  const terminal = document.getElementById('investigationTerminal');
-  if(!terminal) return;
-  ensureStaticChatLayout();
-  const log = document.getElementById('sherlockInvestigationLog') || terminal;
-
+  const parts = ensureSplitPanes();
+  if(!parts) return;
+  const { agentPane } = parts;
   startTarget.disabled = true;
   startTarget.textContent = 'Investigating…';
   startTarget.style.display = 'none';
 
-  for(const step of Object.values(NEUTRAL_STEPS)){
-    if(step.label === 'SHERLOCK') continue;
-    appendInvestigationLine(log, step.stamp, step.agent, step.label, step.message, step.what);
+  for(const step of NEUTRAL_STEPS){
+    if(step[2] === 'SHERLOCK') continue;
+    appendInvestigationLine(agentPane, ...step);
     await new Promise(resolve=>setTimeout(resolve, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250));
   }
-  const sherlock = NEUTRAL_STEPS.SHERLOCK;
-  appendInvestigationLine(log, sherlock.stamp, sherlock.agent, sherlock.label, sherlock.message, sherlock.what);
-  ensureChat(terminal);
+  appendInvestigationLine(agentPane, ...NEUTRAL_STEPS[NEUTRAL_STEPS.length - 1]);
+  ensureChat();
 }
 
-function scrubWorkspace(){
-  ensureStaticChatLayout();
-  document.querySelectorAll('.investigation-modal__line').forEach(neutralizeFakeLine);
-  document.querySelectorAll('[id^="metric-"]').forEach(el=>{
-    if(el.id === 'metric-confidence' && el.textContent === '87%') el.textContent = '0%';
+function observeWorkspace(){
+  const terminal = document.getElementById('investigationTerminal');
+  if(!terminal) return;
+  ensureSplitPanes();
+  if(terminal.dataset.sherlockSplitObserver === '1') return;
+  terminal.dataset.sherlockSplitObserver = '1';
+  const observer = new MutationObserver(()=>{
+    ensureSplitPanes();
+    ensureChat();
   });
-}
-
-let observerStarted = false;
-function startWorkspaceObserver(){
-  if(observerStarted) return;
-  observerStarted = true;
-  const observer = new MutationObserver(()=>scrubWorkspace());
-  observer.observe(document.documentElement, { childList:true, subtree:true, characterData:true });
-  setInterval(scrubWorkspace, 350);
-  scrubWorkspace();
+  observer.observe(terminal, { childList:true, subtree:true, characterData:true });
 }
 
 document.addEventListener('click', handleNeutralInvestigationStart, true);
 document.addEventListener('click', handleSherlockSend, true);
 document.addEventListener('keydown', handleSherlockSend, true);
-startWorkspaceObserver();
+setInterval(observeWorkspace, 250);
+setInterval(()=>{ ensureSplitPanes(); }, 500);
