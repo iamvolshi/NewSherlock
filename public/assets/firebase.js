@@ -1,13 +1,12 @@
-// Firebase client config for the sherlock-xprize web app (sherlock-ui).
-// Sourced from `firebase apps:sdkconfig web 1:621733676533:web:ba4f26ca934952c85fccbc --project=sherlock-xprize`.
+// Firebase client config for the sherlock-fire web app (sherlock-ui).
+// Sourced from `firebase apps:sdkconfig web 1:17366315610:web:b7d596fff4726007219e63 --project=sherlock-fire`.
 export const firebaseConfig = {
-  apiKey: "AIzaSyAMOIqIApDlKMSjk5HH9Jj9wnzVNqdgIuM",
-  authDomain: "sherlock-xprize.firebaseapp.com",
-  projectId: "sherlock-xprize",
-  storageBucket: "sherlock-xprize.firebasestorage.app",
-  messagingSenderId: "621733676533",
-  appId: "1:621733676533:web:ba4f26ca934952c85fccbc",
-  measurementId: "G-BV8KQVQRLQ"
+  apiKey: "AIzaSyAYWwfLG5C7ITLNrnaidUz4nVXeZe4hoqk",
+  authDomain: "sherlock-fire.firebaseapp.com",
+  projectId: "sherlock-fire",
+  storageBucket: "sherlock-fire.firebasestorage.app",
+  messagingSenderId: "17366315610",
+  appId: "1:17366315610:web:b7d596fff4726007219e63"
 };
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
