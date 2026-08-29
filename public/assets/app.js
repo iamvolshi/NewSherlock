@@ -326,16 +326,16 @@ function makePopupDraggable(){
 
 function sendSherlockMessage(){
   const input = document.getElementById('sherlockInput');
-  const chat = document.getElementById('sherlockChat');
-  if(!input||!chat) return;
+  const messages = document.getElementById('sherlockMessages');
+  if(!input||!messages) return;
   const text=input.value.trim(); if(!text) return;
-  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${text}</span>`; chat.appendChild(userLine);
+  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${text}</span>`; messages.appendChild(userLine);
   input.value='';
   setTimeout(()=>{
     const reply=document.createElement('div'); reply.className='sherlock-chat__msg';
     let resp="Got it — I found 3 related threads. The licensing call from March links to Spec v3 and the thread summary. Want me to open Chambers?";
     if(text.toLowerCase().includes('yes')) resp="Opening Chambers — Spec v3 → licensing call → thread summary chain ready. Confidence 87%.";
-    reply.textContent='SHERLOCK: '+resp; chat.appendChild(reply); chat.scrollTop=chat.scrollHeight;
+    reply.textContent='SHERLOCK: '+resp; messages.appendChild(reply); messages.scrollTop=messages.scrollHeight;
   },600);
 }
 
@@ -450,7 +450,7 @@ async function runInvestigationSequence(){
     if(!alive()) return;
     const chat = document.createElement('div');
     chat.className = 'sherlock-chat show';
-    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
+    chat.innerHTML = `<div class="sherlock-chat__messages" id="sherlockMessages"><div class="sherlock-chat__message">SHERLOCK: Hello. I’m SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you’re trying to recover — a conversation, document, decision, file, or idea — and I’ll reconstruct the trail from the evidence you provide.</div></div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
     terminal.appendChild(chat);
     wireChat();
     const popup = document.getElementById('investigationPopup');
@@ -502,7 +502,9 @@ async function runInvestigationSequence(){
         chat.className = 'sherlock-chat';
         chat.id = 'sherlockChat';
         chat.innerHTML = `
-          <div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div>
+          <div class="sherlock-chat__messages" id="sherlockMessages">
+            <div class="sherlock-chat__message">SHERLOCK: Hello. I’m SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you’re trying to recover — a conversation, document, decision, file, or idea — and I’ll reconstruct the trail from the evidence you provide.</div>
+          </div>
           <div class="sherlock-input-row" id="sherlockInputRow">
             <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
             <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>

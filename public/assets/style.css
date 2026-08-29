@@ -336,15 +336,16 @@ p{margin:0 0 1em}
   background:rgba(13,13,24,0.4);
   border:1px solid rgba(233,226,214,0.09);
   border-radius:8px;opacity:0;transition:opacity .6s ease;
-  max-height:28vh;overflow:visible;
+  max-height:28vh;display:flex;flex-direction:column;
 }
+.sherlock-chat__messages{flex:1 1 auto;min-height:0;overflow-y:auto;}
 .sherlock-chat.show{opacity:1}
 .sherlock-chat__message{
   color:#2CE5FF;font-family:var(--mono);font-size:13px;line-height:1.6;
 }
 .sherlock-chat__user{text-align:right;margin-bottom:10px}
 .sherlock-chat__user span{background:rgba(217,164,65,0.15);border:1px solid rgba(217,164,65,0.3);padding:6px 10px;border-radius:12px;display:inline-block}
-.sherlock-input-row{display:flex;gap:8px;margin-top:16px;align-items:center}
+.sherlock-input-row{display:flex;gap:8px;margin-top:16px;align-items:center;flex-shrink:0}
 .sherlock-input{
   flex:1;
   background:rgba(14,14,18,0.9);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
