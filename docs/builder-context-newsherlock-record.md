@@ -68,3 +68,88 @@ Hosting site exists or is created intentionally
 current repo state clean
 old surfaces not touched
 ```
+
+## ERIE Artifact Registry Migration — Completed
+
+### Status
+
+Complete.
+
+### Product / Deployment Naming
+
+- **SHERLOCK** is the GRVMKR live product/site/deployment.
+- `D:\NewSherlock` is the local source repo path for SHERLOCK.
+- `sherlock-fire` is the GCP/Firebase project for SHERLOCK.
+- `newsherlock-api-v1-0-0` is the Cloud Run service name behind SHERLOCK.
+- **ERIE** is the engine/package consumed by SHERLOCK.
+- `erie-fire` is the GCP project hosting the ERIE package feed.
+
+Do not use "NewSherlock" as the product/deployment name. It is only the local source path label.
+
+### Completed Migration Chain
+
+- **OCME-ERIE-010** published `erie==1.0.2` to the private `erie-fire` Artifact Registry Python repository:
+  - Project: `erie-fire`
+  - Repository: `erie-packages`
+  - Location: `us-central1`
+  - Format: `PYTHON`
+  - Package: `erie`
+  - Version: `1.0.2`
+
+- **OCME-ERIE-011** switched SHERLOCK source at `D:\NewSherlock` from the GitHub SSH ERIE dependency to `erie==1.0.2` from Artifact Registry:
+  - Dependency now: `erie==1.0.2`
+  - Old dependency retired: `git+ssh://git@github.com/ArchePersona/ERIE.git@54974468a4bad8f8d228222f3f36c3f279edc85a`
+  - Build strategy: Cloud Build wheel-prefetch from `erie-fire`, then Docker install from local wheel / `--find-links`
+  - Commit: `493bf0da8ed4d26471db0e4ef5eb72dd9f203294`
+
+- **OCME-ERIE-012** deleted the unused `ERIE_SSH_KEY` secret from `sherlock-fire`:
+  - Secret deleted: `projects/17366315610/secrets/ERIE_SSH_KEY`
+  - Secret now absent.
+  - No source/build references remain.
+
+### Current ERIE Consumption
+
+SHERLOCK consumes ERIE as:
+
+```txt
+erie==1.0.2
+```
+
+ERIE package feed:
+
+```txt
+https://us-central1-python.pkg.dev/erie-fire/erie-packages/simple/
+```
+
+Active source/build files must not reference:
+
+```txt
+ERIE_SSH_KEY
+git+ssh
+ArchePersona/ERIE
+github.com/ArchePersona/ERIE
+```
+
+### Current Live Health
+
+Expected SHERLOCK health endpoint:
+
+```txt
+https://sherlock-fire.web.app/api/health
+```
+
+Expected response:
+
+```json
+{"ok":true,"service":"sherlock","erie_bound":true}
+```
+
+### Forward-Only Constraint
+
+There is no GitHub SSH rollback path for SHERLOCK's ERIE consumption.
+
+Do not recreate `ERIE_SSH_KEY`.
+
+Do not restore the GitHub SSH ERIE dependency.
+
+Future ERIE consumption should continue through the `erie-fire` Artifact Registry package feed unless Darren explicitly authorizes a different architecture.
