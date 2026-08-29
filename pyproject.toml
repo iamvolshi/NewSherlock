@@ -15,7 +15,7 @@ classifiers = [
     "Private :: Do Not Upload",
 ]
 dependencies = [
-    "erie @ git+ssh://git@github.com/ArchePersona/ERIE.git@54974468a4bad8f8d228222f3f36c3f279edc85a",
+    "erie==1.0.2",
     "fastapi",
     "uvicorn",
     "python-multipart",
