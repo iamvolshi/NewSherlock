@@ -177,5 +177,72 @@ async function handleSherlockSend(event){
   }
 }
 
+function appendInvestigationLine(terminal, stamp, agent, label, message, what){
+  const line = document.createElement('div');
+  line.className = 'investigation-modal__line';
+  line.innerHTML = `<span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span>${what ? ` <span class="investigation-modal__what" style="display:block;margin-top:4px;color:#a9a49b;font-size:11px;">${escapeHtml(what)}</span>` : ''}`;
+  terminal.appendChild(line);
+  terminal.scrollTop = terminal.scrollHeight;
+}
+
+function ensureChat(terminal){
+  let chat = document.getElementById('sherlockChat');
+  if(chat){
+    const input = document.getElementById('sherlockInput');
+    if(input) input.focus();
+    return chat;
+  }
+  chat = document.createElement('div');
+  chat.className = 'sherlock-chat show';
+  chat.id = 'sherlockChat';
+  chat.innerHTML = `
+    <div class="sherlock-chat__messages" id="sherlockMessages">
+      <div class="sherlock-chat__message">SHERLOCK: Hello. I'm SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you're trying to recover — a conversation, document, decision, file, or idea — and I'll reconstruct the trail from the evidence you provide.</div>
+    </div>
+    <div class="sherlock-input-row" id="sherlockInputRow">
+      <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
+      <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
+    </div>
+  `;
+  terminal.appendChild(chat);
+  terminal.scrollTop = terminal.scrollHeight;
+  const input = document.getElementById('sherlockInput');
+  if(input) setTimeout(()=>input.focus(), 50);
+  return chat;
+}
+
+async function handleNeutralInvestigationStart(event){
+  const startTarget = event.target?.closest?.('#startInvestigationFlowBtn');
+  if(!startTarget) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+
+  const terminal = document.getElementById('investigationTerminal');
+  if(!terminal) return;
+
+  startTarget.disabled = true;
+  startTarget.textContent = 'Investigating…';
+  startTarget.style.display = 'none';
+
+  const steps = [
+    ['01:00', 'wiggins', 'WIGGINS', 'Gathering provided material — indexing uploaded files', 'What it is: gathering evidence from the current case. What it is for: surfacing relevant artifacts before modeling.'],
+    ['02:00', 'erie', 'ERIE', 'Building deterministic semantic model — grounding claims to provided evidence', 'What it is: structuring evidence into a deterministic model. What it is for: anchoring every claim to evidence from this case.'],
+    ['03:00', 'watson', 'WATSON', 'Connecting related evidence — mapping references across the case', 'What it is: reasoning across the evidence graph. What it is for: revealing how provided artifacts relate to each other.'],
+    ['04:00', 'lestrade', 'LESTRADE', 'Evaluating support — checking claims against available evidence', 'What it is: assessing whether a claim is supported. What it is for: keeping unsupported conclusions out of the answer.'],
+    ['05:00', 'mycroft', 'MYCROFT', 'Orchestrating case board — directing attention to the strongest evidence trail', 'What it is: synthesizing the case board. What it is for: focusing the investigation on the highest-value path.'],
+  ];
+
+  for(const step of steps){
+    appendInvestigationLine(terminal, ...step);
+    await new Promise(resolve=>setTimeout(resolve, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250));
+  }
+
+  appendInvestigationLine(terminal, '06:00', 'sherlock', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed', 'What it is: opening the case-bound question path. What it is for: answering only from current case evidence.');
+  ensureChat(terminal);
+}
+
+document.addEventListener('click', handleNeutralInvestigationStart, true);
 document.addEventListener('click', handleSherlockSend, true);
 document.addEventListener('keydown', handleSherlockSend, true);
