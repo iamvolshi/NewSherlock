@@ -1,48 +1,241 @@
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const NEUTRAL_STEPS = [
-  ['01:00', 'wiggins', 'WIGGINS', 'Gathering provided material — indexing uploaded files', 'What it is: gathering evidence from the current case. What it is for: surfacing relevant artifacts before modeling.'],
-  ['02:00', 'erie', 'ERIE', 'Building deterministic semantic model — grounding claims to provided evidence', 'What it is: structuring evidence into a deterministic model. What it is for: anchoring every claim to evidence from this case.'],
-  ['03:00', 'watson', 'WATSON', 'Connecting related evidence — mapping references across the case', 'What it is: reasoning across the evidence graph. What it is for: revealing how provided artifacts relate to each other.'],
-  ['04:00', 'lestrade', 'LESTRADE', 'Evaluating support — checking claims against available evidence', 'What it is: assessing whether a claim is supported. What it is for: keeping unsupported conclusions out of the answer.'],
-  ['05:00', 'mycroft', 'MYCROFT', 'Orchestrating case board — directing attention to the strongest evidence trail', 'What it is: synthesizing the case board. What it is for: focusing the investigation on the highest-value path.'],
-  ['06:00', 'sherlock', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed', 'What it is: opening the case-bound question path. What it is for: answering only from current case evidence.']
+const BAD_TEXT_RE = /Spec\s+v3|licensing\s+call|licensing\s+chain|Confidence\s+87|found\s+247\s+emails|Export\.zip|hidden\s+threads|pulling\s+text\s+to\s+find\s+decisions|found\s+3\s+related\s+threads|Opening\s+Chambers/i;
+
+const AGENT_STEPS = [
+  ['01:00', 'wiggins', 'WIGGINS', 'Indexing staged evidence'],
+  ['02:00', 'erie', 'ERIE', 'Grounding claims to provided evidence'],
+  ['03:00', 'watson', 'WATSON', 'Mapping relationships across the case'],
+  ['04:00', 'lestrade', 'LESTRADE', 'Checking support against available evidence'],
+  ['05:00', 'mycroft', 'MYCROFT', 'Preparing case-bound question path'],
+  ['06:00', 'sherlock', 'SHERLOCK', 'Ready for reconstruction questions']
 ];
 
-const FAKE_RE = /Spec\s*v3|licensing\s*call|licensing\s*chain|Confidence\s*87|found\s*247\s*emails|Export\.zip|hidden\s*threads|pulling\s*text\s*to\s*find\s*decisions|Found\s*3\s*related\s*threads|Opening\s*Chambers/i;
-const STEP_LABEL_RE = /\b(WIGGINS|ERIE|WATSON|LESTRADE|MYCROFT|SHERLOCK)\b/;
-
-function stepForText(text){
-  const match = String(text || '').match(STEP_LABEL_RE);
-  if(!match) return null;
-  return NEUTRAL_STEPS.find(step => step[2] === match[1]) || null;
-}
-
-function ensureStyles(){
-  if(document.getElementById('sherlockEvidenceSurfaceStyles')) return;
+function injectWorkspaceFixStyles(){
+  if(document.getElementById('sherlockWorkspaceFixStyles')) return;
   const style = document.createElement('style');
-  style.id = 'sherlockEvidenceSurfaceStyles';
+  style.id = 'sherlockWorkspaceFixStyles';
   style.textContent = `
-    .investigation-terminal{display:flex!important;flex-direction:column!important;overflow:hidden!important;min-height:0!important;height:100%!important;}
-    #sherlockAgentTerminal{flex:1 1 46%!important;min-height:140px!important;overflow-y:auto!important;padding-right:8px!important;border-bottom:1px solid rgba(255,255,255,.08)!important;margin-bottom:14px!important;padding-bottom:12px!important;}
-    #sherlockChat{flex:1 1 54%!important;min-height:180px!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;margin-top:0!important;}
-    #sherlockMessages{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;padding-right:8px!important;}
-    #sherlockInputRow{flex:0 0 auto!important;position:relative!important;z-index:3!important;background:rgba(7,8,13,.98)!important;padding-top:10px!important;margin-top:10px!important;}
-    .sherlock-evidence-surface{border:1px solid rgba(217,164,65,.22);background:rgba(9,12,14,.72);border-radius:12px;padding:12px;margin:10px 0 0;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text-2,#a9a49b);max-height:180px;overflow:auto;}
+    .investigation-terminal{
+      display:flex !important;
+      flex-direction:column !important;
+      height:100% !important;
+      min-height:0 !important;
+      overflow:hidden !important;
+      gap:14px !important;
+    }
+    #sherlockAgentTerminal{
+      flex:0 0 42% !important;
+      min-height:120px !important;
+      max-height:42% !important;
+      overflow-y:auto !important;
+      padding-right:8px !important;
+      padding-bottom:12px !important;
+      border-bottom:1px solid rgba(255,255,255,0.08) !important;
+    }
+    #sherlockChat.sherlock-chat{
+      flex:1 1 auto !important;
+      min-height:220px !important;
+      max-height:none !important;
+      display:flex !important;
+      flex-direction:column !important;
+      overflow:hidden !important;
+      margin-top:0 !important;
+    }
+    #sherlockMessages.sherlock-chat__messages{
+      flex:1 1 auto !important;
+      min-height:0 !important;
+      max-height:none !important;
+      overflow-y:auto !important;
+      padding-right:8px !important;
+    }
+    #sherlockInputRow.sherlock-input-row{
+      flex:0 0 auto !important;
+      margin-top:10px !important;
+      padding-top:10px !important;
+      background:rgba(7,8,13,0.98) !important;
+      position:relative !important;
+      z-index:5 !important;
+    }
+    .sherlock-evidence-surface{
+      border:1px solid rgba(217,164,65,0.22);
+      background:rgba(9,12,14,0.72);
+      border-radius:12px;
+      padding:12px;
+      margin:10px 0 0;
+      font-family:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size:12px;
+      color:var(--text-2,#a9a49b);
+      max-height:180px;
+      overflow:auto;
+    }
     .sherlock-evidence-surface__head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text,#f4efe5);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:11px;margin-bottom:8px;}
     .sherlock-evidence-surface__status{color:var(--accent,#d9a441);white-space:nowrap;}
     .sherlock-evidence-surface__section{margin-top:8px;}
     .sherlock-evidence-surface__label{color:var(--text,#f4efe5);display:block;margin-bottom:4px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;}
     .sherlock-evidence-surface__chips{display:flex;flex-wrap:wrap;gap:6px;}
-    .sherlock-evidence-surface__chip{border:1px solid rgba(217,164,65,.18);border-radius:999px;padding:3px 7px;background:rgba(217,164,65,.07);color:var(--text,#f4efe5);max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+    .sherlock-evidence-surface__chip{border:1px solid rgba(217,164,65,0.18);border-radius:999px;padding:3px 7px;background:rgba(217,164,65,0.07);color:var(--text,#f4efe5);max-width:100%;overflow:hidden;text-overflow:ellipsis;}
     .sherlock-evidence-surface__empty{color:#8f8980;}
-    .sherlock-evidence-surface__claim{border-left:2px solid rgba(217,164,65,.28);padding-left:8px;margin-top:5px;color:var(--text-2,#a9a49b);}
+    .sherlock-evidence-surface__claim{border-left:2px solid rgba(217,164,65,0.28);padding-left:8px;margin-top:5px;color:var(--text-2,#a9a49b);}
   `;
   document.head.appendChild(style);
 }
 
 function currentCaseId(){
   return localStorage.getItem('activeCaseId') || '';
+}
+
+function terminal(){
+  return document.getElementById('investigationTerminal');
+}
+
+function agentPane(){
+  return document.getElementById('sherlockAgentTerminal');
+}
+
+function chatPane(){
+  return document.getElementById('sherlockChat');
+}
+
+function makeAgentPane(){
+  const t = terminal();
+  if(!t) return null;
+  let pane = agentPane();
+  if(!pane){
+    pane = document.createElement('div');
+    pane.id = 'sherlockAgentTerminal';
+    t.insertBefore(pane, t.firstChild);
+  }
+  return pane;
+}
+
+function lineHTML(stamp, agent, label, message){
+  return `<span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span>`;
+}
+
+function appendAgentLine(pane, stamp, agent, label, message){
+  const line = document.createElement('div');
+  line.className = 'investigation-modal__line';
+  line.dataset.sherlockClean = '1';
+  line.innerHTML = lineHTML(stamp, agent, label, message);
+  pane.appendChild(line);
+  pane.scrollTop = pane.scrollHeight;
+}
+
+function neutralMessageFor(label){
+  const match = AGENT_STEPS.find(step => step[2] === label);
+  return match || null;
+}
+
+function cleanBadAgentText(root){
+  root.querySelectorAll('.investigation-modal__line').forEach(line=>{
+    const text = line.textContent || '';
+    if(!BAD_TEXT_RE.test(text)) return;
+    const labelNode = line.querySelector('.investigation-modal__agent-label');
+    const label = (labelNode?.textContent || '').trim();
+    const neutral = neutralMessageFor(label);
+    if(neutral){
+      line.dataset.sherlockClean = '1';
+      line.innerHTML = lineHTML(...neutral);
+    } else {
+      line.remove();
+    }
+  });
+  root.querySelectorAll('.investigation-modal__what').forEach(node=>node.remove());
+  root.querySelectorAll('.sherlock-chat__msg,.sherlock-chat__message').forEach(node=>{
+    if(BAD_TEXT_RE.test(node.textContent || '')) node.remove();
+  });
+}
+
+function makeChatPane(){
+  const t = terminal();
+  if(!t) return null;
+  let chat = chatPane() || t.querySelector('.sherlock-chat');
+  if(chat){
+    chat.id = 'sherlockChat';
+    t.appendChild(chat);
+    return chat;
+  }
+  chat = document.createElement('div');
+  chat.id = 'sherlockChat';
+  chat.className = 'sherlock-chat show';
+  chat.innerHTML = `
+    <div class="sherlock-chat__messages" id="sherlockMessages">
+      <div class="sherlock-chat__message">SHERLOCK: Hello. I'm SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you're trying to recover — a conversation, document, decision, file, or idea — and I'll reconstruct the trail from the evidence you provide.</div>
+    </div>
+    <div class="sherlock-input-row" id="sherlockInputRow">
+      <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
+      <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
+    </div>
+  `;
+  t.appendChild(chat);
+  return chat;
+}
+
+function splitWorkspacePanes(){
+  injectWorkspaceFixStyles();
+  const t = terminal();
+  if(!t) return;
+  const pane = makeAgentPane();
+  let chat = chatPane() || t.querySelector('.sherlock-chat');
+
+  for(const child of Array.from(t.childNodes)){
+    if(child === pane || child === chat) continue;
+    if(child.nodeType === 1 && child.classList.contains('sherlock-chat')){
+      chat = child;
+      chat.id = 'sherlockChat';
+      continue;
+    }
+    pane.appendChild(child);
+  }
+
+  cleanBadAgentText(pane);
+  if(chat){
+    chat.id = 'sherlockChat';
+    t.appendChild(chat);
+    cleanBadAgentText(chat);
+  }
+}
+
+function ensureSherlockChat(){
+  splitWorkspacePanes();
+  const chat = makeChatPane();
+  splitWorkspacePanes();
+  return chat;
+}
+
+function closeWorkspace(){
+  const modal = document.getElementById('investigationModal');
+  if(modal) modal.style.display = 'none';
+  document.body.style.overflow = '';
+  const startBtn = document.getElementById('startInvestigationBtn');
+  if(startBtn) startBtn.style.display = '';
+  const popup = document.getElementById('investigationPopup');
+  if(popup) popup.classList.add('hidden');
+  if(window.location.hash === '#workspace=ingestion') history.pushState('', document.title, window.location.pathname + window.location.search);
+}
+
+function goToFileIntake(){
+  closeWorkspace();
+  const target = document.getElementById('file-intake') || document.getElementById('dropZone') || document.getElementById('top');
+  if(target) target.scrollIntoView({ behavior:'smooth', block:'center' });
+  const input = document.getElementById('fileInput');
+  if(input) setTimeout(()=>input.click(), 250);
+}
+
+function renderNeutralSequence(){
+  const pane = makeAgentPane();
+  if(!pane) return;
+  cleanBadAgentText(pane);
+  if(pane.dataset.neutralSequenceComplete === '1'){
+    ensureSherlockChat();
+    return;
+  }
+  pane.dataset.neutralSequenceComplete = '1';
+  for(const step of AGENT_STEPS){
+    appendAgentLine(pane, ...step);
+  }
+  ensureSherlockChat();
 }
 
 async function askCase(caseId, question){
@@ -55,26 +248,25 @@ async function askCase(caseId, question){
       body:JSON.stringify({ question }),
       signal:controller.signal,
     });
-    let j = {};
-    try{ j = await r.json(); }catch(e){}
-    if(!r.ok) throw new Error(j.detail || j.error || `HTTP ${r.status}`);
-    return j;
+    let payload = {};
+    try{ payload = await r.json(); }catch(e){}
+    if(!r.ok) throw new Error(payload.detail || payload.error || `HTTP ${r.status}`);
+    return payload;
   } finally {
     clearTimeout(timer);
   }
 }
 
-function appendLine(parent, className, text){
+function appendChatLine(messages, className, text){
   const line = document.createElement('div');
   line.className = className;
   line.textContent = text;
-  parent.appendChild(line);
-  parent.scrollTop = parent.scrollHeight;
+  messages.appendChild(line);
+  messages.scrollTop = messages.scrollHeight;
   return line;
 }
 
 function renderEvidenceSurface(messages, payload){
-  ensureStyles();
   const refs = Array.isArray(payload?.supporting_refs) ? payload.supporting_refs.filter(Boolean) : [];
   const claims = Array.isArray(payload?.claims) ? payload.claims.filter(Boolean) : [];
   const provenance = payload?.provenance && typeof payload.provenance === 'object' ? payload.provenance : null;
@@ -92,136 +284,7 @@ function renderEvidenceSurface(messages, payload){
   messages.scrollTop = messages.scrollHeight;
 }
 
-function neutralLineHTML(step){
-  const [stamp, agent, label, message, what] = step;
-  return `<span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span><span class="investigation-modal__what" style="display:block;margin-top:4px;color:#a9a49b;font-size:11px;">${escapeHtml(what)}</span>`;
-}
-
-function appendInvestigationLine(parent, step){
-  const line = document.createElement('div');
-  line.className = 'investigation-modal__line';
-  line.dataset.sherlockNeutralized = '1';
-  line.innerHTML = neutralLineHTML(step);
-  parent.appendChild(line);
-  parent.scrollTop = parent.scrollHeight;
-}
-
-function cleanAgentPane(agentPane){
-  const seen = new Set();
-  for(const node of Array.from(agentPane.querySelectorAll('.investigation-modal__line'))){
-    const text = node.textContent || '';
-    if(FAKE_RE.test(text)){
-      const step = stepForText(text);
-      if(step){
-        node.innerHTML = neutralLineHTML(step);
-        node.dataset.sherlockNeutralized = '1';
-      } else {
-        node.remove();
-        continue;
-      }
-    }
-    const labelMatch = (node.textContent || '').match(STEP_LABEL_RE);
-    if(labelMatch){
-      if(seen.has(labelMatch[1])) node.remove();
-      else seen.add(labelMatch[1]);
-    }
-  }
-}
-
-function removeFakeChat(chat){
-  if(!chat) return;
-  chat.querySelectorAll('.sherlock-chat__msg, .sherlock-chat__message').forEach(node=>{
-    if(FAKE_RE.test(node.textContent || '')) node.remove();
-  });
-}
-
-function ensureSplitPanes(){
-  ensureStyles();
-  const terminal = document.getElementById('investigationTerminal');
-  if(!terminal) return null;
-
-  let agentPane = document.getElementById('sherlockAgentTerminal');
-  if(!agentPane){
-    agentPane = document.createElement('div');
-    agentPane.id = 'sherlockAgentTerminal';
-    terminal.insertBefore(agentPane, terminal.firstChild);
-  }
-
-  let chat = document.getElementById('sherlockChat') || terminal.querySelector('.sherlock-chat');
-  if(chat){
-    chat.id = 'sherlockChat';
-    terminal.appendChild(chat);
-  }
-
-  for(const child of Array.from(terminal.childNodes)){
-    if(child === agentPane || child === chat) continue;
-    if(child.nodeType === 1 && child.classList.contains('sherlock-chat')){
-      chat = child;
-      chat.id = 'sherlockChat';
-      terminal.appendChild(chat);
-      continue;
-    }
-    agentPane.appendChild(child);
-  }
-
-  if(chat && chat !== terminal.lastElementChild) terminal.appendChild(chat);
-  cleanAgentPane(agentPane);
-  removeFakeChat(chat);
-  return { terminal, agentPane, chat };
-}
-
-function ensureChat(){
-  const parts = ensureSplitPanes();
-  if(!parts) return null;
-  let { terminal, chat } = parts;
-  if(!chat){
-    chat = document.createElement('div');
-    chat.className = 'sherlock-chat show';
-    chat.id = 'sherlockChat';
-    chat.innerHTML = `
-      <div class="sherlock-chat__messages" id="sherlockMessages">
-        <div class="sherlock-chat__message">SHERLOCK: Hello. I'm SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you're trying to recover — a conversation, document, decision, file, or idea — and I'll reconstruct the trail from the evidence you provide.</div>
-      </div>
-      <div class="sherlock-input-row" id="sherlockInputRow">
-        <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
-        <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
-      </div>
-    `;
-    terminal.appendChild(chat);
-  }
-  ensureSplitPanes();
-  const input = document.getElementById('sherlockInput');
-  if(input) setTimeout(()=>input.focus(), 30);
-  return chat;
-}
-
-async function handleNeutralStart(event){
-  const start = event.target?.closest?.('#startInvestigationFlowBtn');
-  if(!start) return;
-  event.preventDefault();
-  event.stopPropagation();
-  if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
-
-  const parts = ensureSplitPanes();
-  if(!parts) return;
-  const { agentPane } = parts;
-  start.disabled = true;
-  start.textContent = 'Investigating…';
-  start.style.display = 'none';
-
-  agentPane.querySelectorAll('.investigation-modal__line').forEach(node=>{
-    const text = node.textContent || '';
-    if(STEP_LABEL_RE.test(text) || FAKE_RE.test(text)) node.remove();
-  });
-
-  for(const step of NEUTRAL_STEPS){
-    appendInvestigationLine(agentPane, step);
-    await new Promise(resolve=>setTimeout(resolve, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180));
-  }
-  ensureChat();
-}
-
-async function handleSherlockSend(event){
+async function sendSherlockQuestion(event){
   const sendTarget = event.target?.closest?.('#sherlockSendBtn');
   const enterTarget = event.type === 'keydown' && event.key === 'Enter' && event.target?.id === 'sherlockInput';
   if(!sendTarget && !enterTarget) return;
@@ -235,44 +298,71 @@ async function handleSherlockSend(event){
   const question = input.value.trim();
   if(!question) return;
 
-  appendLine(messages, 'sherlock-chat__user', question);
+  appendChatLine(messages, 'sherlock-chat__user', question);
   input.value = '';
 
   const caseId = currentCaseId();
   if(!caseId){
-    appendLine(messages, 'sherlock-chat__msg', 'SHERLOCK: Add evidence to this case first, then ask me what to reconstruct.');
+    appendChatLine(messages, 'sherlock-chat__msg', 'SHERLOCK: Add evidence to this case first, then ask me what to reconstruct.');
     return;
   }
 
-  const loading = appendLine(messages, 'sherlock-chat__msg', 'SHERLOCK: Checking the current case evidence…');
+  const loading = appendChatLine(messages, 'sherlock-chat__msg', 'SHERLOCK: Checking the current case evidence…');
   try{
     const payload = await askCase(caseId, question);
     if(loading.parentNode) loading.parentNode.removeChild(loading);
     const backendAnswer = String(payload?.answer || '').trim();
     const supported = payload?.status !== 'NO_SUPPORT';
     const answer = supported && backendAnswer ? backendAnswer : (backendAnswer || 'I do not have enough evidence in this case to support an answer yet.');
-    appendLine(messages, 'sherlock-chat__msg', `SHERLOCK: ${answer}`);
+    appendChatLine(messages, 'sherlock-chat__msg', `SHERLOCK: ${answer}`);
     renderEvidenceSurface(messages, payload);
   }catch(err){
     if(loading.parentNode) loading.parentNode.removeChild(loading);
     const detail = err?.name === 'AbortError' ? 'request timed out' : (err?.message || 'query failed');
-    appendLine(messages, 'sherlock-chat__msg', `SHERLOCK: The evidence query service is temporarily unavailable. ${detail}`);
+    appendChatLine(messages, 'sherlock-chat__msg', `SHERLOCK: The evidence query service is temporarily unavailable. ${detail}`);
   }
 }
 
-function watchWorkspace(){
-  ensureSplitPanes();
-  const terminal = document.getElementById('investigationTerminal');
-  if(!terminal || terminal.dataset.sherlockWatcherBound === '1') return;
-  terminal.dataset.sherlockWatcherBound = '1';
-  const observer = new MutationObserver(()=>{
-    ensureSplitPanes();
-  });
-  observer.observe(terminal, { childList:true, subtree:true, characterData:true });
+function handleWorkspaceClick(event){
+  if(event.target?.closest?.('#closeInvestigationModal')){
+    event.preventDefault();
+    event.stopPropagation();
+    if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    closeWorkspace();
+    return;
+  }
+  if(event.target?.closest?.('#addFilesBtn')){
+    event.preventDefault();
+    event.stopPropagation();
+    if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    goToFileIntake();
+    return;
+  }
+  if(event.target?.closest?.('#startInvestigationFlowBtn')){
+    event.preventDefault();
+    event.stopPropagation();
+    if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    const btn = event.target.closest('#startInvestigationFlowBtn');
+    btn.disabled = true;
+    btn.style.display = 'none';
+    renderNeutralSequence();
+  }
 }
 
-document.addEventListener('click', handleNeutralStart, true);
-document.addEventListener('click', handleSherlockSend, true);
-document.addEventListener('keydown', handleSherlockSend, true);
-setInterval(watchWorkspace, 250);
-watchWorkspace();
+function repairWorkspace(){
+  const t = terminal();
+  if(!t) return;
+  splitWorkspacePanes();
+  const text = t.textContent || '';
+  if(text.includes('Ready for reconstruction questions') || text.includes('Investigation ready')) ensureSherlockChat();
+  cleanBadAgentText(t);
+}
+
+document.addEventListener('click', handleWorkspaceClick, true);
+document.addEventListener('click', sendSherlockQuestion, true);
+document.addEventListener('keydown', sendSherlockQuestion, true);
+
+const observer = new MutationObserver(repairWorkspace);
+observer.observe(document.documentElement, { childList:true, subtree:true });
+setInterval(repairWorkspace, 500);
+repairWorkspace();
