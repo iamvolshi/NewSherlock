@@ -111,6 +111,7 @@ async function handleFiles(files){
     try{
       await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
     }catch(e){}
+    renderWorkspaceModalState();
 
     stageTimeline([
       { label:'CASE CREATED', value: caseId },
@@ -329,14 +330,40 @@ function sendSherlockMessage(){
   const messages = document.getElementById('sherlockMessages');
   if(!input||!messages) return;
   const text=input.value.trim(); if(!text) return;
-  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${text}</span>`; messages.appendChild(userLine);
+  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${escapeHtml(text)}</span>`; messages.appendChild(userLine);
   input.value='';
-  setTimeout(()=>{
+  const loading=document.createElement('div'); loading.className='sherlock-chat__msg'; loading.textContent='SHERLOCK: Checking the current case evidence…'; messages.appendChild(loading); messages.scrollTop=messages.scrollHeight;
+  if(!activeCaseId){
+    loading.textContent='SHERLOCK: Add evidence to this case first, then ask me what to reconstruct.';
+    return;
+  }
+  api(`/api/cases/${activeCaseId}/ask`, { method:'POST', body:JSON.stringify({question:text}), timeoutMs:20000 }).then(j=>{
+    if(loading.parentNode) loading.parentNode.removeChild(loading);
+    let answer='';
+    if(j && j.status === 'NO_SUPPORT'){
+      answer = 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.';
+      if(j.answer) answer += ' ' + escapeHtml(j.answer);
+    } else if(j && j.answer){
+      answer = 'SHERLOCK: ' + escapeHtml(j.answer);
+    } else {
+      answer = 'SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+    }
+    const refs = (Array.isArray(j?.supporting_refs) && j.supporting_refs.length) ? j.supporting_refs : null;
+    const prov = j?.provenance;
     const reply=document.createElement('div'); reply.className='sherlock-chat__msg';
-    let resp="Got it — I found 3 related threads. The licensing call from March links to Spec v3 and the thread summary. Want me to open Chambers?";
-    if(text.toLowerCase().includes('yes')) resp="Opening Chambers — Spec v3 → licensing call → thread summary chain ready. Confidence 87%.";
-    reply.textContent='SHERLOCK: '+resp; messages.appendChild(reply); messages.scrollTop=messages.scrollHeight;
-  },600);
+    let html = escapeHtml(answer);
+    if(refs){
+      html += '<div class="sherlock-chat__refs">Supporting evidence: ' + refs.map(escapeHtml).join(', ') + '</div>';
+    } else {
+      html += '<div class="sherlock-chat__refs">Evidence refs: none returned</div>';
+    }
+    html += '<div class="sherlock-chat__refs">' + (prov && typeof prov === 'object' && prov.available === false ? 'Provenance: not available' : (prov ? 'Provenance: available' : 'Provenance: not available')) + '</div>';
+    reply.innerHTML = html;
+    messages.appendChild(reply); messages.scrollTop=messages.scrollHeight;
+  }).catch(()=>{
+    if(loading.parentNode) loading.parentNode.removeChild(loading);
+    const reply=document.createElement('div'); reply.className='sherlock-chat__msg'; reply.textContent='SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.'; messages.appendChild(reply); messages.scrollTop=messages.scrollHeight;
+  });
 }
 
 function wireChat(){
