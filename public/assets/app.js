@@ -750,8 +750,16 @@ function wire(){
     });
   }
   if(wsBtn){
-    wsBtn.addEventListener('click', (event)=>{
+    wsBtn.addEventListener('click', async (event)=>{
       event.preventDefault();
+      if(!auth.currentUser){
+        try{
+          const cred = await signInWithPopup(auth, googleProvider);
+          const idToken = await cred.user.getIdToken();
+          try{ await fetch('/api/auth/google', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ idToken }) }); }catch(e){ console.error('auth session',e); }
+          try{ await ensureCase(); }catch(e){ console.error(e); }
+        }catch(e){ console.error(e); if(e?.message) alert(e.message); return; }
+      }
       openInvestigationModal();
       if(window.location.hash !== '#workspace=ingestion'){
         history.pushState('', document.title, '#workspace=ingestion');
