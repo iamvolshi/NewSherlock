@@ -453,6 +453,7 @@ async function runInvestigationSequence(){
     chat.innerHTML = `<div class="sherlock-chat__messages" id="sherlockMessages"><div class="sherlock-chat__message">SHERLOCK: Hello. I’m SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you’re trying to recover — a conversation, document, decision, file, or idea — and I’ll reconstruct the trail from the evidence you provide.</div></div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
     terminal.appendChild(chat);
     wireChat();
+    terminal.scrollTop = terminal.scrollHeight;
     const popup = document.getElementById('investigationPopup');
     if(popup) popup.classList.remove('hidden');
     return;
@@ -511,6 +512,7 @@ async function runInvestigationSequence(){
           </div>
         `;
         terminal.appendChild(chat);
+        terminal.scrollTop = terminal.scrollHeight;
         setTimeout(()=>{ if(alive()) chat.classList.add('show'); }, 100);
         wireChat();
         const input=document.getElementById('sherlockInput'); if(input) setTimeout(()=>{ if(alive()) input.focus(); },100);
