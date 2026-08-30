@@ -70,7 +70,11 @@ _ARCHIVE_OVERVIEW_WORDS = {
     "talk", "discuss", "discussing",
 }
 
+_CONVERSATION_WORDS = {"conversation", "conversations", "chat", "chats"}
+
 _STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in",
+    "is", "it", "its", "of", "on", "or", "so", "the", "to", "was", "were",
     "about", "after", "again", "also", "because", "been", "before", "being",
     "between", "could", "does", "doing", "done", "from", "have", "here",
     "into", "just", "like", "more", "most", "much", "need", "only", "over",
@@ -98,14 +102,50 @@ _JSON_TITLE_RE = re.compile(
 )
 
 
-def _is_archive_overview_question(question: str) -> bool:
-    normalized = str(question or "").lower()
-    if not normalized.strip():
+def _close_enough(left: str, right: str) -> bool:
+    if left == right or left in right or right in left:
+        return True
+    if min(len(left), len(right)) < 5:
         return False
-    return (
-        any(word in normalized for word in ("conversation", "conversations", "chat", "chats"))
-        and any(word in normalized for word in _ARCHIVE_OVERVIEW_WORDS)
-    )
+    return SequenceMatcher(None, left, right).ratio() >= 0.82
+
+
+def _question_words(question: str) -> tuple[str, ...]:
+    return tuple(_WORD_RE.findall(str(question or "").lower()))
+
+
+def _has_conversation_intent(words: tuple[str, ...]) -> bool:
+    for word in words:
+        if word in _CONVERSATION_WORDS or word.startswith("convers"):
+            return True
+        if any(_close_enough(word, target) for target in _CONVERSATION_WORDS):
+            return True
+    return False
+
+
+def _has_overview_intent(words: tuple[str, ...]) -> bool:
+    for word in words:
+        if word in _ARCHIVE_OVERVIEW_WORDS:
+            return True
+        if any(_close_enough(word, target) for target in _ARCHIVE_OVERVIEW_WORDS):
+            return True
+    return False
+
+
+def _is_archive_overview_question(question: str) -> bool:
+    words = _question_words(question)
+    if not words:
+        return False
+    return _has_conversation_intent(words) and _has_overview_intent(words)
+
+
+def _is_pronoun_followup(question: str) -> bool:
+    words = tuple(word for word in _question_words(question) if word not in _STOPWORDS)
+    normalized = str(question or "").strip().lower().rstrip("?.! ")
+    return not words and normalized in {
+        "what is it", "what is this", "what is that", "whats it", "what's it",
+        "what's this", "whats this", "what does it mean", "what does this mean",
+    }
 
 
 def _evidence_metadata(evidence: Evidence) -> dict[str, Any]:
@@ -205,14 +245,6 @@ def _query_terms(question: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(terms))
 
 
-def _close_enough(left: str, right: str) -> bool:
-    if left == right or left in right or right in left:
-        return True
-    if min(len(left), len(right)) < 5:
-        return False
-    return SequenceMatcher(None, left, right).ratio() >= 0.82
-
-
 def _clean_snippet(value: str) -> str:
     compact = html.unescape(" ".join(str(value or "").strip().split()))
     if not compact:
@@ -303,8 +335,16 @@ def _archive_supported_result(
             docket_repository=docket_repository,
         )
 
+    subject_override = ""
     if not query_terms:
-        return None
+        if not _is_pronoun_followup(question):
+            return None
+        top_terms = [term for term, _ in aggregate.most_common(10)]
+        if not top_terms:
+            return None
+        subject_override = top_terms[0]
+        query_terms = (subject_override,)
+
     vocabulary = tuple(aggregate.keys())
     matched_terms: list[str] = []
     for term in query_terms:
@@ -327,7 +367,7 @@ def _archive_supported_result(
     if not supporting_ids:
         return None
 
-    subject = ", ".join(query_terms[:3])
+    subject = subject_override or ", ".join(query_terms[:3])
     matched = ", ".join(matched_terms[:8])
     output_parts = [
         f"The archive contains evidence about {subject}.",
