@@ -32,6 +32,15 @@ class FileExportBody(BaseModel):
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 _REPORT_PAYMENT_URL = os.environ.get("REPORT_PAYMENT_URL") or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL") or ""
 _ARCHIVE_EVIDENCE_HEADER = "SHERLOCK extracted archive evidence"
+_CONVERSATION_CONTAINER_NAMES = {
+    "conversation.json",
+    "conversations.json",
+    "chat.json",
+    "chats.json",
+    "messages.json",
+    "transcript.json",
+    "transcripts.json",
+}
 
 
 def _metadata(evidence: Any) -> dict[str, Any]:
@@ -117,6 +126,7 @@ def _file_record(context: InvestigationContext, evidence_id: str, source_ids: li
         "source_ids": source_ids,
         "archive": metadata.get("archive_filename") or "",
         "archive_entry": metadata.get("archive_entry") or "",
+        "archive_source_entry": metadata.get("archive_source_entry") or "",
         "exportable": True,
     }
 
@@ -137,6 +147,19 @@ def _zip_name(name: str, used: set[str]) -> str:
         index += 1
 
 
+def _is_container_record(row: dict[str, Any], *, has_transcripts: bool) -> bool:
+    if not has_transcripts:
+        return False
+    source_type = str(row.get("source_type") or "").lower()
+    name = str(row.get("name") or "").lower()
+    file_type = str(row.get("file_type") or "").lower()
+    if source_type == "file" and file_type == "zip":
+        return True
+    if source_type == "archive_entry" and name in _CONVERSATION_CONTAINER_NAMES:
+        return True
+    return False
+
+
 def _case_files(context: InvestigationContext) -> list[dict[str, Any]]:
     manifest = build_manifest(context)
     rows: list[dict[str, Any]] = []
@@ -146,6 +169,12 @@ def _case_files(context: InvestigationContext) -> list[dict[str, Any]]:
             record["available"] = entry.available
             record["registered"] = entry.registered
             rows.append(record)
+    has_transcripts = any(
+        str(row.get("source_type") or "").lower() == "archive_transcript"
+        for row in rows
+    )
+    if has_transcripts:
+        rows = [row for row in rows if not _is_container_record(row, has_transcripts=True)]
     return rows
 
 
@@ -190,12 +219,11 @@ def add_export_routes(
         selected = tuple(dict.fromkeys(body.selected_evidence_ids or ()))
         if not selected:
             raise HTTPException(status_code=400, detail="No files selected for export.")
-        allowed = set(context.workspace.evidence_ids)
-        unknown = [evidence_id for evidence_id in selected if evidence_id not in allowed]
-        if unknown:
-            raise HTTPException(status_code=400, detail=f"Unknown evidence id(s): {', '.join(unknown[:5])}")
-
         files_by_id = {row["evidence_id"]: row for row in _case_files(context)}
+        unknown = [evidence_id for evidence_id in selected if evidence_id not in files_by_id]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Unknown or non-exportable evidence id(s): {', '.join(unknown[:5])}")
+
         buffer = io.BytesIO()
         used_names: set[str] = set()
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as zf:
