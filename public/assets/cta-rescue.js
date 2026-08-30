@@ -2,6 +2,10 @@ import { auth, googleProvider } from "./firebase.js";
 import { signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const API = '';
+const REPORT_PAYMENT_URL = window.__SHERLOCK_REPORT_PAYMENT_URL__ || '';
+let reportCache = { caseId: '', payload: null };
+let manifestCache = { caseId: '', payload: null };
+let fileUploadBusy = false;
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;',
@@ -77,6 +81,15 @@ function modalHTML() {
 </div>`;
 }
 
+function normalizeNavLabels() {
+  document.querySelectorAll('.investigation-nav__item[data-nav="pocket-watch"]').forEach((item) => {
+    if (item.textContent !== 'EXPLORER') item.textContent = 'EXPLORER';
+  });
+  document.querySelectorAll('.investigation-nav__item[data-nav="chambers"]').forEach((item) => {
+    if (item.textContent !== 'REPORTS') item.textContent = 'REPORTS';
+  });
+}
+
 function ensureModal() {
   let modal = document.getElementById('investigationModal');
   if (!modal) {
@@ -85,13 +98,8 @@ function ensureModal() {
   }
   modal.style.display = 'flex';
   document.body.style.overflow = 'hidden';
-  const close = document.getElementById('closeInvestigationModal');
-  if (close && close.dataset.ctaRescueBound !== '1') {
-    close.dataset.ctaRescueBound = '1';
-    close.addEventListener('click', closeModal);
-  }
   normalizeNavLabels();
-  bindNav();
+  bindClose();
   return modal;
 }
 
@@ -99,6 +107,14 @@ function closeModal() {
   const modal = document.getElementById('investigationModal');
   if (modal) modal.style.display = 'none';
   document.body.style.overflow = '';
+}
+
+function bindClose() {
+  const close = document.getElementById('closeInvestigationModal');
+  if (close && close.dataset.ctaRescueBound !== '1') {
+    close.dataset.ctaRescueBound = '1';
+    close.addEventListener('click', closeModal);
+  }
 }
 
 function terminal() {
@@ -137,6 +153,12 @@ function showWorkspaceView(html) {
   view.innerHTML = html;
   view.hidden = false;
   view.scrollTop = 0;
+}
+
+function setActiveNav(mode) {
+  document.querySelectorAll('.investigation-nav__item[data-nav]').forEach((item) => {
+    item.classList.toggle('active', (item.getAttribute('data-nav') || 'mission-control') === mode);
+  });
 }
 
 function chatHTML() {
@@ -197,16 +219,19 @@ async function sendQuestion() {
   if (!input || !messages) return;
   const question = input.value.trim();
   if (!question) return;
+
   const user = document.createElement('div');
   user.className = 'sherlock-chat__user';
   user.innerHTML = `<span>${escapeHtml(question)}</span>`;
   messages.appendChild(user);
   input.value = '';
+
   const loading = appendMessage('SHERLOCK: Checking the current case evidence…');
   if (!caseId) {
     if (loading) loading.textContent = 'SHERLOCK: Add evidence to this case first, then ask me what to reconstruct.';
     return;
   }
+
   try {
     const result = await json(`/api/cases/${encodeURIComponent(caseId)}/ask`, {
       method: 'POST',
@@ -224,22 +249,33 @@ async function sendQuestion() {
   }
 }
 
-function renderMissionReady(run = false) {
+function renderAddFiles() {
   ensureModal();
   const view = workspaceView();
   if (view) view.hidden = true;
   setNativeVisible(true);
   const pane = agentPane();
   if (!pane) return;
+  pane.innerHTML = line('00:00', 'SYSTEM', 'Add files first to begin reconstruction.') +
+    '<div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div>' +
+    '<button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
+}
+
+function renderMissionReady(run = false) {
+  ensureModal();
+  setActiveNav('mission-control');
+  const view = workspaceView();
+  if (view) view.hidden = true;
+  setNativeVisible(true);
+  const pane = agentPane();
+  if (!pane) return;
   const caseId = activeCaseId();
-  if (!caseId && !run) {
-    pane.innerHTML = line('00:00', 'SYSTEM', 'Add files first to begin reconstruction.') +
-      '<div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div>' +
-      '<button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
+  if (!caseId) {
+    renderAddFiles();
     return;
   }
   pane.innerHTML =
-    line('00:00', 'SYSTEM', `CASE: ${caseId || 'pending'}`) +
+    line('00:00', 'SYSTEM', `CASE: ${caseId}`) +
     line('00:00', 'SYSTEM', 'EVIDENCE: registered case evidence available') +
     line('00:00', 'SYSTEM', 'MANIFEST: case manifest available');
   if (!run) {
@@ -258,38 +294,40 @@ function renderMissionReady(run = false) {
 }
 
 async function handleFiles(files) {
+  if (fileUploadBusy) return;
   const incoming = Array.from(files || []);
   if (!incoming.length) return;
-  const caseId = await ensureCase();
-  const fd = new FormData();
-  incoming.forEach((file) => fd.append('files', file));
-  await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence`, { method: 'POST', body: fd });
-  renderMissionReady(false);
-  const timeline = document.getElementById('timeline');
-  if (timeline) {
-    timeline.classList.add('show');
-    timeline.innerHTML = [
-      ['CASE CREATED', caseId],
-      ['EVIDENCE RECEIVED', `${incoming.length} file(s)`],
-      ['EVIDENCE REGISTERED', incoming[0]?.name || 'file'],
-      ['MANIFEST BUILT', 'case manifest available']
-    ].map(([label, value]) => `<div class="timeline-row"><span>${escapeHtml(label)}</span><span>${escapeHtml(value)}</span></div>`).join('');
+  fileUploadBusy = true;
+  try {
+    const caseId = await ensureCase();
+    const fd = new FormData();
+    incoming.forEach((file) => fd.append('files', file));
+    const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence`, { method: 'POST', body: fd });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || payload.detail || `HTTP ${response.status}`);
+    }
+    setActiveCaseId(caseId);
+    renderMissionReady(false);
+    const timeline = document.getElementById('timeline');
+    if (timeline) {
+      timeline.classList.add('show');
+      timeline.innerHTML = [
+        ['CASE CREATED', caseId],
+        ['EVIDENCE RECEIVED', `${incoming.length} file(s)`],
+        ['EVIDENCE REGISTERED', incoming[0]?.name || 'file'],
+        ['MANIFEST BUILT', 'case manifest available']
+      ].map(([label, value]) => `<div class="timeline-row"><span>${escapeHtml(label)}</span><span>${escapeHtml(value)}</span></div>`).join('');
+    }
+  } finally {
+    fileUploadBusy = false;
   }
-}
-
-function normalizeNavLabels() {
-  document.querySelectorAll('.investigation-nav__item[data-nav="pocket-watch"]').forEach((item) => { item.textContent = 'EXPLORER'; });
-  document.querySelectorAll('.investigation-nav__item[data-nav="chambers"]').forEach((item) => { item.textContent = 'REPORTS'; });
-}
-
-function setActiveNav(mode) {
-  document.querySelectorAll('.investigation-nav__item[data-nav]').forEach((item) => {
-    item.classList.toggle('active', (item.getAttribute('data-nav') || 'mission-control') === mode);
-  });
 }
 
 function renderReports() {
   const caseId = activeCaseId();
+  ensureModal();
+  setActiveNav('chambers');
   setNativeVisible(false);
   showWorkspaceView(`
     <section class="sherlock-workspace-view__section">
@@ -306,6 +344,8 @@ function renderReports() {
 
 function renderExplorer() {
   const caseId = activeCaseId();
+  ensureModal();
+  setActiveNav('pocket-watch');
   setNativeVisible(false);
   showWorkspaceView(`
     <section class="sherlock-workspace-view__section">
@@ -347,6 +387,11 @@ async function exportReport() {
   const caseId = activeCaseId();
   const panel = document.getElementById('sherlockReportPanel');
   if (!caseId) { if (panel) panel.textContent = 'No active case. Upload evidence first.'; return; }
+  if (REPORT_PAYMENT_URL && localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) !== 'paid') {
+    window.open(REPORT_PAYMENT_URL, '_blank', 'noopener,noreferrer');
+    if (panel) panel.textContent = 'Payment window opened. Return here after payment to export the report.';
+    return;
+  }
   const payload = reportCache.caseId === caseId && reportCache.payload ? reportCache.payload : await buildReport();
   if (!payload?.content) return;
   downloadText(`${caseId}-sherlock-report.md`, payload.content, 'text/markdown;charset=utf-8');
@@ -373,24 +418,33 @@ async function buildChronos() {
 
 function exportSelected() {
   const caseId = activeCaseId();
-  const selected = Array.from(document.querySelectorAll('.sherlock-file-option__check')).filter((box) => box.checked).map((box) => box.dataset.evidenceId).filter(Boolean);
+  const selected = Array.from(document.querySelectorAll('.sherlock-file-option__check'))
+    .filter((box) => box.checked)
+    .map((box) => box.dataset.evidenceId)
+    .filter(Boolean);
   if (!caseId || !selected.length) return;
   downloadText(`${caseId}-selected-evidence.json`, JSON.stringify({ case_id: caseId, exported_at: new Date().toISOString(), selected_evidence_ids: selected }, null, 2), 'application/json;charset=utf-8');
 }
 
-function bindNav() {
-  document.querySelectorAll('.investigation-nav__item[data-nav]').forEach((item) => {
-    if (item.dataset.ctaRescueBound === '1') return;
-    item.dataset.ctaRescueBound = '1';
-    item.addEventListener('click', (event) => {
-      event.preventDefault();
-      const mode = item.getAttribute('data-nav') || 'mission-control';
-      setActiveNav(mode);
-      if (mode === 'mission-control') renderMissionReady(false);
-      if (mode === 'pocket-watch') renderExplorer();
-      if (mode === 'chambers') renderReports();
-    });
-  });
+function downloadText(filename, content, type = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function signIn() {
+  const cred = await signInWithPopup(auth, googleProvider);
+  const idToken = await cred.user.getIdToken();
+  try {
+    await fetch('/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
+  } catch (_) {}
+  await ensureCase();
 }
 
 function scrollToId(id) {
@@ -398,18 +452,13 @@ function scrollToId(id) {
   if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-async function signIn() {
-  const cred = await signInWithPopup(auth, googleProvider);
-  const idToken = await cred.user.getIdToken();
-  try { await fetch('/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) }); } catch (_) {}
-  await ensureCase();
-}
-
 function routeClick(event) {
   const el = event.target instanceof Element ? event.target : null;
   if (!el) return;
+
   const start = el.closest('#startInvestigationBtn, #startInvestigationFlowBtn');
   const workspace = el.closest('#openWorkspaceBtn');
+  const nav = el.closest('.investigation-nav__item[data-nav]');
   const drop = el.closest('#dropZone');
   const addFiles = el.closest('#addFilesBtn');
   const signInButton = el.closest('#signInGoogleBtn');
@@ -429,6 +478,15 @@ function routeClick(event) {
     event.preventDefault();
     event.stopImmediatePropagation();
     renderMissionReady(false);
+    return;
+  }
+  if (nav) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const mode = nav.getAttribute('data-nav') || 'mission-control';
+    if (mode === 'mission-control') renderMissionReady(false);
+    if (mode === 'pocket-watch') renderExplorer();
+    if (mode === 'chambers') renderReports();
     return;
   }
   if (drop && el.tagName !== 'INPUT') {
@@ -491,19 +549,29 @@ function routeClick(event) {
   }
 }
 
+function routeChange(event) {
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  if (!input || input.id !== 'fileInput') return;
+  if (!input.files?.length) return;
+  event.stopImmediatePropagation();
+  handleFiles(input.files).catch((error) => alert(error.message || String(error)));
+}
+
+function routeHash() {
+  if (window.location.hash === '#workspace=ingestion') renderMissionReady(false);
+}
+
 function install() {
   normalizeNavLabels();
-  bindNav();
-  const input = document.getElementById('fileInput');
-  if (input && input.dataset.ctaRescueBound !== '1') {
-    input.dataset.ctaRescueBound = '1';
-    input.addEventListener('change', () => {
-      if (input.files?.length) handleFiles(input.files).catch((error) => alert(error.message || String(error)));
-    });
-  }
+  bindClose();
 }
 
 document.addEventListener('click', routeClick, true);
-document.addEventListener('DOMContentLoaded', install);
-new MutationObserver(install).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('change', routeChange, true);
+document.addEventListener('DOMContentLoaded', () => {
+  install();
+  routeHash();
+});
+window.addEventListener('hashchange', routeHash);
 install();
+setTimeout(routeHash, 0);
