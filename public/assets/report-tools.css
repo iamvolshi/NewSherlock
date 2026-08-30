@@ -1,0 +1,68 @@
+.sherlock-chat__msg{
+  color:#2CE5FF;
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.6;
+}
+
+.sherlock-chat__refs{
+  color:#a9a49b;
+  font-family:var(--mono);
+  font-size:12px;
+  line-height:1.6;
+  margin-top:4px;
+}
+
+.sherlock-report-tools{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:10px;
+  align-items:center;
+}
+
+.sherlock-report-tools__button{
+  background:rgba(44,229,255,0.12);
+  border:1px solid rgba(44,229,255,0.42);
+  color:#2CE5FF;
+  border-radius:8px;
+  padding:8px 12px;
+  font-family:var(--mono);
+  font-size:11px;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  cursor:pointer;
+}
+
+.sherlock-report-tools__button:hover{
+  background:rgba(44,229,255,0.2);
+}
+
+.sherlock-report-tools__button[disabled]{
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+.sherlock-report-panel{
+  display:none;
+  margin-top:10px;
+  padding:12px;
+  border:1px solid rgba(44,229,255,0.22);
+  border-radius:8px;
+  background:rgba(13,13,24,0.62);
+  color:#ece6dc;
+  font-family:var(--mono);
+  font-size:12px;
+  line-height:1.55;
+  max-height:220px;
+  overflow:auto;
+  white-space:pre-wrap;
+}
+
+.sherlock-report-panel.show{
+  display:block;
+}
+
+.sherlock-report-panel__lock{
+  color:#E9A35A;
+}
