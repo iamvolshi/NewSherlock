@@ -31,6 +31,7 @@ class FileExportBody(BaseModel):
 
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 _REPORT_PAYMENT_URL = os.environ.get("REPORT_PAYMENT_URL") or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL") or ""
+_ARCHIVE_EVIDENCE_HEADER = "SHERLOCK extracted archive evidence"
 
 
 def _metadata(evidence: Any) -> dict[str, Any]:
@@ -38,11 +39,23 @@ def _metadata(evidence: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _is_archive_entry(metadata: dict[str, Any]) -> bool:
+    return (
+        str(metadata.get("source_type") or "").lower() == "archive_entry"
+        or metadata.get("extracted_from_archive") is True
+        or bool(metadata.get("archive_entry"))
+    )
+
+
 def _display_name(evidence_id: str, metadata: dict[str, Any]) -> str:
     archive_entry = str(metadata.get("archive_entry") or "").strip()
-    original = str(metadata.get("original_filename") or "").strip()
     location = str(metadata.get("location") or "").strip()
-    candidate = archive_entry or original or location or evidence_id
+    original = str(metadata.get("original_filename") or "").strip()
+
+    # For extracted files, the archive member path is the real filename.
+    # For the original uploaded file, ``location`` preserves the browser upload
+    # name while ``original_filename`` may be a temporary server filename.
+    candidate = archive_entry or location or original or evidence_id
     if "::" in candidate:
         candidate = candidate.split("::", 1)[1]
     candidate = candidate.replace("\\", "/").strip("/")
@@ -65,6 +78,15 @@ def _file_type(name: str, metadata: dict[str, Any]) -> str:
     return "file"
 
 
+def _strip_archive_header(content: str, metadata: dict[str, Any]) -> str:
+    """Return the actual archived file content for extracted archive entries."""
+    if not _is_archive_entry(metadata):
+        return content
+    if content.startswith(_ARCHIVE_EVIDENCE_HEADER) and "\n\n" in content:
+        return content.split("\n\n", 1)[1]
+    return content
+
+
 def _payload_bytes(evidence: Any, metadata: dict[str, Any]) -> bytes:
     content = getattr(evidence, "content", "")
     if not isinstance(content, str):
@@ -74,7 +96,7 @@ def _payload_bytes(evidence: Any, metadata: dict[str, Any]) -> bytes:
             return base64.b64decode(content.encode("ascii"), validate=True)
         except Exception as exc:  # noqa: BLE001 - surfaced as invalid evidence payload.
             raise HTTPException(status_code=400, detail=f"cannot decode evidence payload: {exc}") from None
-    return content.encode("utf-8")
+    return _strip_archive_header(content, metadata).encode("utf-8")
 
 
 def _file_record(context: InvestigationContext, evidence_id: str, source_ids: list[str]) -> dict[str, Any] | None:
@@ -127,6 +149,16 @@ def _case_files(context: InvestigationContext) -> list[dict[str, Any]]:
     return rows
 
 
+def _require_paid_export(unlock_header: str) -> None:
+    if not _REPORT_PAYMENT_URL:
+        raise HTTPException(
+            status_code=402,
+            detail="File export requires payment configuration before download.",
+        )
+    if unlock_header != "paid":
+        raise HTTPException(status_code=402, detail="File export requires payment unlock.")
+
+
 def add_export_routes(
     app: Any,
     require_case: Callable[[str], InvestigationContext],
@@ -153,8 +185,7 @@ def add_export_routes(
         body: FileExportBody,
         x_sherlock_export_unlocked: str = Header(default=""),
     ) -> Response:
-        if _REPORT_PAYMENT_URL and x_sherlock_export_unlocked != "paid":
-            raise HTTPException(status_code=402, detail="File export requires payment unlock.")
+        _require_paid_export(x_sherlock_export_unlocked)
         context = require_case(case_id)
         selected = tuple(dict.fromkeys(body.selected_evidence_ids or ()))
         if not selected:
