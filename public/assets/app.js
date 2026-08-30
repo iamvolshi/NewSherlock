@@ -11,6 +11,7 @@ let investigationRun = 0;
 let boardStarted = false;
 let reportCache = { caseId: '', payload: null };
 let manifestCache = { caseId: '', payload: null };
+let fileCache = { caseId: '', payload: null };
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -145,6 +146,8 @@ async function handleFiles(files) {
     caseState.error = null;
     reportCache = { caseId: '', payload: null };
     manifestCache = { caseId: '', payload: null };
+    fileCache = { caseId: '', payload: null };
+    clearCommittedExportSelection(caseId);
     renderWorkspaceModalState();
     stageTimeline([
       { label: 'CASE CREATED', value: caseId },
@@ -615,6 +618,14 @@ async function fetchManifest(force = false) {
   return payload;
 }
 
+async function fetchCaseFiles(force = false) {
+  if (!activeCaseId) throw new Error('No active case. Upload evidence first.');
+  if (!force && fileCache.caseId === activeCaseId && fileCache.payload) return fileCache.payload;
+  const payload = await api(`/api/cases/${encodeURIComponent(activeCaseId)}/files`, { method: 'GET', timeoutMs: 20000 });
+  fileCache = { caseId: activeCaseId, payload };
+  return payload;
+}
+
 function markdownSection(markdown, heading) {
   const lines = String(markdown || '').split('\n');
   const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
@@ -628,6 +639,10 @@ function markdownSection(markdown, heading) {
 
 function downloadText(filename, content, type = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type });
+  downloadBlob(filename, blob);
+}
+
+function downloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -638,9 +653,43 @@ function downloadText(filename, content, type = 'text/plain;charset=utf-8') {
   URL.revokeObjectURL(url);
 }
 
+function formatBytes(bytes) {
+  const n = Number(bytes || 0);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function reportFilename(caseId) {
   const safe = String(caseId || 'case').replace(/[^A-Za-z0-9_-]+/g, '_');
   return `${safe}-sherlock-report.md`;
+}
+
+function exportSelectionKey(caseId = activeCaseId) {
+  return `sherlock_file_export_selection:${caseId || 'none'}`;
+}
+
+function getCommittedExportSelection(caseId = activeCaseId) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(exportSelectionKey(caseId)) || '[]');
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function setCommittedExportSelection(ids, caseId = activeCaseId) {
+  localStorage.setItem(exportSelectionKey(caseId), JSON.stringify(Array.from(new Set(ids || []))));
+}
+
+function clearCommittedExportSelection(caseId = activeCaseId) {
+  if (caseId) localStorage.removeItem(exportSelectionKey(caseId));
+}
+
+function fileExportUnlocked(caseId) {
+  if (!REPORT_PAYMENT_URL) return false;
+  return localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) === 'paid';
 }
 
 function reportUnlocked(caseId) {
@@ -651,27 +700,59 @@ function reportUnlocked(caseId) {
 function paywallMessage() {
   if (REPORT_PAYMENT_URL) {
     window.open(REPORT_PAYMENT_URL, '_blank', 'noopener,noreferrer');
-    return 'Payment window opened. Return here after payment to export the report.';
+    return 'Payment window opened. Return here after payment to export.';
   }
-  return 'Export is demo-open. Configure REPORT_PAYMENT_URL to enforce the paywall before export.';
+  return 'Actual file export is paywalled. Configure REPORT_PAYMENT_URL to enable checkout.';
 }
 
 function renderReports() {
   setActiveNav('chambers');
   showNativeWorkspace(false);
+  const selected = getCommittedExportSelection();
+  const selectedCount = selected.length;
   showWorkspaceView(`
     <section class="sherlock-workspace-view__section sherlock-chambers">
       <div class="sherlock-workspace-view__eyebrow">EXPORTS</div>
       <h2 class="sherlock-workspace-view__title">Exports</h2>
-      <p class="sherlock-workspace-view__copy">Build, preview, and export the case report from the current evidence, agent work ledger, TEMPUS frame, and CHRONOS chronology.</p>
+      <p class="sherlock-workspace-view__copy">Committed file selections land here. The actual selected files export as a ZIP after the paywall unlock.</p>
       <div class="sherlock-workspace-actions">
         <button type="button" id="sherlockBuildReportBtn" class="sherlock-report-tools__button">Build Report</button>
         <button type="button" id="sherlockExportReportBtn" class="sherlock-report-tools__button">Export Report</button>
+        <button type="button" id="sherlockExportFilesBtn" class="sherlock-report-tools__button">Export Selected Files</button>
       </div>
-      <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Export package available for current case. Build Report to preview it.' : 'No active case. Upload evidence first.'}</div>
+      <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? `${selectedCount} selected file(s) committed for export.` : 'No active case. Upload evidence first.'}</div>
+      <div id="sherlockCommittedFilesPanel" class="sherlock-file-selection"></div>
     </section>`);
   document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', buildReportForReports);
   document.getElementById('sherlockExportReportBtn')?.addEventListener('click', exportReportFromReports);
+  document.getElementById('sherlockExportFilesBtn')?.addEventListener('click', exportCommittedFiles);
+  renderCommittedFiles();
+}
+
+async function renderCommittedFiles() {
+  const panel = document.getElementById('sherlockCommittedFilesPanel');
+  if (!panel || !activeCaseId) return;
+  const selected = new Set(getCommittedExportSelection());
+  if (!selected.size) {
+    panel.innerHTML = '<div class="sherlock-file-option">No files committed yet. Use Explorer to select files and commit them to Exports.</div>';
+    return;
+  }
+  try {
+    const payload = await fetchCaseFiles();
+    const files = Array.isArray(payload.files) ? payload.files : [];
+    const chosen = files.filter((file) => selected.has(file.evidence_id));
+    panel.innerHTML = `
+      <div class="sherlock-file-selection__title">Committed Export Selection</div>
+      ${chosen.map((file, index) => `
+        <div class="sherlock-file-option">
+          <span>${String(index + 1).padStart(2, '0')} · ${escapeHtml(file.name || file.evidence_id)}</span>
+          <em>${escapeHtml(file.file_type || 'file')} · ${formatBytes(file.size_bytes)}</em>
+        </div>
+      `).join('') || '<div class="sherlock-file-option">Selected files are no longer available in the case.</div>'}
+    `;
+  } catch (error) {
+    panel.innerHTML = `<span class="sherlock-report-panel__lock">Selection load failed: ${escapeHtml(error.message || error)}</span>`;
+  }
 }
 
 async function buildReportForReports() {
@@ -704,63 +785,156 @@ async function exportReportFromReports() {
   }
 }
 
+async function exportCommittedFiles() {
+  const panel = document.getElementById('sherlockReportPanel');
+  const selected = getCommittedExportSelection();
+  if (!activeCaseId) {
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No active case. Upload evidence first.</span>';
+    return;
+  }
+  if (!selected.length) {
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No committed file selection. Use Explorer first.</span>';
+    return;
+  }
+  if (!fileExportUnlocked(activeCaseId)) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">${escapeHtml(paywallMessage())}</span>`;
+    return;
+  }
+  try {
+    if (panel) panel.textContent = 'EXPORTS: Building ZIP package…';
+    const response = await fetch(`/api/cases/${encodeURIComponent(activeCaseId)}/exports/files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Sherlock-Export-Unlocked': 'paid'
+      },
+      body: JSON.stringify({ selected_evidence_ids: selected })
+    });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try { const body = await response.json(); detail = body.detail || body.error || detail; } catch (e) {}
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    downloadBlob(`${activeCaseId}-selected-files.zip`, blob);
+    if (panel) panel.textContent = `EXPORTS: ${selected.length} selected file(s) exported.`;
+  } catch (error) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">File export failed: ${escapeHtml(error.message || error)}</span>`;
+  }
+}
+
 function renderExplorer() {
   setActiveNav('pocket-watch');
   showNativeWorkspace(false);
   showWorkspaceView(`
     <section class="sherlock-workspace-view__section sherlock-pocket-watch">
       <div class="sherlock-workspace-view__eyebrow">EXPLORER</div>
-      <h2 class="sherlock-workspace-view__title">CHRONOS / TEMPUS</h2>
-      <p class="sherlock-workspace-view__copy">Chronology, temporal frame, evidence manifest, and file-selection export live here.</p>
+      <h2 class="sherlock-workspace-view__title">File Explorer</h2>
+      <p class="sherlock-workspace-view__copy">Search by file name, evidence id, archive entry, or file type. Select files here; commit the selection to Exports before export.</p>
       <div class="sherlock-workspace-actions">
         <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Build Chronos</button>
-        <button type="button" id="sherlockExportSelectedBtn" class="sherlock-report-tools__button">Export Selected Files</button>
+        <button type="button" id="sherlockRefreshFilesBtn" class="sherlock-report-tools__button">Load Files</button>
+        <button type="button" id="sherlockCommitSelectionBtn" class="sherlock-report-tools__button">Commit Selection</button>
       </div>
-      <div id="sherlockChronosPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Build CHRONOS to load chronology and file export options.' : 'No active case. Upload evidence first.'}</div>
+      <div id="sherlockChronosPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Load files to explore evidence and build an export selection.' : 'No active case. Upload evidence first.'}</div>
       <div id="sherlockFileSelectionPanel" class="sherlock-file-selection"></div>
     </section>`);
   document.getElementById('sherlockBuildChronosBtn')?.addEventListener('click', buildExplorer);
-  document.getElementById('sherlockExportSelectedBtn')?.addEventListener('click', exportSelectedFiles);
+  document.getElementById('sherlockRefreshFilesBtn')?.addEventListener('click', () => buildExplorer(true));
+  document.getElementById('sherlockCommitSelectionBtn')?.addEventListener('click', commitSelectedFilesToExports);
 }
 
-async function buildExplorer() {
+function selectedExplorerIds() {
+  return Array.from(document.querySelectorAll('.sherlock-file-option__check'))
+    .filter((check) => check.checked)
+    .map((check) => check.dataset.evidenceId)
+    .filter(Boolean);
+}
+
+async function buildExplorer(force = false) {
   const chronosPanel = document.getElementById('sherlockChronosPanel');
   const filesPanel = document.getElementById('sherlockFileSelectionPanel');
-  if (chronosPanel) chronosPanel.textContent = 'CHRONOS: Building chronology from case evidence…';
+  if (chronosPanel) chronosPanel.textContent = 'EXPLORER: Loading case files and CHRONOS/TEMPUS…';
   try {
-    const [report, manifest] = await Promise.all([fetchReport(true), fetchManifest(true)]);
+    const [report, files] = await Promise.all([fetchReport(true), fetchCaseFiles(force)]);
     const content = report.content || '';
     const tempus = markdownSection(content, 'TEMPUS');
     const chronos = markdownSection(content, 'CHRONOS');
     if (chronosPanel) chronosPanel.textContent = [tempus, chronos].filter(Boolean).join('\n\n') || 'No CHRONOS/TEMPUS section returned.';
-    if (filesPanel) {
-      const entries = Array.isArray(manifest.entries) ? manifest.entries : [];
-      filesPanel.innerHTML = `
-        <div class="sherlock-file-selection__title">File Selection Export</div>
-        ${entries.map((entry, index) => `
-          <label class="sherlock-file-option">
-            <input type="checkbox" class="sherlock-file-option__check" data-evidence-id="${escapeHtml(entry.evidence_id)}" checked />
-            <span>${String(index + 1).padStart(2, '0')} · ${escapeHtml(entry.evidence_id)}</span>
-            <em>${entry.available ? 'available' : 'missing'} / ${entry.registered ? 'registered' : 'unregistered'}</em>
-          </label>
-        `).join('') || '<div class="sherlock-file-option">No manifest entries returned.</div>'}
-      `;
-    }
+    renderFileExplorer(Array.isArray(files.files) ? files.files : [], files.types || []);
   } catch (error) {
-    if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">CHRONOS failed: ${escapeHtml(error.message || error)}</span>`;
+    if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">EXPLORER failed: ${escapeHtml(error.message || error)}</span>`;
+    if (filesPanel) filesPanel.innerHTML = '';
   }
 }
 
+function renderFileExplorer(files, types = []) {
+  const panel = document.getElementById('sherlockFileSelectionPanel');
+  if (!panel) return;
+  const committed = new Set(getCommittedExportSelection());
+  panel.innerHTML = `
+    <div class="sherlock-file-selection__title">File Explorer</div>
+    <div class="sherlock-workspace-actions" style="margin:8px 0 12px;align-items:center;gap:8px;flex-wrap:wrap;">
+      <input id="sherlockFileSearch" class="sherlock-input" placeholder="Search files, ids, types…" style="max-width:320px;" />
+      <select id="sherlockFileTypeFilter" class="sherlock-input" style="max-width:180px;">
+        <option value="">All types</option>
+        ${types.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join('')}
+      </select>
+      <button type="button" id="sherlockSelectAllVisibleBtn" class="sherlock-report-tools__button">Select Visible</button>
+      <button type="button" id="sherlockClearVisibleBtn" class="sherlock-report-tools__button">Clear Visible</button>
+    </div>
+    <div id="sherlockFileRows"></div>
+  `;
+
+  const rows = document.getElementById('sherlockFileRows');
+  const search = document.getElementById('sherlockFileSearch');
+  const typeFilter = document.getElementById('sherlockFileTypeFilter');
+
+  function paint() {
+    const q = String(search?.value || '').trim().toLowerCase();
+    const type = String(typeFilter?.value || '').trim().toLowerCase();
+    const visible = files.filter((file) => {
+      const haystack = [file.name, file.evidence_id, file.file_type, file.media_type, file.archive, file.archive_entry, file.source_type].join(' ').toLowerCase();
+      return (!q || haystack.includes(q)) && (!type || String(file.file_type || '').toLowerCase() === type);
+    });
+    if (!rows) return;
+    rows.innerHTML = visible.map((file, index) => `
+      <label class="sherlock-file-option" data-visible-file="1">
+        <input type="checkbox" class="sherlock-file-option__check" data-evidence-id="${escapeHtml(file.evidence_id)}" ${committed.has(file.evidence_id) ? 'checked' : ''} />
+        <span>${String(index + 1).padStart(2, '0')} · ${escapeHtml(file.name || file.evidence_id)}</span>
+        <em>${escapeHtml(file.file_type || 'file')} · ${formatBytes(file.size_bytes)} · ${escapeHtml(file.source_type || 'file')}</em>
+      </label>
+    `).join('') || '<div class="sherlock-file-option">No files match that filter.</div>';
+  }
+
+  search?.addEventListener('input', paint);
+  typeFilter?.addEventListener('change', paint);
+  document.getElementById('sherlockSelectAllVisibleBtn')?.addEventListener('click', () => {
+    document.querySelectorAll('#sherlockFileRows .sherlock-file-option__check').forEach((check) => { check.checked = true; });
+  });
+  document.getElementById('sherlockClearVisibleBtn')?.addEventListener('click', () => {
+    document.querySelectorAll('#sherlockFileRows .sherlock-file-option__check').forEach((check) => { check.checked = false; });
+  });
+  paint();
+}
+
+function commitSelectedFilesToExports() {
+  const panel = document.getElementById('sherlockChronosPanel');
+  const selected = selectedExplorerIds();
+  if (!activeCaseId) {
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No active case. Upload evidence first.</span>';
+    return;
+  }
+  if (!selected.length) {
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No files selected.</span>';
+    return;
+  }
+  setCommittedExportSelection(selected);
+  renderReports();
+}
+
 function exportSelectedFiles() {
-  const checks = Array.from(document.querySelectorAll('.sherlock-file-option__check'));
-  const selected = checks.filter((check) => check.checked).map((check) => check.dataset.evidenceId).filter(Boolean);
-  if (!activeCaseId || !selected.length) return;
-  const content = {
-    case_id: activeCaseId,
-    exported_at: new Date().toISOString(),
-    selected_evidence_ids: selected
-  };
-  downloadText(`${activeCaseId}-selected-evidence.json`, JSON.stringify(content, null, 2), 'application/json;charset=utf-8');
+  commitSelectedFilesToExports();
 }
 
 function render() {
