@@ -48,6 +48,7 @@ from sherlock.exceptions import (
     SherlockError,
     SherlockValidationError,
 )
+from sherlock.export_api import add_export_routes
 from sherlock.intake import register_file
 from sherlock.investigation import (
     InvestigationContext,
@@ -251,9 +252,6 @@ def create_app(
             "recover": recover,
             "reference": reference,
         }
-        # Delivery: forward to a webhook if configured, but never fail the
-        # request if delivery is unavailable (mirrors the degradedEnvelope
-        # pattern used for the ask endpoint).
         if _ACCESS_WEBHOOK_URL:
             try:
                 requests.post(_ACCESS_WEBHOOK_URL, json=forward, timeout=5)  # type: ignore[arg-type]
@@ -490,9 +488,6 @@ def create_app(
         try:
             docket_repository = FileDocketRepository(library.docket_store_path(case_id))
         except DocketRepositoryError as exc:
-            # Provenance is best-effort but explicit: a broken Docket store
-            # must never break the answer. The failure is surfaced as an
-            # explicit unavailable payload, not hidden or faked.
             view = reason(context, body.question, limit=10)
             provenance = provenance_unavailable(provenance_failure_reason(exc))
         else:
@@ -624,6 +619,8 @@ def create_app(
             "format": "markdown",
             "content": render_report(report),
         }
+
+    add_export_routes(app, _require_case)
 
     @app.exception_handler(SherlockValidationError)
     async def _validation_error(
