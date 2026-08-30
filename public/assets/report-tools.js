@@ -63,11 +63,12 @@ function setWorkspaceMode(mode) {
   if (mode === 'mission-control') {
     if (view) view.hidden = true;
     setNativeVisible(true);
+    restoreOpenCaseView();
     return;
   }
   setNativeVisible(false);
-  if (mode === 'pocket-watch') renderPocketWatch();
-  if (mode === 'chambers') renderChambers();
+  if (mode === 'pocket-watch') renderExplorer();
+  if (mode === 'chambers') renderReports();
 }
 
 async function fetchJson(path, opts = {}) {
@@ -141,28 +142,11 @@ function terminalAgentLine(stamp, agent, message) {
   return `<div class="investigation-modal__line sherlock-report-agent-line"><span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(cls)} investigation-modal__agent-label">${escapeHtml(agent)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span></div>`;
 }
 
-function surfaceReportAgentWork() {
-  const pane = agentPane();
-  if (!pane || pane.dataset.reportWorkSurfaced === '1') return;
-  pane.dataset.reportWorkSurfaced = '1';
-  const lines = [
-    terminalAgentLine('07:00', 'WIGGINS', 'Report pass complete — manifest evidence indexed.'),
-    terminalAgentLine('08:00', 'ERIE', 'Evidence identities verified against the case manifest.'),
-    terminalAgentLine('09:00', 'WATSON', 'Case relationships and source groupings mapped into report surface.'),
-    terminalAgentLine('10:00', 'LESTRADE', 'Support surface checked before report export.'),
-    terminalAgentLine('11:00', 'CHRONOS', 'Chronology populated from timeline events and evidence time markers.'),
-    terminalAgentLine('12:00', 'TEMPUS', 'Temporal frame established for report ordering.'),
-    terminalAgentLine('13:00', 'MYCROFT', 'Paywall-gated export package prepared.')
-  ];
-  pane.insertAdjacentHTML('beforeend', lines.join(''));
-  pane.scrollTop = pane.scrollHeight;
-}
-
-function restoredChatHTML() {
+function missionChatHTML() {
   return `
 <div class="sherlock-chat show" id="sherlockChat" style="flex:1 1 42%;min-height:220px;overflow:hidden;display:flex;flex-direction:column;margin-top:0;">
   <div class="sherlock-chat__messages" id="sherlockMessages" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:8px;">
-    <div class="sherlock-chat__message">SHERLOCK: Case restored. Ask what you want reconstructed from the current evidence.</div>
+    <div class="sherlock-chat__message">SHERLOCK: Investigation ready. Ask what you want reconstructed from this case.</div>
   </div>
   <div class="sherlock-input-row" id="sherlockInputRow" style="flex:0 0 auto;">
     <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
@@ -171,72 +155,106 @@ function restoredChatHTML() {
 </div>`;
 }
 
-function ensureRestoredChat() {
-  const t = terminal();
-  if (!t || chatPane()) return;
-  t.insertAdjacentHTML('beforeend', restoredChatHTML());
-  const input = document.getElementById('sherlockInput');
-  const send = document.getElementById('sherlockSendBtn');
-  input?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      sendRestoredMessage();
-    }
-  });
-  send?.addEventListener('click', sendRestoredMessage);
+function appendSherlockMessage(html, className = 'sherlock-chat__msg') {
+  const messages = document.getElementById('sherlockMessages');
+  if (!messages) return null;
+  const row = document.createElement('div');
+  row.className = className;
+  row.innerHTML = html;
+  messages.appendChild(row);
+  messages.scrollTop = messages.scrollHeight;
+  return row;
 }
 
-async function sendRestoredMessage() {
-  const caseId = activeCaseId();
+async function sendMissionQuestion() {
   const input = document.getElementById('sherlockInput');
   const messages = document.getElementById('sherlockMessages');
-  if (!caseId || !input || !messages) return;
-  const text = input.value.trim();
-  if (!text) return;
+  const caseId = activeCaseId();
+  if (!input || !messages) return;
+  const question = input.value.trim();
+  if (!question) return;
 
-  const userLine = document.createElement('div');
-  userLine.className = 'sherlock-chat__user';
-  userLine.innerHTML = `<span>${escapeHtml(text)}</span>`;
-  messages.appendChild(userLine);
+  const user = document.createElement('div');
+  user.className = 'sherlock-chat__user';
+  user.innerHTML = `<span>${escapeHtml(question)}</span>`;
+  messages.appendChild(user);
   input.value = '';
 
-  const loading = document.createElement('div');
-  loading.className = 'sherlock-chat__msg';
-  loading.textContent = 'SHERLOCK: Checking the current case evidence…';
-  messages.appendChild(loading);
-  messages.scrollTop = messages.scrollHeight;
+  const loading = appendSherlockMessage('SHERLOCK: Checking the current case evidence…');
+  if (!caseId) {
+    if (loading) loading.textContent = 'SHERLOCK: Add evidence to this case first, then ask me what to reconstruct.';
+    return;
+  }
 
   try {
-    const payload = await fetchJson(`/api/cases/${encodeURIComponent(caseId)}/ask`, {
+    const result = await fetchJson(`/api/cases/${encodeURIComponent(caseId)}/ask`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: text })
+      body: JSON.stringify({ question })
     });
-    loading.remove();
-    const refs = Array.isArray(payload.supporting_refs) && payload.supporting_refs.length ? payload.supporting_refs : null;
-    const reply = document.createElement('div');
-    reply.className = 'sherlock-chat__msg';
-    let html = payload.status === 'NO_SUPPORT'
-      ? 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.'
-      : 'SHERLOCK: ' + escapeHtml(payload.answer || 'No answer returned.');
-    html += refs
-      ? '<div class="sherlock-chat__refs">Supporting evidence: ' + refs.map(escapeHtml).join(', ') + '</div>'
+    if (loading?.parentNode) loading.parentNode.removeChild(loading);
+    let answer = result?.answer ? `SHERLOCK: ${escapeHtml(result.answer)}` : 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.';
+    if (result?.status === 'NO_SUPPORT' && result?.answer) answer = `SHERLOCK: I do not have enough evidence in this case to support an answer yet. ${escapeHtml(result.answer)}`;
+    const refs = Array.isArray(result?.supporting_refs) && result.supporting_refs.length
+      ? `<div class="sherlock-chat__refs">Supporting evidence: ${result.supporting_refs.map(escapeHtml).join(', ')}</div>`
       : '<div class="sherlock-chat__refs">Evidence refs: none returned</div>';
-    html += '<div class="sherlock-chat__refs">' + (payload.provenance ? 'Provenance: available' : 'Provenance: not available') + '</div>';
-    reply.innerHTML = html;
-    messages.appendChild(reply);
-    messages.scrollTop = messages.scrollHeight;
+    const prov = result?.provenance ? 'Provenance: available' : 'Provenance: not available';
+    appendSherlockMessage(`${answer}${refs}<div class="sherlock-chat__refs">${prov}</div>`);
   } catch (error) {
-    loading.textContent = 'SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+    if (loading?.parentNode) loading.parentNode.removeChild(loading);
+    appendSherlockMessage(`SHERLOCK: The evidence query service is temporarily unavailable. ${escapeHtml(error.message || error)}`);
   }
+}
+
+function ensureMissionChat() {
+  const t = terminal();
+  if (!t) return;
+  let chat = chatPane();
+  if (!chat) {
+    t.insertAdjacentHTML('beforeend', missionChatHTML());
+    chat = chatPane();
+  }
+  chat.style.display = '';
+  const input = document.getElementById('sherlockInput');
+  const send = document.getElementById('sherlockSendBtn');
+  if (input && input.dataset.reportToolsBound !== '1') {
+    input.dataset.reportToolsBound = '1';
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sendMissionQuestion();
+      }
+    });
+  }
+  if (send && send.dataset.reportToolsBound !== '1') {
+    send.dataset.reportToolsBound = '1';
+    send.addEventListener('click', sendMissionQuestion);
+  }
+  input?.focus();
 }
 
 function restoreOpenCaseView() {
   const caseId = activeCaseId();
-  const pane = agentPane();
+  const pane = document.getElementById('investigationAgentTerminal');
   if (!caseId || !pane) return;
   const text = pane.textContent || '';
   if (!/Add files first/i.test(text)) return;
+  pane.innerHTML =
+    terminalAgentLine('00:00', 'SYSTEM', `CASE: ${caseId}`) +
+    terminalAgentLine('00:00', 'SYSTEM', 'EVIDENCE: registered case evidence available') +
+    terminalAgentLine('00:00', 'SYSTEM', 'MANIFEST: case manifest available') +
+    '<button id="startInvestigationFlowBtn" class="btn btn--primary" style="margin-top:12px">Start Investigation</button>';
+}
+
+function runMissionInvestigationFallback() {
+  const pane = document.getElementById('investigationAgentTerminal');
+  const t = terminal();
+  if (!pane || !t) return;
+  const view = workspaceView();
+  if (view) view.hidden = true;
+  setNativeVisible(true);
+  const caseId = activeCaseId() || 'pending';
+  pane.style.display = '';
   pane.innerHTML =
     terminalAgentLine('00:00', 'SYSTEM', `CASE: ${caseId}`) +
     terminalAgentLine('00:00', 'SYSTEM', 'EVIDENCE: registered case evidence available') +
@@ -247,10 +265,11 @@ function restoreOpenCaseView() {
     terminalAgentLine('04:00', 'LESTRADE', 'Checking support against available evidence') +
     terminalAgentLine('05:00', 'MYCROFT', 'Preparing case-bound reconstruction path') +
     terminalAgentLine('06:00', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed');
-  ensureRestoredChat();
+  document.getElementById('sherlockChat')?.remove();
+  ensureMissionChat();
 }
 
-function renderChambers() {
+function renderReports() {
   const caseId = activeCaseId();
   show(`
     <section class="sherlock-workspace-view__section sherlock-chambers">
@@ -263,24 +282,23 @@ function renderChambers() {
       </div>
       <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${caseId ? 'Report available for current case. Build Report to preview it.' : 'No active case. Upload evidence first.'}</div>
     </section>`);
-  document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', buildReportForChambers);
-  document.getElementById('sherlockExportReportBtn')?.addEventListener('click', exportReportFromChambers);
+  document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', buildReportForReports);
+  document.getElementById('sherlockExportReportBtn')?.addEventListener('click', exportReportFromReports);
 }
 
-async function buildReportForChambers() {
+async function buildReportForReports() {
   const panel = document.getElementById('sherlockReportPanel');
   if (panel) panel.textContent = 'SHERLOCK: Building report from case evidence…';
   try {
     const payload = await fetchReport(true);
     const content = payload.content || '';
-    surfaceReportAgentWork();
     if (panel) panel.textContent = content.split('\n').slice(0, 120).join('\n') || 'Report returned no content.';
   } catch (error) {
     if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">Report failed: ${escapeHtml(error.message || error)}</span>`;
   }
 }
 
-async function exportReportFromChambers() {
+async function exportReportFromReports() {
   const caseId = activeCaseId();
   const panel = document.getElementById('sherlockReportPanel');
   if (!caseId) {
@@ -299,13 +317,13 @@ async function exportReportFromChambers() {
   }
 }
 
-function renderPocketWatch() {
+function renderExplorer() {
   const caseId = activeCaseId();
   show(`
     <section class="sherlock-workspace-view__section sherlock-pocket-watch">
       <div class="sherlock-workspace-view__eyebrow">EXPLORER</div>
-      <h2 class="sherlock-workspace-view__title">Explorer</h2>
-      <p class="sherlock-workspace-view__copy">CHRONOS, TEMPUS, evidence manifest, and file-selection export live here.</p>
+      <h2 class="sherlock-workspace-view__title">CHRONOS / TEMPUS</h2>
+      <p class="sherlock-workspace-view__copy">Chronology, temporal frame, evidence manifest, and file-selection export live here.</p>
       <div class="sherlock-workspace-actions">
         <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Build Chronos</button>
         <button type="button" id="sherlockExportSelectedBtn" class="sherlock-report-tools__button">Export Selected Files</button>
@@ -313,11 +331,11 @@ function renderPocketWatch() {
       <div id="sherlockChronosPanel" class="sherlock-report-panel show" aria-live="polite">${caseId ? 'Build CHRONOS to load chronology and file export options.' : 'No active case. Upload evidence first.'}</div>
       <div id="sherlockFileSelectionPanel" class="sherlock-file-selection"></div>
     </section>`);
-  document.getElementById('sherlockBuildChronosBtn')?.addEventListener('click', buildPocketWatch);
+  document.getElementById('sherlockBuildChronosBtn')?.addEventListener('click', buildExplorer);
   document.getElementById('sherlockExportSelectedBtn')?.addEventListener('click', exportSelectedFiles);
 }
 
-async function buildPocketWatch() {
+async function buildExplorer() {
   const chronosPanel = document.getElementById('sherlockChronosPanel');
   const filesPanel = document.getElementById('sherlockFileSelectionPanel');
   if (chronosPanel) chronosPanel.textContent = 'CHRONOS: Building chronology from case evidence…';
@@ -358,16 +376,15 @@ function exportSelectedFiles() {
   downloadText(`${caseId}-selected-evidence.json`, JSON.stringify(content, null, 2), 'application/json;charset=utf-8');
 }
 
-function applyNavLabels(item) {
-  const mode = item.getAttribute('data-nav') || '';
-  if (mode === 'pocket-watch') item.textContent = 'EXPLORER';
-  if (mode === 'chambers') item.textContent = 'REPORTS';
+function normalizeNavLabels() {
+  document.querySelectorAll('.investigation-nav__item[data-nav="pocket-watch"]').forEach((item) => { item.textContent = 'EXPLORER'; });
+  document.querySelectorAll('.investigation-nav__item[data-nav="chambers"]').forEach((item) => { item.textContent = 'REPORTS'; });
 }
 
 function installNavRouting() {
+  normalizeNavLabels();
   restoreOpenCaseView();
   document.querySelectorAll('.investigation-nav__item[data-nav]').forEach((item) => {
-    applyNavLabels(item);
     if (item.dataset.reportToolsBound === '1') return;
     item.dataset.reportToolsBound = '1';
     item.addEventListener('click', () => {
@@ -376,6 +393,14 @@ function installNavRouting() {
     });
   });
 }
+
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target.closest('#startInvestigationFlowBtn') : null;
+  if (!target) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  runMissionInvestigationFallback();
+}, true);
 
 const observer = new MutationObserver(installNavRouting);
 observer.observe(document.documentElement, { childList: true, subtree: true });
