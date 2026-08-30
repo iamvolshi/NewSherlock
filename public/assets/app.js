@@ -2,11 +2,15 @@ import { auth, googleProvider } from "./firebase.js";
 import { signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const API = '';
-let activeCaseId = localStorage.getItem('activeCaseId');
+const REPORT_PAYMENT_URL = window.__SHERLOCK_REPORT_PAYMENT_URL__ || '';
+
+let activeCaseId = localStorage.getItem('activeCaseId') || '';
 let stagedFiles = [];
-let caseState = { status: 'idle', id: null, error: null };
+let caseState = { status: activeCaseId ? 'ready' : 'idle', id: activeCaseId || null, error: null };
 let investigationRun = 0;
 let boardStarted = false;
+let reportCache = { caseId: '', payload: null };
+let manifestCache = { caseId: '', payload: null };
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -66,6 +70,16 @@ async function api(path, opts = {}) {
   }
 }
 
+function setActiveCaseId(caseId) {
+  if (!caseId) return;
+  activeCaseId = caseId;
+  localStorage.setItem('activeCaseId', activeCaseId);
+  caseState.status = 'ready';
+  caseState.id = activeCaseId;
+  caseState.error = null;
+  updateCaseLabel();
+}
+
 function makeCaseName() {
   const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
   const rand = Math.random().toString(36).slice(2, 8);
@@ -75,11 +89,12 @@ function makeCaseName() {
 async function ensureCase() {
   if (activeCaseId) {
     try {
-      await api(`/api/cases/${activeCaseId}`);
+      await api(`/api/cases/${encodeURIComponent(activeCaseId)}`);
       return activeCaseId;
     } catch (e) {
-      activeCaseId = null;
+      activeCaseId = '';
       localStorage.removeItem('activeCaseId');
+      caseState = { status: 'idle', id: null, error: null };
     }
   }
 
@@ -87,9 +102,7 @@ async function ensureCase() {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const j = await api('/api/cases', { method: 'POST', body: JSON.stringify({ name: makeCaseName() }) });
-      activeCaseId = j.case_id || j.id || `investigation_${Date.now().toString(16)}`;
-      localStorage.setItem('activeCaseId', activeCaseId);
-      updateCaseLabel();
+      setActiveCaseId(j.case_id || j.id || `investigation_${Date.now().toString(16)}`);
       return activeCaseId;
     } catch (e) {
       lastErr = e;
@@ -112,30 +125,32 @@ async function handleFiles(files) {
   if (!incoming.length) return;
 
   for (const f of incoming) stagedFiles.push(f);
-
   caseState.status = activeCaseId ? 'ready' : 'pending';
-  caseState.id = activeCaseId;
+  caseState.id = activeCaseId || null;
   caseState.error = null;
   renderWorkspaceModalState();
 
   try {
     const caseId = await ensureCase();
+    const fd = new FormData();
+    for (const f of incoming) fd.append('files', f);
+    const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence`, { method: 'POST', body: fd });
+    if (!response.ok) {
+      let body = {};
+      try { body = await response.json(); } catch (e) {}
+      throw new Error(body.error || body.detail || `HTTP ${response.status}`);
+    }
     caseState.status = 'ready';
     caseState.id = caseId;
     caseState.error = null;
-
-    const fd = new FormData();
-    for (const f of incoming) fd.append('files', f);
-    try {
-      await fetch(`/api/cases/${caseId}/evidence`, { method: 'POST', body: fd });
-    } catch (e) {}
-
+    reportCache = { caseId: '', payload: null };
+    manifestCache = { caseId: '', payload: null };
     renderWorkspaceModalState();
     stageTimeline([
       { label: 'CASE CREATED', value: caseId },
       { label: 'EVIDENCE RECEIVED', value: `${incoming.length} file(s)` },
       { label: 'EVIDENCE REGISTERED', value: incoming[0]?.name || 'file' },
-      { label: 'MANIFEST BUILT', value: `${incoming.length} item(s)` }
+      { label: 'MANIFEST BUILT', value: 'case manifest available' }
     ]);
   } catch (err) {
     caseState.status = 'failed';
@@ -273,7 +288,7 @@ const FOOTER = `
 <footer class="foot"><div class="foot__row"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId ? `CASE: ${activeCaseId}` : 'CASE: NO ACTIVE CASE'}</span><span class="foot__links"><a href="#system">How it works</a> <a href="#capabilities">Product</a> <a href="#access">Pricing</a> <a href="#faq">FAQ</a></span></div><div class="foot__meta">ARCHEPERSONA // WORKSPACE RECOVERY SYSTEM · Early access · Evidence-bound reconstruction · © ArchePersona</div></footer>`;
 
 const INVESTIGATION_STEPS = [
-  { agent: 'wiggins', label: 'WIGGINS', message: 'Indexing staged evidence' },
+  { agent: 'wiggins', label: 'WIGGINS', message: 'Indexing current case evidence' },
   { agent: 'erie', label: 'ERIE', message: 'Grounding claims to provided evidence' },
   { agent: 'watson', label: 'WATSON', message: 'Mapping relationships across the current case' },
   { agent: 'lestrade', label: 'LESTRADE', message: 'Checking support against available evidence' },
@@ -283,8 +298,8 @@ const INVESTIGATION_STEPS = [
 function investigationModalHTML() {
   const nav = [
     { id: 'mission-control', label: 'MISSION CONTROL' },
-    { id: 'pocket-watch', label: 'POCKET WATCH' },
-    { id: 'chambers', label: 'CHAMBERS' }
+    { id: 'pocket-watch', label: 'EXPLORER' },
+    { id: 'chambers', label: 'REPORTS' }
   ];
   const navHTML = nav.map(n => `<div class="investigation-nav__item" data-nav="${n.id}">${n.label}</div>`).join('');
   return `
@@ -302,7 +317,7 @@ function investigationModalHTML() {
 
 function getTerminal() { return document.getElementById('investigationTerminal'); }
 function getAgentTerminal() { return document.getElementById('investigationAgentTerminal') || getTerminal(); }
-function hasStagedFiles() { return stagedFiles.length > 0; }
+function hasCaseEvidence() { return stagedFiles.length > 0 || !!activeCaseId; }
 
 function lineHTML(stamp, agent, label, message) {
   return `<div class="investigation-modal__line"><span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span></div>`;
@@ -312,7 +327,7 @@ function chatHTML() {
   return `
 <div class="sherlock-chat show" id="sherlockChat" style="flex:1 1 42%;min-height:220px;overflow:hidden;display:flex;flex-direction:column;margin-top:0;">
   <div class="sherlock-chat__messages" id="sherlockMessages" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:8px;">
-    <div class="sherlock-chat__message">SHERLOCK: Hello. I'm SHERLOCK. You may know my reputation: I find evidence others miss.<br><br>Tell me what you're trying to recover — a conversation, document, decision, file, or idea — and I'll reconstruct the trail from the evidence you provide.</div>
+    <div class="sherlock-chat__message">SHERLOCK: Investigation ready. Ask what you want reconstructed from this case.</div>
   </div>
   <div class="sherlock-input-row" id="sherlockInputRow" style="flex:0 0 auto;">
     <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
@@ -324,8 +339,8 @@ function chatHTML() {
 function ensureAgentPane() {
   const terminal = getTerminal();
   if (!terminal) return null;
-  let agent = getAgentTerminal();
-  if (!agent || agent === terminal) {
+  let agent = document.getElementById('investigationAgentTerminal');
+  if (!agent) {
     agent = document.createElement('div');
     agent.className = 'investigation-agent-terminal';
     agent.id = 'investigationAgentTerminal';
@@ -333,6 +348,41 @@ function ensureAgentPane() {
     terminal.prepend(agent);
   }
   return agent;
+}
+
+function workspaceView() {
+  const terminal = getTerminal();
+  if (!terminal) return null;
+  let view = document.getElementById('sherlockWorkspaceView');
+  if (!view) {
+    view = document.createElement('div');
+    view.id = 'sherlockWorkspaceView';
+    view.className = 'sherlock-workspace-view';
+    view.hidden = true;
+    terminal.appendChild(view);
+  }
+  return view;
+}
+
+function showNativeWorkspace(visible) {
+  const display = visible ? '' : 'none';
+  const agent = document.getElementById('investigationAgentTerminal');
+  const chat = document.getElementById('sherlockChat');
+  if (agent) agent.style.display = display;
+  if (chat) chat.style.display = display;
+}
+
+function showWorkspaceView(html) {
+  const view = workspaceView();
+  if (!view) return;
+  view.innerHTML = html;
+  view.hidden = false;
+  view.scrollTop = 0;
+}
+
+function hideWorkspaceView() {
+  const view = workspaceView();
+  if (view) view.hidden = true;
 }
 
 function removeChat() {
@@ -347,6 +397,7 @@ function ensureChat() {
     terminal.insertAdjacentHTML('beforeend', chatHTML());
     chat = document.getElementById('sherlockChat');
   }
+  chat.style.display = '';
   wireChat();
   document.getElementById('sherlockInput')?.focus();
   return chat;
@@ -360,11 +411,13 @@ function renderWorkspaceModalState() {
   terminal.style.flexDirection = 'column';
   terminal.style.gap = '14px';
 
+  hideWorkspaceView();
+  showNativeWorkspace(true);
   removeChat();
   const agent = ensureAgentPane();
   if (!agent) return;
 
-  if (!hasStagedFiles()) {
+  if (!hasCaseEvidence()) {
     agent.innerHTML = lineHTML('00:00', 'system', 'SYSTEM', 'Add files first to begin reconstruction.') +
       '<div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div>' +
       '<button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
@@ -376,16 +429,17 @@ function renderWorkspaceModalState() {
     return;
   }
 
-  const names = stagedFiles.map(f => escapeHtml(f.name)).join(', ');
+  const names = stagedFiles.length ? stagedFiles.map(f => escapeHtml(f.name)).join(', ') : 'registered case evidence available';
+  const manifest = caseState.status === 'pending' ? 'pending' : 'case manifest available';
   let caseLine = `CASE: ${escapeHtml(activeCaseId || 'pending')}`;
   if (caseState.status === 'pending') caseLine += ' <span class="investigation-modal__pending">(creating case…)</span>';
   if (caseState.status === 'failed') caseLine += ` <span class="investigation-modal__error">(failed: ${escapeHtml(caseState.error)})</span>`;
 
   agent.innerHTML =
     lineHTML('00:00', 'system', 'SYSTEM', caseLine) +
-    lineHTML('00:00', 'system', 'SYSTEM', `EVIDENCE: ${stagedFiles.length} file(s) staged`) +
+    lineHTML('00:00', 'system', 'SYSTEM', `EVIDENCE: ${stagedFiles.length ? stagedFiles.length + ' file(s) staged' : 'registered case evidence available'}`) +
     lineHTML('00:00', 'system', 'SYSTEM', `FILES: ${names}`) +
-    lineHTML('00:00', 'system', 'SYSTEM', `MANIFEST: ${caseState.status === 'ready' ? stagedFiles.length + ' item(s) built' : 'pending'}`) +
+    lineHTML('00:00', 'system', 'SYSTEM', `MANIFEST: ${manifest}`) +
     '<button id="startInvestigationFlowBtn" class="btn btn--primary" style="margin-top:12px">Start Investigation</button>';
 
   document.getElementById('startInvestigationFlowBtn')?.addEventListener('click', runInvestigationSequence);
@@ -400,8 +454,6 @@ function openInvestigationModal() {
   }
   modal.style.display = 'flex';
   document.body.style.overflow = 'hidden';
-  const btn0 = document.getElementById('startInvestigationBtn');
-  if (btn0) btn0.style.display = 'none';
   renderWorkspaceModalState();
 }
 
@@ -410,23 +462,30 @@ function closeInvestigationModal() {
   const modal = document.getElementById('investigationModal');
   if (modal) modal.style.display = 'none';
   document.body.style.overflow = '';
-  const btn = document.getElementById('startInvestigationBtn');
-  if (btn) btn.style.display = '';
   if (window.location.hash === '#workspace=ingestion') {
     history.pushState('', document.title, window.location.pathname + window.location.search);
   }
 }
 
+function setActiveNav(mode) {
+  const modal = document.getElementById('investigationModal');
+  if (!modal) return;
+  modal.querySelectorAll('.investigation-nav__item').forEach(item => {
+    item.classList.toggle('active', (item.getAttribute('data-nav') || 'mission-control') === mode);
+  });
+}
+
 function wireInvestigation(modal) {
   if (!modal || modal.dataset.bound === '1') return;
   modal.dataset.bound = '1';
-  const navItems = modal.querySelectorAll('.investigation-nav__item');
-  navItems.forEach(item => item.addEventListener('click', () => {
-    navItems.forEach(i => i.classList.remove('active'));
-    item.classList.add('active');
+  modal.querySelectorAll('.investigation-nav__item').forEach(item => item.addEventListener('click', () => {
+    const mode = item.getAttribute('data-nav') || 'mission-control';
+    setActiveNav(mode);
+    if (mode === 'mission-control') renderWorkspaceModalState();
+    if (mode === 'pocket-watch') renderExplorer();
+    if (mode === 'chambers') renderReports();
   }));
-  if (navItems.length) navItems[0].classList.add('active');
-
+  setActiveNav('mission-control');
   document.getElementById('closeInvestigationModal')?.addEventListener('click', closeInvestigationModal);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeInvestigationModal();
@@ -434,6 +493,10 @@ function wireInvestigation(modal) {
 }
 
 async function runInvestigationSequence() {
+  if (!hasCaseEvidence()) {
+    renderWorkspaceModalState();
+    return;
+  }
   const agent = getAgentTerminal();
   if (!agent) return;
   const startBtn = document.getElementById('startInvestigationFlowBtn');
@@ -453,7 +516,7 @@ async function runInvestigationSequence() {
     const stamp = `${String(idx + 1).padStart(2, '0')}:00`;
     agent.insertAdjacentHTML('beforeend', lineHTML(stamp, s.agent, s.label, s.message));
     agent.scrollTop = agent.scrollHeight;
-    if (!reduce) await delay(280);
+    if (!reduce) await delay(220);
   }
 
   if (!alive()) return;
@@ -486,7 +549,7 @@ function sendSherlockMessage() {
     return;
   }
 
-  api(`/api/cases/${activeCaseId}/ask`, { method: 'POST', body: JSON.stringify({ question: text }), timeoutMs: 20000 })
+  api(`/api/cases/${encodeURIComponent(activeCaseId)}/ask`, { method: 'POST', body: JSON.stringify({ question: text }), timeoutMs: 20000 })
     .then(j => {
       if (loading.parentNode) loading.parentNode.removeChild(loading);
       let answer = '';
@@ -534,6 +597,170 @@ function wireChat() {
     }
   });
   if (sendBtn) sendBtn.addEventListener('click', sendSherlockMessage);
+}
+
+async function fetchReport(force = false) {
+  if (!activeCaseId) throw new Error('No active case. Upload evidence first.');
+  if (!force && reportCache.caseId === activeCaseId && reportCache.payload) return reportCache.payload;
+  const payload = await api(`/api/cases/${encodeURIComponent(activeCaseId)}/report`, { method: 'POST', timeoutMs: 20000 });
+  reportCache = { caseId: activeCaseId, payload };
+  return payload;
+}
+
+async function fetchManifest(force = false) {
+  if (!activeCaseId) throw new Error('No active case. Upload evidence first.');
+  if (!force && manifestCache.caseId === activeCaseId && manifestCache.payload) return manifestCache.payload;
+  const payload = await api(`/api/cases/${encodeURIComponent(activeCaseId)}/manifest`, { method: 'GET', timeoutMs: 20000 });
+  manifestCache = { caseId: activeCaseId, payload };
+  return payload;
+}
+
+function markdownSection(markdown, heading) {
+  const lines = String(markdown || '').split('\n');
+  const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
+  if (start < 0) return '';
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^##\s+/.test(lines[i])) { end = i; break; }
+  }
+  return lines.slice(start, end).join('\n').trim();
+}
+
+function downloadText(filename, content, type = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function reportFilename(caseId) {
+  const safe = String(caseId || 'case').replace(/[^A-Za-z0-9_-]+/g, '_');
+  return `${safe}-sherlock-report.md`;
+}
+
+function reportUnlocked(caseId) {
+  if (!REPORT_PAYMENT_URL) return true;
+  return localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) === 'paid';
+}
+
+function paywallMessage() {
+  if (REPORT_PAYMENT_URL) {
+    window.open(REPORT_PAYMENT_URL, '_blank', 'noopener,noreferrer');
+    return 'Payment window opened. Return here after payment to export the report.';
+  }
+  return 'Export is demo-open. Configure REPORT_PAYMENT_URL to enforce the paywall before export.';
+}
+
+function renderReports() {
+  setActiveNav('chambers');
+  showNativeWorkspace(false);
+  showWorkspaceView(`
+    <section class="sherlock-workspace-view__section sherlock-chambers">
+      <div class="sherlock-workspace-view__eyebrow">REPORTS</div>
+      <h2 class="sherlock-workspace-view__title">Reports</h2>
+      <p class="sherlock-workspace-view__copy">Build the case report from the current evidence, agent work ledger, TEMPUS frame, and CHRONOS chronology.</p>
+      <div class="sherlock-workspace-actions">
+        <button type="button" id="sherlockBuildReportBtn" class="sherlock-report-tools__button">Build Report</button>
+        <button type="button" id="sherlockExportReportBtn" class="sherlock-report-tools__button">Export Report</button>
+      </div>
+      <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Report available for current case. Build Report to preview it.' : 'No active case. Upload evidence first.'}</div>
+    </section>`);
+  document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', buildReportForReports);
+  document.getElementById('sherlockExportReportBtn')?.addEventListener('click', exportReportFromReports);
+}
+
+async function buildReportForReports() {
+  const panel = document.getElementById('sherlockReportPanel');
+  if (panel) panel.textContent = 'SHERLOCK: Building report from case evidence…';
+  try {
+    const payload = await fetchReport(true);
+    const content = payload.content || '';
+    if (panel) panel.textContent = content.split('\n').slice(0, 120).join('\n') || 'Report returned no content.';
+  } catch (error) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">Report failed: ${escapeHtml(error.message || error)}</span>`;
+  }
+}
+
+async function exportReportFromReports() {
+  const panel = document.getElementById('sherlockReportPanel');
+  if (!activeCaseId) {
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No active case. Upload evidence first.</span>';
+    return;
+  }
+  if (!reportUnlocked(activeCaseId)) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">${escapeHtml(paywallMessage())}</span>`;
+    return;
+  }
+  try {
+    const payload = await fetchReport();
+    downloadText(reportFilename(activeCaseId), payload.content || '', 'text/markdown;charset=utf-8');
+  } catch (error) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">Export failed: ${escapeHtml(error.message || error)}</span>`;
+  }
+}
+
+function renderExplorer() {
+  setActiveNav('pocket-watch');
+  showNativeWorkspace(false);
+  showWorkspaceView(`
+    <section class="sherlock-workspace-view__section sherlock-pocket-watch">
+      <div class="sherlock-workspace-view__eyebrow">EXPLORER</div>
+      <h2 class="sherlock-workspace-view__title">CHRONOS / TEMPUS</h2>
+      <p class="sherlock-workspace-view__copy">Chronology, temporal frame, evidence manifest, and file-selection export live here.</p>
+      <div class="sherlock-workspace-actions">
+        <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Build Chronos</button>
+        <button type="button" id="sherlockExportSelectedBtn" class="sherlock-report-tools__button">Export Selected Files</button>
+      </div>
+      <div id="sherlockChronosPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Build CHRONOS to load chronology and file export options.' : 'No active case. Upload evidence first.'}</div>
+      <div id="sherlockFileSelectionPanel" class="sherlock-file-selection"></div>
+    </section>`);
+  document.getElementById('sherlockBuildChronosBtn')?.addEventListener('click', buildExplorer);
+  document.getElementById('sherlockExportSelectedBtn')?.addEventListener('click', exportSelectedFiles);
+}
+
+async function buildExplorer() {
+  const chronosPanel = document.getElementById('sherlockChronosPanel');
+  const filesPanel = document.getElementById('sherlockFileSelectionPanel');
+  if (chronosPanel) chronosPanel.textContent = 'CHRONOS: Building chronology from case evidence…';
+  try {
+    const [report, manifest] = await Promise.all([fetchReport(true), fetchManifest(true)]);
+    const content = report.content || '';
+    const tempus = markdownSection(content, 'TEMPUS');
+    const chronos = markdownSection(content, 'CHRONOS');
+    if (chronosPanel) chronosPanel.textContent = [tempus, chronos].filter(Boolean).join('\n\n') || 'No CHRONOS/TEMPUS section returned.';
+    if (filesPanel) {
+      const entries = Array.isArray(manifest.entries) ? manifest.entries : [];
+      filesPanel.innerHTML = `
+        <div class="sherlock-file-selection__title">File Selection Export</div>
+        ${entries.map((entry, index) => `
+          <label class="sherlock-file-option">
+            <input type="checkbox" class="sherlock-file-option__check" data-evidence-id="${escapeHtml(entry.evidence_id)}" checked />
+            <span>${String(index + 1).padStart(2, '0')} · ${escapeHtml(entry.evidence_id)}</span>
+            <em>${entry.available ? 'available' : 'missing'} / ${entry.registered ? 'registered' : 'unregistered'}</em>
+          </label>
+        `).join('') || '<div class="sherlock-file-option">No manifest entries returned.</div>'}
+      `;
+    }
+  } catch (error) {
+    if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">CHRONOS failed: ${escapeHtml(error.message || error)}</span>`;
+  }
+}
+
+function exportSelectedFiles() {
+  const checks = Array.from(document.querySelectorAll('.sherlock-file-option__check'));
+  const selected = checks.filter((check) => check.checked).map((check) => check.dataset.evidenceId).filter(Boolean);
+  if (!activeCaseId || !selected.length) return;
+  const content = {
+    case_id: activeCaseId,
+    exported_at: new Date().toISOString(),
+    selected_evidence_ids: selected
+  };
+  downloadText(`${activeCaseId}-selected-evidence.json`, JSON.stringify(content, null, 2), 'application/json;charset=utf-8');
 }
 
 function render() {
@@ -683,15 +910,20 @@ function wire() {
   if (firstPanel) firstPanel.style.display = 'block';
 
   requestAnimationFrame(() => routeFromHash({ behavior: 'auto' }));
-  if (!window.__ocme083HashBound) {
+  if (!window.__sherlockHashBound) {
     window.addEventListener('hashchange', () => routeFromHash({ behavior: 'smooth' }));
-    window.__ocme083HashBound = true;
+    window.__sherlockHashBound = true;
   }
 
   document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     anchor.addEventListener('click', (event) => {
       const href = anchor.getAttribute('href');
       if (!href || href === '#') return;
+      if (href === '#workspace=ingestion') {
+        event.preventDefault();
+        openInvestigationModal();
+        return;
+      }
       if (window.location.hash === href) {
         event.preventDefault();
         routeFromHash({ behavior: 'smooth' });
