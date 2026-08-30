@@ -13,6 +13,53 @@
   margin-top:4px;
 }
 
+.sherlock-workspace-view{
+  flex:1 1 auto;
+  min-height:0;
+  overflow:auto;
+  padding-right:8px;
+  color:#ece6dc;
+  font-family:var(--mono);
+  white-space:normal;
+}
+
+.sherlock-workspace-view[hidden]{
+  display:none !important;
+}
+
+.sherlock-workspace-view__section{
+  border:1px solid rgba(44,229,255,0.18);
+  border-radius:10px;
+  background:rgba(13,13,24,0.46);
+  padding:18px;
+  min-height:100%;
+}
+
+.sherlock-workspace-view__eyebrow{
+  color:#2CE5FF;
+  font-size:11px;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  margin-bottom:8px;
+}
+
+.sherlock-workspace-view__title{
+  color:#ece6dc;
+  font-size:18px;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  margin:0 0 8px;
+}
+
+.sherlock-workspace-view__copy{
+  color:#a9a49b;
+  font-size:12px;
+  line-height:1.6;
+  max-width:820px;
+  margin:0 0 14px;
+}
+
+.sherlock-workspace-actions,
 .sherlock-report-tools{
   display:flex;
   flex-wrap:wrap;
@@ -45,7 +92,8 @@
 
 .sherlock-report-panel{
   display:none;
-  margin-top:10px;
+  width:100%;
+  margin-top:14px;
   padding:12px;
   border:1px solid rgba(44,229,255,0.22);
   border-radius:8px;
@@ -54,7 +102,7 @@
   font-family:var(--mono);
   font-size:12px;
   line-height:1.55;
-  max-height:220px;
+  max-height:360px;
   overflow:auto;
   white-space:pre-wrap;
 }
@@ -65,4 +113,47 @@
 
 .sherlock-report-panel__lock{
   color:#E9A35A;
+}
+
+.sherlock-file-selection{
+  margin-top:14px;
+  display:grid;
+  gap:8px;
+}
+
+.sherlock-file-selection__title{
+  color:#2CE5FF;
+  font-size:11px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  margin-top:8px;
+}
+
+.sherlock-file-option{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:10px;
+  align-items:center;
+  padding:8px 10px;
+  border:1px solid rgba(233,226,214,0.09);
+  border-radius:8px;
+  background:rgba(14,14,18,0.56);
+  color:#ece6dc;
+  font-size:11px;
+}
+
+.sherlock-file-option span{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.sherlock-file-option em{
+  color:#a9a49b;
+  font-style:normal;
+  white-space:nowrap;
+}
+
+.sherlock-file-option__check{
+  accent-color:#2CE5FF;
 }
