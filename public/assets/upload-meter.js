@@ -6,6 +6,7 @@ let bound = false;
 let pulseTimer = null;
 let pulseValue = 0;
 let lastFiles = [];
+let scrollLockedForUpload = false;
 
 function formatBytes(bytes) {
   const n = Number(bytes || 0);
@@ -27,6 +28,8 @@ function ensureStyle() {
       border-radius: 14px;
       padding: 12px;
       box-shadow: inset 0 0 0 1px rgba(130, 210, 255, 0.06);
+      scroll-margin-top: 120px;
+      scroll-margin-bottom: 160px;
     }
     .sherlock-upload-meter[hidden] { display: none; }
     .sherlock-upload-meter__row {
@@ -94,6 +97,16 @@ function ensureMeter() {
   return meter;
 }
 
+function scrollToUploadMeter() {
+  if (scrollLockedForUpload) return;
+  const meter = ensureMeter();
+  if (!meter) return;
+  scrollLockedForUpload = true;
+  requestAnimationFrame(() => {
+    meter.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  });
+}
+
 function fileSummary(files) {
   const list = Array.from(files || []);
   if (!list.length) return 'No files selected.';
@@ -127,9 +140,11 @@ function stopPulse() {
 
 function startPulse(files) {
   stopPulse();
+  scrollLockedForUpload = false;
   pulseValue = 12;
   const detail = fileSummary(files && files.length ? files : lastFiles);
   setMeter('UPLOADING', pulseValue, `Sending evidence to SHERLOCK… ${detail}`);
+  scrollToUploadMeter();
   pulseTimer = setInterval(() => {
     pulseValue = Math.min(88, pulseValue + Math.max(1, Math.round((90 - pulseValue) * 0.08)));
     setMeter('UPLOADING', pulseValue, `Sending evidence to SHERLOCK… ${detail}`);
@@ -140,7 +155,9 @@ function rememberFiles(files, source = 'selected') {
   const list = Array.from(files || []);
   if (!list.length) return;
   lastFiles = list;
+  scrollLockedForUpload = false;
   setMeter('QUEUED', 4, `${source.toUpperCase()}: ${fileSummary(list)}`);
+  scrollToUploadMeter();
 }
 
 function patchFetch() {
