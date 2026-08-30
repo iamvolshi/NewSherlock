@@ -299,7 +299,7 @@ function investigationModalHTML() {
   const nav = [
     { id: 'mission-control', label: 'MISSION CONTROL' },
     { id: 'pocket-watch', label: 'EXPLORER' },
-    { id: 'chambers', label: 'REPORTS' }
+    { id: 'chambers', label: 'EXPORTS' }
   ];
   const navHTML = nav.map(n => `<div class="investigation-nav__item" data-nav="${n.id}">${n.label}</div>`).join('');
   return `
@@ -661,14 +661,14 @@ function renderReports() {
   showNativeWorkspace(false);
   showWorkspaceView(`
     <section class="sherlock-workspace-view__section sherlock-chambers">
-      <div class="sherlock-workspace-view__eyebrow">REPORTS</div>
-      <h2 class="sherlock-workspace-view__title">Reports</h2>
-      <p class="sherlock-workspace-view__copy">Build the case report from the current evidence, agent work ledger, TEMPUS frame, and CHRONOS chronology.</p>
+      <div class="sherlock-workspace-view__eyebrow">EXPORTS</div>
+      <h2 class="sherlock-workspace-view__title">Exports</h2>
+      <p class="sherlock-workspace-view__copy">Build, preview, and export the case report from the current evidence, agent work ledger, TEMPUS frame, and CHRONOS chronology.</p>
       <div class="sherlock-workspace-actions">
         <button type="button" id="sherlockBuildReportBtn" class="sherlock-report-tools__button">Build Report</button>
         <button type="button" id="sherlockExportReportBtn" class="sherlock-report-tools__button">Export Report</button>
       </div>
-      <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Report available for current case. Build Report to preview it.' : 'No active case. Upload evidence first.'}</div>
+      <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${activeCaseId ? 'Export package available for current case. Build Report to preview it.' : 'No active case. Upload evidence first.'}</div>
     </section>`);
   document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', buildReportForReports);
   document.getElementById('sherlockExportReportBtn')?.addEventListener('click', exportReportFromReports);
