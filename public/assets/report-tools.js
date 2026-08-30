@@ -75,6 +75,7 @@ async function buildReport() {
 }
 
 function reportUnlocked(caseId) {
+  if (!REPORT_PAYMENT_URL) return true;
   return localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) === 'paid';
 }
 
@@ -84,7 +85,7 @@ function unlockReportExport(caseId) {
     showReportPanel('<span class="sherlock-report-panel__lock">Payment window opened. Return here after payment to export the report.</span>');
     return;
   }
-  showReportPanel('<span class="sherlock-report-panel__lock">Report export is paywall-gated. Payment link is not configured yet.</span>');
+  showReportPanel('<span class="sherlock-report-panel__lock">Report export is ready. Configure REPORT_PAYMENT_URL to enforce the paywall before export.</span>');
 }
 
 function downloadMarkdown(caseId, content) {
