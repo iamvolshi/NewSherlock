@@ -1,7 +1,8 @@
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const STARTED_FLAG = '__sherlockWorkspaceStarted';
 const BAD_TEXT_RE = /Spec\s+v3|licensing\s+call|licensing\s+chain|Confidence\s+87|found\s+247\s+emails|Export\.zip|hidden\s+threads|pulling\s+text\s+to\s+find\s+decisions|found\s+3\s+related\s+threads|Opening\s+Chambers/i;
-const STARTED_FLAG = '__sherlockInvestigationStarted';
+const START_RE = /^(start|starts)\s+investigation$|^investigating/i;
 
 const AGENT_STEPS = [
   ['01:00', 'wiggins', 'WIGGINS', 'Indexing staged evidence'],
@@ -11,10 +12,13 @@ const AGENT_STEPS = [
   ['05:00', 'mycroft', 'MYCROFT', 'Preparing case-bound question path']
 ];
 
-function injectWorkspaceFixStyles(){
-  if(document.getElementById('sherlockWorkspaceFixStyles')) return;
-  const style = document.createElement('style');
-  style.id = 'sherlockWorkspaceFixStyles';
+function injectStyles(){
+  let style = document.getElementById('sherlockWorkspaceFixStyles');
+  if(!style){
+    style = document.createElement('style');
+    style.id = 'sherlockWorkspaceFixStyles';
+    document.head.appendChild(style);
+  }
   style.textContent = `
     .investigation-terminal{
       display:flex !important;
@@ -57,6 +61,14 @@ function injectWorkspaceFixStyles(){
       position:relative !important;
       z-index:5 !important;
     }
+    #startInvestigationFlowBtn,
+    #addFilesBtn,
+    #closeInvestigationModal,
+    .investigation-modal__close{
+      pointer-events:auto !important;
+      position:relative !important;
+      z-index:50 !important;
+    }
     .sherlock-evidence-surface{
       border:1px solid rgba(217,164,65,0.22);
       background:rgba(9,12,14,0.72);
@@ -78,49 +90,10 @@ function injectWorkspaceFixStyles(){
     .sherlock-evidence-surface__empty{color:#8f8980;}
     .sherlock-evidence-surface__claim{border-left:2px solid rgba(217,164,65,0.28);padding-left:8px;margin-top:5px;color:var(--text-2,#a9a49b);}
   `;
-  document.head.appendChild(style);
 }
 
-function currentCaseId(){ return localStorage.getItem('activeCaseId') || ''; }
 function terminal(){ return document.getElementById('investigationTerminal'); }
-function agentPane(){ return document.getElementById('sherlockAgentTerminal'); }
-function chatPane(){ return document.getElementById('sherlockChat'); }
-
-function lineHTML(stamp, agent, label, message){
-  return `<span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span>`;
-}
-
-function makeAgentPane(){
-  const t = terminal();
-  if(!t) return null;
-  let pane = agentPane();
-  if(!pane){
-    pane = document.createElement('div');
-    pane.id = 'sherlockAgentTerminal';
-    t.insertBefore(pane, t.firstChild);
-  }
-  return pane;
-}
-
-function makeChatPane(){
-  const t = terminal();
-  if(!t) return null;
-  let chat = chatPane() || t.querySelector('.sherlock-chat');
-  if(chat){
-    chat.id = 'sherlockChat';
-    if(!chat.querySelector('#sherlockMessages')){
-      chat.innerHTML = chatHTML();
-    }
-    t.appendChild(chat);
-    return chat;
-  }
-  chat = document.createElement('div');
-  chat.id = 'sherlockChat';
-  chat.className = 'sherlock-chat show';
-  chat.innerHTML = chatHTML();
-  t.appendChild(chat);
-  return chat;
-}
+function currentCaseId(){ return localStorage.getItem('activeCaseId') || ''; }
 
 function chatHTML(){
   return `
@@ -134,45 +107,48 @@ function chatHTML(){
   `;
 }
 
-function neutralForLabel(label){
-  return AGENT_STEPS.find(step => step[2] === label) || null;
+function lineHTML([stamp, agent, label, message]){
+  return `<span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span>`;
 }
 
-function appendAgentLine(pane, step){
-  const [stamp, agent, label, message] = step;
-  const line = document.createElement('div');
-  line.className = 'investigation-modal__line';
-  line.dataset.sherlockClean = '1';
-  line.innerHTML = lineHTML(stamp, agent, label, message);
-  pane.appendChild(line);
-  pane.scrollTop = pane.scrollHeight;
+function ensureAgentPane(){
+  const t = terminal();
+  if(!t) return null;
+  let pane = document.getElementById('sherlockAgentTerminal');
+  if(!pane){
+    pane = document.createElement('div');
+    pane.id = 'sherlockAgentTerminal';
+    t.insertBefore(pane, t.firstChild);
+  }
+  return pane;
 }
 
-function cleanBadText(root){
-  root.querySelectorAll('.investigation-modal__what').forEach(node => node.remove());
-  root.querySelectorAll('.investigation-modal__line').forEach(line => {
-    const text = line.textContent || '';
-    if(!BAD_TEXT_RE.test(text)) return;
-    const label = (line.querySelector('.investigation-modal__agent-label')?.textContent || '').trim();
-    const neutral = neutralForLabel(label);
-    if(neutral){
-      line.dataset.sherlockClean = '1';
-      line.innerHTML = lineHTML(...neutral);
-    } else {
-      line.remove();
+function ensureChatPane(){
+  const t = terminal();
+  if(!t) return null;
+  let chat = document.getElementById('sherlockChat') || t.querySelector('.sherlock-chat');
+  if(!chat){
+    chat = document.createElement('div');
+    chat.id = 'sherlockChat';
+    chat.className = 'sherlock-chat show';
+    chat.innerHTML = chatHTML();
+  } else {
+    chat.id = 'sherlockChat';
+    chat.classList.add('show');
+    if(!chat.querySelector('#sherlockMessages') || !chat.querySelector('#sherlockInputRow')){
+      chat.innerHTML = chatHTML();
     }
-  });
-  root.querySelectorAll('.sherlock-chat__msg,.sherlock-chat__message').forEach(node => {
-    if(BAD_TEXT_RE.test(node.textContent || '')) node.remove();
-  });
+  }
+  t.appendChild(chat);
+  return chat;
 }
 
-function splitWorkspacePanes(){
-  injectWorkspaceFixStyles();
+function moveWorkspaceChildren(){
+  injectStyles();
   const t = terminal();
   if(!t) return;
-  const pane = makeAgentPane();
-  let chat = chatPane() || t.querySelector('.sherlock-chat');
+  const pane = ensureAgentPane();
+  let chat = document.getElementById('sherlockChat') || t.querySelector('.sherlock-chat');
 
   for(const child of Array.from(t.childNodes)){
     if(child === pane || child === chat) continue;
@@ -184,35 +160,56 @@ function splitWorkspacePanes(){
     pane.appendChild(child);
   }
 
-  cleanBadText(pane);
   if(chat){
     chat.id = 'sherlockChat';
     t.appendChild(chat);
-    cleanBadText(chat);
   }
+  cleanBadText(t);
 }
 
-function ensureSherlockChat(){
-  splitWorkspacePanes();
-  const chat = makeChatPane();
-  splitWorkspacePanes();
-  const input = document.getElementById('sherlockInput');
-  if(input) setTimeout(() => input.focus(), 50);
-  return chat;
+function cleanBadText(root){
+  root.querySelectorAll('.investigation-modal__what').forEach(node => node.remove());
+  root.querySelectorAll('.investigation-modal__line').forEach(line => {
+    const text = line.textContent || '';
+    if(!BAD_TEXT_RE.test(text)) return;
+    const label = (line.querySelector('.investigation-modal__agent-label')?.textContent || '').trim();
+    const step = AGENT_STEPS.find(item => item[2] === label);
+    if(step){
+      line.dataset.sherlockClean = '1';
+      line.innerHTML = lineHTML(step);
+    } else {
+      line.remove();
+    }
+  });
+  root.querySelectorAll('.sherlock-chat__msg,.sherlock-chat__message').forEach(node => {
+    if(BAD_TEXT_RE.test(node.textContent || '')) node.remove();
+  });
 }
 
 function renderNeutralSequence(){
-  const pane = makeAgentPane();
+  moveWorkspaceChildren();
+  const pane = ensureAgentPane();
   if(!pane) return;
-  cleanBadText(pane);
   window[STARTED_FLAG] = true;
+  pane.querySelectorAll('#startInvestigationFlowBtn, button').forEach(btn => {
+    if(isStartButton(btn)) btn.remove();
+  });
+  cleanBadText(pane);
   if(!pane.dataset.neutralSequenceComplete){
     pane.dataset.neutralSequenceComplete = '1';
     for(const step of AGENT_STEPS){
-      appendAgentLine(pane, step);
+      const line = document.createElement('div');
+      line.className = 'investigation-modal__line';
+      line.dataset.sherlockClean = '1';
+      line.innerHTML = lineHTML(step);
+      pane.appendChild(line);
     }
+    pane.scrollTop = pane.scrollHeight;
   }
-  ensureSherlockChat();
+  ensureChatPane();
+  moveWorkspaceChildren();
+  const input = document.getElementById('sherlockInput');
+  if(input) setTimeout(() => input.focus(), 50);
 }
 
 function closeWorkspace(){
@@ -234,6 +231,30 @@ function goToFileIntake(){
   if(target) target.scrollIntoView({ behavior:'smooth', block:'center' });
   const input = document.getElementById('fileInput');
   if(input) setTimeout(() => input.click(), 250);
+}
+
+function isStartButton(node){
+  if(!node || node.nodeType !== 1) return false;
+  const el = node.closest?.('button, a, [role="button"]');
+  if(!el) return false;
+  if(el.id === 'startInvestigationFlowBtn') return true;
+  if(el.closest('#investigationModal')){
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
+    return START_RE.test(text);
+  }
+  return false;
+}
+
+function isAddFilesButton(node){
+  const el = node?.closest?.('#addFilesBtn, button, a, [role="button"]');
+  if(!el || !el.closest('#investigationModal')) return false;
+  return el.id === 'addFilesBtn' || /^add\s+files$/i.test((el.textContent || '').trim().replace(/\s+/g, ' '));
+}
+
+function isCloseButton(node){
+  const el = node?.closest?.('#closeInvestigationModal, .investigation-modal__close, button, [role="button"]');
+  if(!el || !el.closest('#investigationModal')) return false;
+  return el.id === 'closeInvestigationModal' || el.classList.contains('investigation-modal__close') || (el.getAttribute('aria-label') || '').toLowerCase() === 'close' || (el.textContent || '').trim() === '✕';
 }
 
 async function askCase(caseId, question){
@@ -321,47 +342,36 @@ async function sendSherlockQuestion(event){
   }
 }
 
-function scheduleStartRepair(){
-  window[STARTED_FLAG] = true;
-  const timings = [0, 50, 150, 400, 900, 1600, 2600, 4200, 6500, 9000];
-  for(const ms of timings){
-    setTimeout(() => {
-      splitWorkspacePanes();
-      cleanBadText(document);
-      renderNeutralSequence();
-    }, ms);
-  }
-}
-
 function handleWorkspaceClick(event){
-  if(event.target?.closest?.('#closeInvestigationModal')){
+  if(isCloseButton(event.target)){
     event.preventDefault();
     event.stopPropagation();
     if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
     closeWorkspace();
     return;
   }
-  if(event.target?.closest?.('#addFilesBtn')){
+  if(isAddFilesButton(event.target)){
     event.preventDefault();
     event.stopPropagation();
     if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
     goToFileIntake();
     return;
   }
-  if(event.target?.closest?.('#startInvestigationFlowBtn')){
-    // Do not block the app's own button handler. Let the CTA remain functional,
-    // then immediately repair/neutralize the rendered output and force SHERLOCK chat on screen.
-    scheduleStartRepair();
+  if(isStartButton(event.target)){
+    event.preventDefault();
+    event.stopPropagation();
+    if(typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    renderNeutralSequence();
   }
 }
 
 function repairWorkspace(){
   const t = terminal();
   if(!t) return;
-  splitWorkspacePanes();
+  moveWorkspaceChildren();
   cleanBadText(t);
   if(window[STARTED_FLAG] || /Ready for reconstruction questions|Investigation ready/i.test(t.textContent || '')){
-    ensureSherlockChat();
+    ensureChatPane();
   }
 }
 
