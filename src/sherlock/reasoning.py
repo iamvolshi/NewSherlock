@@ -1,15 +1,10 @@
 """Sherlock evidence-grounded reasoning service.
 
-Sherlock coordinates; ERIE reasons. This service runs Sherlock's first
-executable EpiRAG path: retrieve through ERIE, scope to the active
-investigation, resolve the corresponding ERIE-owned Evidence, submit an
-``InferenceRequest`` through ERIE's concrete ``ReasoningEngine``, and return an
-evidence-grounded result with explicit canonical supporting references. No
-reasoning semantics live here.
-
-Reasoning is read-only: it never mutates evidence, sources, the manifest,
-claims, findings, relationships, or collections, never auto-creates Claims or
-Findings, and records no timeline event.
+Sherlock coordinates; ERIE reasons. This service runs Sherlock's executable
+EpiRAG path first. If ERIE retrieval returns no support for uploaded archive
+exports, Sherlock falls back to a deterministic archive-evidence pass so direct
+follow-up questions about discovered terms remain evidence-bound instead of
+collapsing to unsupported.
 """
 
 from __future__ import annotations
@@ -18,6 +13,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from enum import StrEnum
 from typing import Any
 
@@ -55,18 +51,7 @@ class ReasoningStatus(StrEnum):
 
 @dataclass(frozen=True)
 class ReasoningResultView:
-    """Sherlock's immutable application view of an ERIE inference result.
-
-    Exposes the question, the ERIE-produced output, the ordered canonical
-    evidence references supplied to ERIE, ERIE-produced claims (when present),
-    and a status. It never embeds ERIE ``Evidence`` and manufactures no
-    confidence, certainty, citations, scores, or explanations.
-
-    ``docketed_answer`` carries the optional Docket reference attached to the
-    ERIE result (ERIE-NEXT-007/008 bridge); ``provenance_error`` records a
-    short reason token when Docket attachment failed. Both are provenance
-    metadata only — answer semantics never depend on them.
-    """
+    """Sherlock's immutable application view of an ERIE inference result."""
 
     question: str
     output: str = ""
@@ -160,7 +145,20 @@ _STOPWORDS = {
     "null",
     "true",
     "false",
+    "tell",
+    "tells",
+    "told",
+    "know",
+    "make",
+    "made",
+    "give",
+    "show",
+    "explain",
+    "detail",
+    "details",
 }
+
+_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
 
 
 def _is_archive_overview_question(question: str) -> bool:
@@ -252,8 +250,6 @@ def _extract_topic_text(raw_text: str) -> str:
     if not text:
         return ""
 
-    # Strip the archive evidence header if present, then parse JSON payloads when
-    # the export is a chat/conversation JSON file.
     payload = text.split("\n\n", 1)[1] if text.startswith("SHERLOCK extracted archive evidence") and "\n\n" in text else text
     first_object = payload.find("{")
     first_array = payload.find("[")
@@ -274,7 +270,7 @@ def _extract_topic_text(raw_text: str) -> str:
 
 def _topic_terms(text: str) -> Counter[str]:
     counter: Counter[str] = Counter()
-    for word in re.findall(r"[A-Za-z][A-Za-z0-9_-]{3,}", text.lower()):
+    for word in _WORD_RE.findall(text.lower()):
         if word in _STOPWORDS:
             continue
         if len(word) > 40:
@@ -283,57 +279,160 @@ def _topic_terms(text: str) -> Counter[str]:
     return counter
 
 
-def _archive_overview_fallback(
+def _query_terms(question: str) -> tuple[str, ...]:
+    terms = []
+    for word in _WORD_RE.findall(str(question or "").lower()):
+        if word not in _STOPWORDS and len(word) <= 40:
+            terms.append(word)
+    return tuple(dict.fromkeys(terms))
+
+
+def _close_enough(left: str, right: str) -> bool:
+    if left == right or left in right or right in left:
+        return True
+    if min(len(left), len(right)) < 5:
+        return False
+    return SequenceMatcher(None, left, right).ratio() >= 0.82
+
+
+def _sentence_snippets(text: str, terms: tuple[str, ...], *, max_snippets: int = 4) -> tuple[str, ...]:
+    snippets: list[str] = []
+    normalized_terms = tuple(term.lower() for term in terms)
+    pieces = re.split(r"(?<=[.!?])\s+|\n+", text)
+    for piece in pieces:
+        compact = " ".join(piece.strip().split())
+        if len(compact) < 24:
+            continue
+        lowered = compact.lower()
+        if any(term in lowered for term in normalized_terms):
+            snippets.append(compact[:260])
+        if len(snippets) >= max_snippets:
+            break
+    return tuple(snippets)
+
+
+def _archive_payloads(context: InvestigationContext) -> tuple[tuple[str, str, Counter[str]], ...]:
+    payloads: list[tuple[str, str, Counter[str]]] = []
+    for evidence_id in context.workspace.evidence_ids:
+        evidence = find_evidence_in_store(context.evidence_store, evidence_id)
+        if evidence is None:
+            continue
+        raw_text = _archive_evidence_text(evidence)
+        if not raw_text:
+            continue
+        extracted = _extract_topic_text(raw_text)
+        if not extracted.strip():
+            continue
+        payloads.append((evidence_id, extracted, _topic_terms(extracted)))
+    return tuple(payloads)
+
+
+def _archive_supported_result(
     context: InvestigationContext,
     question: str,
     *,
     limit: int,
     docket_repository: DocketRepository | None = None,
 ) -> ReasoningResultView | None:
-    if not _is_archive_overview_question(question):
+    payloads = _archive_payloads(context)
+    if not payloads:
         return None
 
-    evidence_ids: list[str] = []
     aggregate: Counter[str] = Counter()
-    inspected = 0
-
-    for evidence_id in context.workspace.evidence_ids:
-        evidence = find_evidence_in_store(context.evidence_store, evidence_id)
-        if evidence is None:
-            continue
-
-        raw_text = _archive_evidence_text(evidence)
-        if not raw_text:
-            continue
-
-        evidence_ids.append(evidence_id)
-        inspected += 1
-        aggregate.update(_topic_terms(_extract_topic_text(raw_text)))
-
-    if not evidence_ids or not aggregate:
+    for _evidence_id, _text, terms in payloads:
+        aggregate.update(terms)
+    if not aggregate:
         return None
 
-    top_terms = [term for term, _ in aggregate.most_common(12)]
-    output = (
-        "The extracted archive evidence is queryable. A deterministic topic pass "
-        "over the uploaded conversation export shows the strongest recurring "
-        "terms/themes as: "
-        + ", ".join(top_terms[:10])
-        + "."
+    query_terms = _query_terms(question)
+    if _is_archive_overview_question(question):
+        top_terms = [term for term, _ in aggregate.most_common(12)]
+        output = (
+            "The extracted archive evidence is queryable. A deterministic topic pass "
+            "over the uploaded conversation export shows the strongest recurring "
+            "terms/themes as: "
+            + ", ".join(top_terms[:10])
+            + "."
+        )
+        evidence_ids = tuple(evidence_id for evidence_id, _text, _terms in payloads[: max(1, limit)])
+        claims = tuple(top_terms[:10])
+        return _view_from_archive_result(
+            context,
+            question,
+            output,
+            evidence_ids,
+            claims,
+            inspected=len(payloads),
+            docket_repository=docket_repository,
+        )
+
+    if not query_terms:
+        return None
+
+    vocabulary = tuple(aggregate.keys())
+    matched_terms: list[str] = []
+    for term in query_terms:
+        direct = [candidate for candidate in vocabulary if _close_enough(term, candidate)]
+        if direct:
+            matched_terms.extend(direct[:4])
+    matched_terms = list(dict.fromkeys(matched_terms))
+    if not matched_terms:
+        return None
+
+    supporting_ids: list[str] = []
+    snippets: list[str] = []
+    for evidence_id, text, terms in payloads:
+        if not any(term in terms for term in matched_terms):
+            continue
+        supporting_ids.append(evidence_id)
+        snippets.extend(_sentence_snippets(text, tuple(matched_terms), max_snippets=2))
+        if len(supporting_ids) >= limit:
+            break
+
+    if not supporting_ids:
+        return None
+
+    subject = ", ".join(query_terms[:3])
+    matched = ", ".join(matched_terms[:8])
+    output_parts = [
+        f"The archive contains evidence about {subject}. The closest supported archive term(s) are: {matched}.",
+        f"SHERLOCK found that support in {len(supporting_ids)} extracted evidence item(s).",
+    ]
+    if snippets:
+        output_parts.append("Representative evidence snippets: " + " / ".join(snippets[:4]))
+    output = " ".join(output_parts)
+    claims = tuple(matched_terms[:10])
+    return _view_from_archive_result(
+        context,
+        question,
+        output,
+        tuple(supporting_ids),
+        claims,
+        inspected=len(payloads),
+        docket_repository=docket_repository,
     )
 
-    supporting_ids = tuple(evidence_ids[: max(1, limit)])
+
+def _view_from_archive_result(
+    context: InvestigationContext,
+    question: str,
+    output: str,
+    evidence_ids: tuple[str, ...],
+    claims: tuple[str, ...],
+    *,
+    inspected: int,
+    docket_repository: DocketRepository | None,
+) -> ReasoningResultView:
     result = InferenceResult(
         output=output,
         evidence=EvidenceSet(
             items=tuple(
                 evidence
-                for evidence_id in supporting_ids
-                if (evidence := find_evidence_in_store(context.evidence_store, evidence_id))
-                is not None
+                for evidence_id in evidence_ids
+                if (evidence := find_evidence_in_store(context.evidence_store, evidence_id)) is not None
             )
         ),
-        claims=tuple(top_terms[:10]),
+        claims=claims,
     )
 
     docketed_answer = None
@@ -342,7 +441,7 @@ def _archive_overview_fallback(
         try:
             docketed_answer = attach_docket_to_inference_result(
                 str(question).strip(),
-                supporting_ids,
+                evidence_ids,
                 result,
                 docket_repository,
             )
@@ -352,10 +451,10 @@ def _archive_overview_fallback(
     return ReasoningResultView(
         question=str(question).strip(),
         output=output,
-        evidence_ids=supporting_ids,
+        evidence_ids=evidence_ids,
         result_count=inspected,
         status=ReasoningStatus.SUCCESS,
-        claims=tuple(top_terms[:10]),
+        claims=claims,
         docketed_answer=docketed_answer,
         provenance_error=provenance_error,
     )
@@ -368,25 +467,7 @@ def reason(
     limit: int = 10,
     docket_repository: DocketRepository | None = None,
 ) -> ReasoningResultView:
-    """Reason over investigation-scoped evidence through ERIE.
-
-    Validates the investigation and question, retrieves supporting evidence
-    through ERIE, scopes it to the active investigation, resolves the
-    corresponding ERIE-owned Evidence, and submits an ``InferenceRequest``
-    through ERIE's ``ReasoningEngine``.
-
-    A question with zero investigation-scoped supporting evidence returns an
-    explicit ``NO_SUPPORT`` result without invoking the engine.
-
-    When ``docket_repository`` is supplied, the reasoning refs are compiled
-    into a Docket (ERIE-NEXT-007), saved case-locally, and attached to the
-    ERIE result (ERIE-NEXT-008) as best-effort provenance metadata: a Docket
-    failure records a reason token on the view and never changes the answer.
-
-    Raises :class:`SherlockValidationError` for invalid inputs, an unavailable
-    ReasoningEngine, missing evidence, ERIE reasoning failure, or a result that
-    is not grounded in the supplied evidence.
-    """
+    """Reason over investigation-scoped evidence through ERIE."""
     if context is None:
         raise SherlockValidationError("Cannot reason on a None context.")
     if context.reasoning_engine is None:
@@ -405,10 +486,10 @@ def reason(
         )
         raise SherlockValidationError(f"investigation is invalid: {message}")
 
-    scoped = _retrieve(context, question, limit=limit)
     normalized_question = str(question).strip()
+    scoped = _retrieve(context, normalized_question, limit=limit)
     if scoped.result_count == 0:
-        archive_fallback = _archive_overview_fallback(
+        archive_fallback = _archive_supported_result(
             context,
             normalized_question,
             limit=limit,
@@ -421,9 +502,7 @@ def reason(
         provenance_error: str | None = None
         if docket_repository is not None:
             try:
-                empty_result = InferenceResult(
-                    output="", evidence=EvidenceSet(), claims=()
-                )
+                empty_result = InferenceResult(output="", evidence=EvidenceSet(), claims=())
                 docketed_answer = attach_docket_to_inference_result(
                     normalized_question,
                     (),
@@ -444,13 +523,12 @@ def reason(
         evidence = find_evidence_in_store(context.evidence_store, evidence_id)
         if evidence is None:
             raise SherlockValidationError(
-                f"supporting evidence {evidence_id!r} is unavailable in the "
-                "ERIE Evidence Store."
+                f"supporting evidence {evidence_id!r} is unavailable in the ERIE Evidence Store."
             )
         evidence_items.append(evidence)
     evidence_set = EvidenceSet(items=tuple(evidence_items))
 
-    request = InferenceRequest(prompt=str(question).strip(), evidence=evidence_set)
+    request = InferenceRequest(prompt=normalized_question, evidence=evidence_set)
     try:
         result = context.reasoning_engine.infer(request)
     except Exception as exc:
