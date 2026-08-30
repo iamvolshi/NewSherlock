@@ -1,8 +1,9 @@
 """Sherlock file evidence intake service.
 
 Accepts an investigator-supplied file and preserves it as canonical ERIE
-evidence without parsing, extracting, OCR, indexing, or otherwise interpreting
-the file. The original file is evidence; interpretation comes later.
+evidence. Archive uploads are still preserved as original evidence, and safe
+text-like entries inside ZIP archives are additionally registered as extracted
+case evidence so retrieval can answer from uploaded exports.
 
 File-system access lives in this application/infrastructure boundary — it never
 appears in Sherlock semantic models. ERIE owns evidence identity and evidence
@@ -13,8 +14,10 @@ from __future__ import annotations
 
 import base64
 import mimetypes
+import tempfile
+import zipfile
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from erie.api.evidence import Evidence, EvidenceReference
@@ -51,6 +54,37 @@ from sherlock.models import SherlockApplication, TimelineEventType
 __all__ = ["register_file"]
 
 _EPOCH = datetime(1970, 1, 1)
+_MAX_ARCHIVE_TEXT_ENTRIES = 250
+_MAX_ARCHIVE_ENTRY_BYTES = 1024 * 1024
+_MAX_ARCHIVE_TOTAL_TEXT_BYTES = 8 * 1024 * 1024
+_TEXT_ARCHIVE_SUFFIXES = {
+    ".txt",
+    ".md",
+    ".markdown",
+    ".json",
+    ".jsonl",
+    ".csv",
+    ".tsv",
+    ".log",
+    ".eml",
+    ".mbox",
+    ".html",
+    ".htm",
+    ".xml",
+    ".yaml",
+    ".yml",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".py",
+    ".js",
+    ".ts",
+    ".tsx",
+    ".jsx",
+    ".css",
+    ".sql",
+    ".rst",
+}
 
 
 def _rebuilt_context(
@@ -79,6 +113,115 @@ def _encode_content(raw: bytes) -> tuple[str, str]:
         return raw.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
         return base64.b64encode(raw).decode("ascii"), "base64"
+
+
+def _looks_like_zip(file_path: Path, raw: bytes) -> bool:
+    return file_path.suffix.lower() == ".zip" or raw.startswith(b"PK\x03\x04")
+
+
+def _safe_archive_member(name: str) -> bool:
+    if not name or len(name) > 512:
+        return False
+    normalized = name.replace("\\", "/")
+    path = PurePosixPath(normalized)
+    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        return False
+    return True
+
+
+def _is_text_archive_member(name: str) -> bool:
+    return PurePosixPath(name.replace("\\", "/")).suffix.lower() in _TEXT_ARCHIVE_SUFFIXES
+
+
+def _decode_archive_text(raw: bytes) -> str | None:
+    if not raw or b"\x00" in raw[:4096]:
+        return None
+    for encoding in ("utf-8", "utf-8-sig", "latin-1"):
+        try:
+            text = raw.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            text = ""
+    if not text.strip():
+        return None
+    return text
+
+
+def _register_zip_text_entries(
+    context: InvestigationContext,
+    raw: bytes,
+    *,
+    archive_name: str,
+    archive_location: str,
+) -> InvestigationContext:
+    """Register safe text-like ZIP members as case evidence.
+
+    The ZIP itself remains the original evidence. Extracted entries get explicit
+    metadata tying them back to the archive and member path. Binary files,
+    directories, unsafe paths, oversized entries, and invalid archives are
+    ignored rather than guessed.
+    """
+    if not zipfile.is_zipfile(Path(archive_location)):
+        # ``zipfile.is_zipfile`` accepts file paths, not raw bytes. Fall back to
+        # opening bytes below; this branch intentionally does nothing when the
+        # archive location is not a real local file.
+        pass
+    try:
+        with zipfile.ZipFile(Path(archive_location)) as zf:
+            members = zf.infolist()
+            registered_count = 0
+            total_text_bytes = 0
+            for info in members:
+                if registered_count >= _MAX_ARCHIVE_TEXT_ENTRIES:
+                    break
+                member_name = info.filename.replace("\\", "/")
+                if info.is_dir() or not _safe_archive_member(member_name):
+                    continue
+                if not _is_text_archive_member(member_name):
+                    continue
+                if info.file_size <= 0 or info.file_size > _MAX_ARCHIVE_ENTRY_BYTES:
+                    continue
+                if total_text_bytes + info.file_size > _MAX_ARCHIVE_TOTAL_TEXT_BYTES:
+                    break
+                try:
+                    member_raw = zf.read(info)
+                except (OSError, RuntimeError, zipfile.BadZipFile):
+                    continue
+                text = _decode_archive_text(member_raw)
+                if text is None:
+                    continue
+                total_text_bytes += len(member_raw)
+                suffix = PurePosixPath(member_name).suffix or ".txt"
+                temp = tempfile.NamedTemporaryFile(
+                    delete=False, suffix=suffix, prefix="sherlock_zip_entry_"
+                )
+                try:
+                    temp.write(text.encode("utf-8"))
+                    temp.close()
+                    media_type, _ = mimetypes.guess_type(member_name)
+                    context = register_file(
+                        context,
+                        temp.name,
+                        source_location=f"{archive_name}::{member_name}",
+                        metadata={
+                            "source_type": "archive_entry",
+                            "original_filename": f"{archive_name}::{member_name}",
+                            "location": f"{archive_name}::{member_name}",
+                            "archive_filename": archive_name,
+                            "archive_entry": member_name,
+                            "extracted_from_archive": True,
+                            "content_encoding": "utf-8",
+                            **({"media_type": media_type} if media_type else {}),
+                        },
+                    )
+                    registered_count += 1
+                except (DuplicateEvidenceError, SherlockValidationError):
+                    continue
+                finally:
+                    Path(temp.name).unlink(missing_ok=True)
+    except (OSError, RuntimeError, zipfile.BadZipFile):
+        return context
+    return context
 
 
 def register_file(
@@ -187,4 +330,18 @@ def register_file(
         source_id=source_id or "",
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    rebuilt = _rebuilt_context(context, application)
+
+    archive_metadata = metadata or {}
+    if (
+        source_id is None
+        and not archive_metadata.get("archive_entry")
+        and _looks_like_zip(file_path, raw)
+    ):
+        rebuilt = _register_zip_text_entries(
+            rebuilt,
+            raw,
+            archive_name=source_location or file_path.name,
+            archive_location=str(file_path),
+        )
+    return rebuilt
