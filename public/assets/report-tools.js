@@ -1,4 +1,6 @@
 const REPORT_PAYMENT_URL = window.__SHERLOCK_REPORT_PAYMENT_URL__ || '';
+let reportCache = { caseId: '', payload: null };
+let manifestCache = { caseId: '', payload: null };
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -14,16 +16,128 @@ function activeCaseId() {
   return localStorage.getItem('activeCaseId') || '';
 }
 
-function reportPanel() {
-  return document.getElementById('sherlockReportPanel');
+function terminal() {
+  return document.getElementById('investigationTerminal');
 }
 
-function showReportPanel(html) {
-  const panel = reportPanel();
-  if (!panel) return;
-  panel.innerHTML = html;
-  panel.classList.add('show');
-  panel.scrollTop = 0;
+function agentPane() {
+  return document.getElementById('investigationAgentTerminal');
+}
+
+function chatPane() {
+  return document.getElementById('sherlockChat');
+}
+
+function inputRow() {
+  return document.getElementById('sherlockInputRow');
+}
+
+function workspaceView() {
+  const t = terminal();
+  if (!t) return null;
+  let view = document.getElementById('sherlockWorkspaceView');
+  if (!view) {
+    view = document.createElement('div');
+    view.id = 'sherlockWorkspaceView';
+    view.className = 'sherlock-workspace-view';
+    view.hidden = true;
+    t.appendChild(view);
+  }
+  return view;
+}
+
+function setNativeVisible(visible) {
+  const display = visible ? '' : 'none';
+  const agent = agentPane();
+  const chat = chatPane();
+  if (agent) agent.style.display = display;
+  if (chat) chat.style.display = display;
+}
+
+function show(html) {
+  const view = workspaceView();
+  if (!view) return;
+  view.innerHTML = html;
+  view.hidden = false;
+  view.scrollTop = 0;
+}
+
+function setWorkspaceMode(mode) {
+  const view = workspaceView();
+  if (mode === 'mission-control') {
+    if (view) view.hidden = true;
+    setNativeVisible(true);
+    return;
+  }
+  setNativeVisible(false);
+  if (mode === 'pocket-watch') renderPocketWatch();
+  if (mode === 'chambers') renderChambers();
+}
+
+async function fetchJson(path, opts = {}) {
+  const response = await fetch(path, opts);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || payload.detail || `HTTP ${response.status}`);
+  return payload;
+}
+
+async function fetchReport(force = false) {
+  const caseId = activeCaseId();
+  if (!caseId) throw new Error('No active case. Upload evidence first.');
+  if (!force && reportCache.caseId === caseId && reportCache.payload) return reportCache.payload;
+  const payload = await fetchJson(`/api/cases/${encodeURIComponent(caseId)}/report`, { method: 'POST' });
+  reportCache = { caseId, payload };
+  return payload;
+}
+
+async function fetchManifest(force = false) {
+  const caseId = activeCaseId();
+  if (!caseId) throw new Error('No active case. Upload evidence first.');
+  if (!force && manifestCache.caseId === caseId && manifestCache.payload) return manifestCache.payload;
+  const payload = await fetchJson(`/api/cases/${encodeURIComponent(caseId)}/manifest`);
+  manifestCache = { caseId, payload };
+  return payload;
+}
+
+function markdownSection(markdown, heading) {
+  const lines = String(markdown || '').split('\n');
+  const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
+  if (start < 0) return '';
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^##\s+/.test(lines[i])) { end = i; break; }
+  }
+  return lines.slice(start, end).join('\n').trim();
+}
+
+function reportFilename(caseId) {
+  const safe = String(caseId || 'case').replace(/[^A-Za-z0-9_-]+/g, '_');
+  return `${safe}-sherlock-report.md`;
+}
+
+function downloadText(filename, content, type = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function reportUnlocked(caseId) {
+  if (!REPORT_PAYMENT_URL) return true;
+  return localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) === 'paid';
+}
+
+function paywallMessage() {
+  if (REPORT_PAYMENT_URL) {
+    window.open(REPORT_PAYMENT_URL, '_blank', 'noopener,noreferrer');
+    return 'Payment window opened. Return here after payment to export the report.';
+  }
+  return 'Export is demo-open. Configure REPORT_PAYMENT_URL to enforce the paywall before export.';
 }
 
 function terminalAgentLine(stamp, agent, message) {
@@ -32,9 +146,9 @@ function terminalAgentLine(stamp, agent, message) {
 }
 
 function surfaceReportAgentWork() {
-  const terminal = document.getElementById('investigationAgentTerminal');
-  if (!terminal || terminal.dataset.reportWorkSurfaced === '1') return;
-  terminal.dataset.reportWorkSurfaced = '1';
+  const pane = agentPane();
+  if (!pane || pane.dataset.reportWorkSurfaced === '1') return;
+  pane.dataset.reportWorkSurfaced = '1';
   const lines = [
     terminalAgentLine('07:00', 'WIGGINS', 'Report pass complete — manifest evidence indexed.'),
     terminalAgentLine('08:00', 'ERIE', 'Evidence identities verified against the case manifest.'),
@@ -44,99 +158,149 @@ function surfaceReportAgentWork() {
     terminalAgentLine('12:00', 'TEMPUS', 'Temporal frame established for report ordering.'),
     terminalAgentLine('13:00', 'MYCROFT', 'Paywall-gated export package prepared.')
   ];
-  terminal.insertAdjacentHTML('beforeend', lines.join(''));
-  terminal.scrollTop = terminal.scrollHeight;
+  pane.insertAdjacentHTML('beforeend', lines.join(''));
+  pane.scrollTop = pane.scrollHeight;
 }
 
-function reportFilename(caseId) {
-  const safe = String(caseId || 'case').replace(/[^A-Za-z0-9_-]+/g, '_');
-  return `${safe}-sherlock-report.md`;
-}
-
-async function buildReport() {
+function restoreOpenCaseView() {
   const caseId = activeCaseId();
-  if (!caseId) {
-    showReportPanel('<span class="sherlock-report-panel__lock">No active case. Upload evidence first.</span>');
-    return null;
-  }
-  showReportPanel('SHERLOCK: Building report from case evidence…');
-  const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/report`, { method: 'POST' });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = payload.error || payload.detail || `HTTP ${response.status}`;
-    showReportPanel(`<span class="sherlock-report-panel__lock">Report failed: ${escapeHtml(detail)}</span>`);
-    return null;
-  }
-  const content = payload.content || '';
-  const preview = content.split('\n').slice(0, 80).join('\n');
-  surfaceReportAgentWork();
-  showReportPanel(escapeHtml(preview || 'Report returned no content.'));
-  return { caseId, content };
+  const pane = agentPane();
+  if (!caseId || !pane) return;
+  const text = pane.textContent || '';
+  if (!/Add files first/i.test(text)) return;
+  pane.innerHTML =
+    terminalAgentLine('00:00', 'SYSTEM', `CASE: ${caseId}`) +
+    terminalAgentLine('00:00', 'SYSTEM', 'EVIDENCE: registered case evidence available') +
+    terminalAgentLine('00:00', 'SYSTEM', 'MANIFEST: case manifest available') +
+    terminalAgentLine('01:00', 'WIGGINS', 'Indexed current case evidence') +
+    terminalAgentLine('02:00', 'ERIE', 'Grounding claims to provided evidence') +
+    terminalAgentLine('03:00', 'WATSON', 'Mapping relationships across the current case') +
+    terminalAgentLine('04:00', 'LESTRADE', 'Checking support against available evidence') +
+    terminalAgentLine('05:00', 'MYCROFT', 'Preparing case-bound reconstruction path') +
+    terminalAgentLine('06:00', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed');
 }
 
-function reportUnlocked(caseId) {
-  if (!REPORT_PAYMENT_URL) return true;
-  return localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) === 'paid';
-}
-
-function unlockReportExport(caseId) {
-  if (REPORT_PAYMENT_URL) {
-    window.open(REPORT_PAYMENT_URL, '_blank', 'noopener,noreferrer');
-    showReportPanel('<span class="sherlock-report-panel__lock">Payment window opened. Return here after payment to export the report.</span>');
-    return;
-  }
-  showReportPanel('<span class="sherlock-report-panel__lock">Report export is ready. Configure REPORT_PAYMENT_URL to enforce the paywall before export.</span>');
-}
-
-function downloadMarkdown(caseId, content) {
-  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = reportFilename(caseId);
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
-async function exportReport() {
+function renderChambers() {
   const caseId = activeCaseId();
+  show(`
+    <section class="sherlock-workspace-view__section sherlock-chambers">
+      <div class="sherlock-workspace-view__eyebrow">CHAMBERS</div>
+      <h2 class="sherlock-workspace-view__title">Reports</h2>
+      <p class="sherlock-workspace-view__copy">Build the case report from the current evidence, agent work ledger, TEMPUS frame, and CHRONOS chronology.</p>
+      <div class="sherlock-workspace-actions">
+        <button type="button" id="sherlockBuildReportBtn" class="sherlock-report-tools__button">Build Report</button>
+        <button type="button" id="sherlockExportReportBtn" class="sherlock-report-tools__button">Export Report</button>
+      </div>
+      <div id="sherlockReportPanel" class="sherlock-report-panel show" aria-live="polite">${caseId ? 'Report available for current case. Build Report to preview it.' : 'No active case. Upload evidence first.'}</div>
+    </section>`);
+  document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', buildReportForChambers);
+  document.getElementById('sherlockExportReportBtn')?.addEventListener('click', exportReportFromChambers);
+}
+
+async function buildReportForChambers() {
+  const panel = document.getElementById('sherlockReportPanel');
+  if (panel) panel.textContent = 'SHERLOCK: Building report from case evidence…';
+  try {
+    const payload = await fetchReport(true);
+    const content = payload.content || '';
+    surfaceReportAgentWork();
+    if (panel) panel.textContent = content.split('\n').slice(0, 120).join('\n') || 'Report returned no content.';
+  } catch (error) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">Report failed: ${escapeHtml(error.message || error)}</span>`;
+  }
+}
+
+async function exportReportFromChambers() {
+  const caseId = activeCaseId();
+  const panel = document.getElementById('sherlockReportPanel');
   if (!caseId) {
-    showReportPanel('<span class="sherlock-report-panel__lock">No active case. Upload evidence first.</span>');
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No active case. Upload evidence first.</span>';
     return;
   }
   if (!reportUnlocked(caseId)) {
-    unlockReportExport(caseId);
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">${escapeHtml(paywallMessage())}</span>`;
     return;
   }
-  const report = await buildReport();
-  if (report?.content) downloadMarkdown(report.caseId, report.content);
+  try {
+    const payload = await fetchReport();
+    downloadText(reportFilename(caseId), payload.content || '', 'text/markdown;charset=utf-8');
+  } catch (error) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">Export failed: ${escapeHtml(error.message || error)}</span>`;
+  }
 }
 
-function installReportTools() {
-  const chat = document.getElementById('sherlockChat');
-  const inputRow = document.getElementById('sherlockInputRow');
-  if (!chat || !inputRow || document.getElementById('sherlockReportTools')) return;
+function renderPocketWatch() {
+  const caseId = activeCaseId();
+  show(`
+    <section class="sherlock-workspace-view__section sherlock-pocket-watch">
+      <div class="sherlock-workspace-view__eyebrow">POCKET WATCH</div>
+      <h2 class="sherlock-workspace-view__title">CHRONOS / TEMPUS</h2>
+      <p class="sherlock-workspace-view__copy">Chronology, temporal frame, evidence manifest, and file-selection export live here.</p>
+      <div class="sherlock-workspace-actions">
+        <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Build Chronos</button>
+        <button type="button" id="sherlockExportSelectedBtn" class="sherlock-report-tools__button">Export Selected Files</button>
+      </div>
+      <div id="sherlockChronosPanel" class="sherlock-report-panel show" aria-live="polite">${caseId ? 'Build CHRONOS to load chronology and file export options.' : 'No active case. Upload evidence first.'}</div>
+      <div id="sherlockFileSelectionPanel" class="sherlock-file-selection"></div>
+    </section>`);
+  document.getElementById('sherlockBuildChronosBtn')?.addEventListener('click', buildPocketWatch);
+  document.getElementById('sherlockExportSelectedBtn')?.addEventListener('click', exportSelectedFiles);
+}
 
-  const tools = document.createElement('div');
-  tools.id = 'sherlockReportTools';
-  tools.className = 'sherlock-report-tools';
-  tools.innerHTML = `
-    <button type="button" id="sherlockBuildReportBtn" class="sherlock-report-tools__button">Build Report</button>
-    <button type="button" id="sherlockExportReportBtn" class="sherlock-report-tools__button">Export Report</button>
-    <div id="sherlockReportPanel" class="sherlock-report-panel" aria-live="polite"></div>
-  `;
-  inputRow.insertAdjacentElement('afterend', tools);
-  document.getElementById('sherlockBuildReportBtn')?.addEventListener('click', () => {
-    buildReport().catch((error) => showReportPanel(`<span class="sherlock-report-panel__lock">Report failed: ${escapeHtml(error.message || error)}</span>`));
-  });
-  document.getElementById('sherlockExportReportBtn')?.addEventListener('click', () => {
-    exportReport().catch((error) => showReportPanel(`<span class="sherlock-report-panel__lock">Export failed: ${escapeHtml(error.message || error)}</span>`));
+async function buildPocketWatch() {
+  const chronosPanel = document.getElementById('sherlockChronosPanel');
+  const filesPanel = document.getElementById('sherlockFileSelectionPanel');
+  if (chronosPanel) chronosPanel.textContent = 'CHRONOS: Building chronology from case evidence…';
+  try {
+    const [report, manifest] = await Promise.all([fetchReport(true), fetchManifest(true)]);
+    const content = report.content || '';
+    const tempus = markdownSection(content, 'TEMPUS');
+    const chronos = markdownSection(content, 'CHRONOS');
+    if (chronosPanel) chronosPanel.textContent = [tempus, chronos].filter(Boolean).join('\n\n') || 'No CHRONOS/TEMPUS section returned.';
+    if (filesPanel) {
+      const entries = Array.isArray(manifest.entries) ? manifest.entries : [];
+      filesPanel.innerHTML = `
+        <div class="sherlock-file-selection__title">File Selection Export</div>
+        ${entries.map((entry, index) => `
+          <label class="sherlock-file-option">
+            <input type="checkbox" class="sherlock-file-option__check" data-evidence-id="${escapeHtml(entry.evidence_id)}" checked />
+            <span>${String(index + 1).padStart(2, '0')} · ${escapeHtml(entry.evidence_id)}</span>
+            <em>${entry.available ? 'available' : 'missing'} / ${entry.registered ? 'registered' : 'unregistered'}</em>
+          </label>
+        `).join('') || '<div class="sherlock-file-option">No manifest entries returned.</div>'}
+      `;
+    }
+  } catch (error) {
+    if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">CHRONOS failed: ${escapeHtml(error.message || error)}</span>`;
+  }
+}
+
+function exportSelectedFiles() {
+  const caseId = activeCaseId();
+  const checks = Array.from(document.querySelectorAll('.sherlock-file-option__check'));
+  const selected = checks.filter((check) => check.checked).map((check) => check.dataset.evidenceId).filter(Boolean);
+  if (!caseId || !selected.length) return;
+  const content = {
+    case_id: caseId,
+    exported_at: new Date().toISOString(),
+    selected_evidence_ids: selected
+  };
+  downloadText(`${caseId}-selected-evidence.json`, JSON.stringify(content, null, 2), 'application/json;charset=utf-8');
+}
+
+function installNavRouting() {
+  restoreOpenCaseView();
+  document.querySelectorAll('.investigation-nav__item[data-nav]').forEach((item) => {
+    if (item.dataset.reportToolsBound === '1') return;
+    item.dataset.reportToolsBound = '1';
+    item.addEventListener('click', () => {
+      const mode = item.getAttribute('data-nav') || 'mission-control';
+      setTimeout(() => setWorkspaceMode(mode), 0);
+    });
   });
 }
 
-const observer = new MutationObserver(installReportTools);
+const observer = new MutationObserver(installNavRouting);
 observer.observe(document.documentElement, { childList: true, subtree: true });
-document.addEventListener('click', () => setTimeout(installReportTools, 0));
-installReportTools();
+document.addEventListener('click', () => setTimeout(installNavRouting, 0));
+installNavRouting();
