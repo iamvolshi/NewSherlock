@@ -28,10 +28,6 @@ function chatPane() {
   return document.getElementById('sherlockChat');
 }
 
-function inputRow() {
-  return document.getElementById('sherlockInputRow');
-}
-
 function workspaceView() {
   const t = terminal();
   if (!t) return null;
@@ -162,6 +158,79 @@ function surfaceReportAgentWork() {
   pane.scrollTop = pane.scrollHeight;
 }
 
+function restoredChatHTML() {
+  return `
+<div class="sherlock-chat show" id="sherlockChat" style="flex:1 1 42%;min-height:220px;overflow:hidden;display:flex;flex-direction:column;margin-top:0;">
+  <div class="sherlock-chat__messages" id="sherlockMessages" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:8px;">
+    <div class="sherlock-chat__message">SHERLOCK: Case restored. Ask what you want reconstructed from the current evidence.</div>
+  </div>
+  <div class="sherlock-input-row" id="sherlockInputRow" style="flex:0 0 auto;">
+    <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
+    <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
+  </div>
+</div>`;
+}
+
+function ensureRestoredChat() {
+  const t = terminal();
+  if (!t || chatPane()) return;
+  t.insertAdjacentHTML('beforeend', restoredChatHTML());
+  const input = document.getElementById('sherlockInput');
+  const send = document.getElementById('sherlockSendBtn');
+  input?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      sendRestoredMessage();
+    }
+  });
+  send?.addEventListener('click', sendRestoredMessage);
+}
+
+async function sendRestoredMessage() {
+  const caseId = activeCaseId();
+  const input = document.getElementById('sherlockInput');
+  const messages = document.getElementById('sherlockMessages');
+  if (!caseId || !input || !messages) return;
+  const text = input.value.trim();
+  if (!text) return;
+
+  const userLine = document.createElement('div');
+  userLine.className = 'sherlock-chat__user';
+  userLine.innerHTML = `<span>${escapeHtml(text)}</span>`;
+  messages.appendChild(userLine);
+  input.value = '';
+
+  const loading = document.createElement('div');
+  loading.className = 'sherlock-chat__msg';
+  loading.textContent = 'SHERLOCK: Checking the current case evidence…';
+  messages.appendChild(loading);
+  messages.scrollTop = messages.scrollHeight;
+
+  try {
+    const payload = await fetchJson(`/api/cases/${encodeURIComponent(caseId)}/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: text })
+    });
+    loading.remove();
+    const refs = Array.isArray(payload.supporting_refs) && payload.supporting_refs.length ? payload.supporting_refs : null;
+    const reply = document.createElement('div');
+    reply.className = 'sherlock-chat__msg';
+    let html = payload.status === 'NO_SUPPORT'
+      ? 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.'
+      : 'SHERLOCK: ' + escapeHtml(payload.answer || 'No answer returned.');
+    html += refs
+      ? '<div class="sherlock-chat__refs">Supporting evidence: ' + refs.map(escapeHtml).join(', ') + '</div>'
+      : '<div class="sherlock-chat__refs">Evidence refs: none returned</div>';
+    html += '<div class="sherlock-chat__refs">' + (payload.provenance ? 'Provenance: available' : 'Provenance: not available') + '</div>';
+    reply.innerHTML = html;
+    messages.appendChild(reply);
+    messages.scrollTop = messages.scrollHeight;
+  } catch (error) {
+    loading.textContent = 'SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+  }
+}
+
 function restoreOpenCaseView() {
   const caseId = activeCaseId();
   const pane = agentPane();
@@ -178,13 +247,14 @@ function restoreOpenCaseView() {
     terminalAgentLine('04:00', 'LESTRADE', 'Checking support against available evidence') +
     terminalAgentLine('05:00', 'MYCROFT', 'Preparing case-bound reconstruction path') +
     terminalAgentLine('06:00', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed');
+  ensureRestoredChat();
 }
 
 function renderChambers() {
   const caseId = activeCaseId();
   show(`
     <section class="sherlock-workspace-view__section sherlock-chambers">
-      <div class="sherlock-workspace-view__eyebrow">CHAMBERS</div>
+      <div class="sherlock-workspace-view__eyebrow">REPORTS</div>
       <h2 class="sherlock-workspace-view__title">Reports</h2>
       <p class="sherlock-workspace-view__copy">Build the case report from the current evidence, agent work ledger, TEMPUS frame, and CHRONOS chronology.</p>
       <div class="sherlock-workspace-actions">
@@ -233,9 +303,9 @@ function renderPocketWatch() {
   const caseId = activeCaseId();
   show(`
     <section class="sherlock-workspace-view__section sherlock-pocket-watch">
-      <div class="sherlock-workspace-view__eyebrow">POCKET WATCH</div>
-      <h2 class="sherlock-workspace-view__title">CHRONOS / TEMPUS</h2>
-      <p class="sherlock-workspace-view__copy">Chronology, temporal frame, evidence manifest, and file-selection export live here.</p>
+      <div class="sherlock-workspace-view__eyebrow">EXPLORER</div>
+      <h2 class="sherlock-workspace-view__title">Explorer</h2>
+      <p class="sherlock-workspace-view__copy">CHRONOS, TEMPUS, evidence manifest, and file-selection export live here.</p>
       <div class="sherlock-workspace-actions">
         <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Build Chronos</button>
         <button type="button" id="sherlockExportSelectedBtn" class="sherlock-report-tools__button">Export Selected Files</button>
@@ -288,9 +358,16 @@ function exportSelectedFiles() {
   downloadText(`${caseId}-selected-evidence.json`, JSON.stringify(content, null, 2), 'application/json;charset=utf-8');
 }
 
+function applyNavLabels(item) {
+  const mode = item.getAttribute('data-nav') || '';
+  if (mode === 'pocket-watch') item.textContent = 'EXPLORER';
+  if (mode === 'chambers') item.textContent = 'REPORTS';
+}
+
 function installNavRouting() {
   restoreOpenCaseView();
   document.querySelectorAll('.investigation-nav__item[data-nav]').forEach((item) => {
+    applyNavLabels(item);
     if (item.dataset.reportToolsBound === '1') return;
     item.dataset.reportToolsBound = '1';
     item.addEventListener('click', () => {
