@@ -54,11 +54,18 @@ from sherlock.models import SherlockApplication, TimelineEventType
 __all__ = ["register_file"]
 
 _EPOCH = datetime(1970, 1, 1)
-_MAX_ARCHIVE_TEXT_ENTRIES = 250
-_MAX_ARCHIVE_ENTRY_BYTES = 1024 * 1024
-_MAX_ARCHIVE_TOTAL_TEXT_BYTES = 8 * 1024 * 1024
+
+# The legacy SHERLOCK path externalized large recovered text instead of
+# discarding it. Current SHERLOCK has no Firebase Storage payload sidecar, so
+# the upload boundary must keep large text exports inside ERIE evidence rather
+# than skipping them. These limits remain below the API upload ceiling while
+# allowing real chat/export JSON files to become queryable.
+_MAX_ARCHIVE_TEXT_ENTRIES = 2000
+_MAX_ARCHIVE_ENTRY_BYTES = 24 * 1024 * 1024
+_MAX_ARCHIVE_TOTAL_TEXT_BYTES = 24 * 1024 * 1024
 _TEXT_ARCHIVE_SUFFIXES = {
     ".txt",
+    ".text",
     ".md",
     ".markdown",
     ".json",
@@ -191,6 +198,13 @@ def _register_zip_text_entries(
                 if text is None:
                     continue
                 total_text_bytes += len(member_raw)
+                text = (
+                    "SHERLOCK extracted archive evidence\n"
+                    "Evidence type: conversation export / uploaded archive text\n"
+                    f"Archive: {archive_name}\n"
+                    f"Archive entry: {member_name}\n\n"
+                    f"{text}"
+                )
                 suffix = PurePosixPath(member_name).suffix or ".txt"
                 temp = tempfile.NamedTemporaryFile(
                     delete=False, suffix=suffix, prefix="sherlock_zip_entry_"
