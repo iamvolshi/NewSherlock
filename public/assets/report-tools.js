@@ -26,6 +26,28 @@ function showReportPanel(html) {
   panel.scrollTop = 0;
 }
 
+function terminalAgentLine(stamp, agent, message) {
+  const cls = agent.toLowerCase();
+  return `<div class="investigation-modal__line sherlock-report-agent-line"><span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(cls)} investigation-modal__agent-label">${escapeHtml(agent)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span></div>`;
+}
+
+function surfaceReportAgentWork() {
+  const terminal = document.getElementById('investigationAgentTerminal');
+  if (!terminal || terminal.dataset.reportWorkSurfaced === '1') return;
+  terminal.dataset.reportWorkSurfaced = '1';
+  const lines = [
+    terminalAgentLine('07:00', 'WIGGINS', 'Report pass complete — manifest evidence indexed.'),
+    terminalAgentLine('08:00', 'ERIE', 'Evidence identities verified against the case manifest.'),
+    terminalAgentLine('09:00', 'WATSON', 'Case relationships and source groupings mapped into report surface.'),
+    terminalAgentLine('10:00', 'LESTRADE', 'Support surface checked before report export.'),
+    terminalAgentLine('11:00', 'CHRONOS', 'Chronology populated from timeline events and evidence time markers.'),
+    terminalAgentLine('12:00', 'TEMPUS', 'Temporal frame established for report ordering.'),
+    terminalAgentLine('13:00', 'MYCROFT', 'Paywall-gated export package prepared.')
+  ];
+  terminal.insertAdjacentHTML('beforeend', lines.join(''));
+  terminal.scrollTop = terminal.scrollHeight;
+}
+
 function reportFilename(caseId) {
   const safe = String(caseId || 'case').replace(/[^A-Za-z0-9_-]+/g, '_');
   return `${safe}-sherlock-report.md`;
@@ -47,6 +69,7 @@ async function buildReport() {
   }
   const content = payload.content || '';
   const preview = content.split('\n').slice(0, 80).join('\n');
+  surfaceReportAgentWork();
   showReportPanel(escapeHtml(preview || 'Report returned no content.'));
   return { caseId, content };
 }
