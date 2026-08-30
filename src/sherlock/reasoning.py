@@ -9,6 +9,7 @@ collapsing to unsupported.
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from collections import Counter
@@ -64,101 +65,37 @@ class ReasoningResultView:
 
 
 _ARCHIVE_OVERVIEW_WORDS = {
-    "about",
-    "topic",
-    "topics",
-    "theme",
-    "themes",
-    "mostly",
-    "most",
-    "main",
-    "summary",
-    "summarize",
-    "conversation",
-    "conversations",
-    "chat",
-    "chats",
-    "talk",
-    "discuss",
-    "discussing",
+    "about", "topic", "topics", "theme", "themes", "mostly", "most", "main",
+    "summary", "summarize", "conversation", "conversations", "chat", "chats",
+    "talk", "discuss", "discussing",
 }
 
 _STOPWORDS = {
-    "about",
-    "after",
-    "again",
-    "also",
-    "because",
-    "been",
-    "before",
-    "being",
-    "between",
-    "could",
-    "does",
-    "doing",
-    "done",
-    "from",
-    "have",
-    "here",
-    "into",
-    "just",
-    "like",
-    "more",
-    "most",
-    "much",
-    "need",
-    "only",
-    "over",
-    "same",
-    "should",
-    "some",
-    "than",
-    "that",
-    "their",
-    "them",
-    "then",
-    "there",
-    "these",
-    "they",
-    "this",
-    "those",
-    "through",
-    "what",
-    "when",
-    "where",
-    "which",
-    "while",
-    "with",
-    "would",
-    "your",
-    "youre",
-    "conversation",
-    "conversations",
-    "message",
-    "messages",
-    "content",
-    "assistant",
-    "user",
-    "role",
-    "title",
-    "text",
-    "null",
-    "true",
-    "false",
-    "tell",
-    "tells",
-    "told",
-    "know",
-    "make",
-    "made",
-    "give",
-    "show",
-    "explain",
-    "detail",
-    "details",
+    "about", "after", "again", "also", "because", "been", "before", "being",
+    "between", "could", "does", "doing", "done", "from", "have", "here",
+    "into", "just", "like", "more", "most", "much", "need", "only", "over",
+    "same", "should", "some", "than", "that", "their", "them", "then", "there",
+    "these", "they", "this", "those", "through", "what", "when", "where", "which",
+    "while", "with", "would", "your", "youre", "conversation", "conversations",
+    "message", "messages", "content", "assistant", "user", "role", "title", "text",
+    "null", "true", "false", "tell", "tells", "told", "know", "make", "made",
+    "give", "show", "explain", "detail", "details", "root", "provider", "google",
+    "locale", "picture", "email", "http", "https", "static", "deepseek", "avatar",
+    "user-avatar", "gmail", "com", "en_us", "name", "id", "type", "value",
 }
 
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
+_JUNK_TOKEN_RE = re.compile(r"t\d{2,}$|[a-f0-9]{16,}$", re.IGNORECASE)
+_URL_RE = re.compile(r"https?://\S+")
+_EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
+_UUID_RE = re.compile(
+    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+    re.IGNORECASE,
+)
+_JSON_TITLE_RE = re.compile(
+    r'"(?:conversation_title|title|name|subject)"\s*:\s*"([^"]{3,160})"',
+    re.IGNORECASE,
+)
 
 
 def _is_archive_overview_question(question: str) -> bool:
@@ -180,11 +117,9 @@ def _archive_evidence_text(evidence: Evidence) -> str:
     content = getattr(evidence, "content", "")
     if not isinstance(content, str) or not content.strip():
         return ""
-
     metadata = _evidence_metadata(evidence)
     if metadata.get("content_encoding") == "base64":
         return ""
-
     source_type = str(metadata.get("source_type") or "").lower()
     location = str(metadata.get("location") or metadata.get("original_filename") or "")
     if (
@@ -194,7 +129,6 @@ def _archive_evidence_text(evidence: Evidence) -> str:
         or content.startswith("SHERLOCK extracted archive evidence")
     ):
         return content
-
     return ""
 
 
@@ -203,7 +137,6 @@ def _flatten_json_strings(value: Any, out: list[str]) -> None:
         title = value.get("title") or value.get("name") or value.get("conversation_title")
         if isinstance(title, str) and title.strip():
             out.append(title)
-
         role = value.get("role") or value.get("author") or value.get("sender")
         content = (
             value.get("content")
@@ -216,31 +149,18 @@ def _flatten_json_strings(value: Any, out: list[str]) -> None:
         if isinstance(content, str) and content.strip():
             prefix = f"{role}: " if isinstance(role, str) and role.strip() else ""
             out.append(prefix + content)
-
         for key, child in value.items():
             if key in {
-                "title",
-                "name",
-                "conversation_title",
-                "role",
-                "author",
-                "sender",
-                "content",
-                "text",
-                "message",
-                "body",
-                "prompt",
-                "response",
+                "title", "name", "conversation_title", "role", "author", "sender",
+                "content", "text", "message", "body", "prompt", "response",
             }:
                 continue
             _flatten_json_strings(child, out)
         return
-
     if isinstance(value, list):
         for child in value:
             _flatten_json_strings(child, out)
         return
-
     if isinstance(value, str) and value.strip():
         out.append(value)
 
@@ -249,7 +169,6 @@ def _extract_topic_text(raw_text: str) -> str:
     text = raw_text.strip()
     if not text:
         return ""
-
     payload = text.split("\n\n", 1)[1] if text.startswith("SHERLOCK extracted archive evidence") and "\n\n" in text else text
     first_object = payload.find("{")
     first_array = payload.find("[")
@@ -264,7 +183,6 @@ def _extract_topic_text(raw_text: str) -> str:
                 return "\n".join(flattened)
         except (json.JSONDecodeError, TypeError, ValueError):
             pass
-
     return text
 
 
@@ -273,7 +191,7 @@ def _topic_terms(text: str) -> Counter[str]:
     for word in _WORD_RE.findall(text.lower()):
         if word in _STOPWORDS:
             continue
-        if len(word) > 40:
+        if len(word) > 40 or _JUNK_TOKEN_RE.fullmatch(word):
             continue
         counter[word] += 1
     return counter
@@ -282,7 +200,7 @@ def _topic_terms(text: str) -> Counter[str]:
 def _query_terms(question: str) -> tuple[str, ...]:
     terms = []
     for word in _WORD_RE.findall(str(question or "").lower()):
-        if word not in _STOPWORDS and len(word) <= 40:
+        if word not in _STOPWORDS and len(word) <= 40 and not _JUNK_TOKEN_RE.fullmatch(word):
             terms.append(word)
     return tuple(dict.fromkeys(terms))
 
@@ -295,20 +213,41 @@ def _close_enough(left: str, right: str) -> bool:
     return SequenceMatcher(None, left, right).ratio() >= 0.82
 
 
+def _clean_snippet(value: str) -> str:
+    compact = html.unescape(" ".join(str(value or "").strip().split()))
+    if not compact:
+        return ""
+    title_match = _JSON_TITLE_RE.search(compact)
+    if title_match:
+        candidate = title_match.group(1).strip()
+        if candidate and not candidate.lower().startswith(("http", "static.deepseek")):
+            return candidate[:160]
+    if compact.startswith(("{", "[")):
+        return ""
+    compact = _URL_RE.sub("", compact)
+    compact = _EMAIL_RE.sub("[email]", compact)
+    compact = _UUID_RE.sub("", compact)
+    compact = re.sub(r"[{}\[\]<>]+", " ", compact)
+    compact = re.sub(r"\s+", " ", compact).strip(" ,:;/-")
+    if len(compact) < 24:
+        return ""
+    return compact[:220]
+
+
 def _sentence_snippets(text: str, terms: tuple[str, ...], *, max_snippets: int = 4) -> tuple[str, ...]:
     snippets: list[str] = []
     normalized_terms = tuple(term.lower() for term in terms)
     pieces = re.split(r"(?<=[.!?])\s+|\n+", text)
     for piece in pieces:
-        compact = " ".join(piece.strip().split())
-        if len(compact) < 24:
+        compact = _clean_snippet(piece)
+        if not compact:
             continue
         lowered = compact.lower()
         if any(term in lowered for term in normalized_terms):
-            snippets.append(compact[:260])
+            snippets.append(compact)
         if len(snippets) >= max_snippets:
             break
-    return tuple(snippets)
+    return tuple(dict.fromkeys(snippets))
 
 
 def _archive_payloads(context: InvestigationContext) -> tuple[tuple[str, str, Counter[str]], ...]:
@@ -337,7 +276,6 @@ def _archive_supported_result(
     payloads = _archive_payloads(context)
     if not payloads:
         return None
-
     aggregate: Counter[str] = Counter()
     for _evidence_id, _text, terms in payloads:
         aggregate.update(terms)
@@ -348,9 +286,8 @@ def _archive_supported_result(
     if _is_archive_overview_question(question):
         top_terms = [term for term, _ in aggregate.most_common(12)]
         output = (
-            "The extracted archive evidence is queryable. A deterministic topic pass "
-            "over the uploaded conversation export shows the strongest recurring "
-            "terms/themes as: "
+            "The extracted archive evidence is queryable. The strongest recurring "
+            "case themes are: "
             + ", ".join(top_terms[:10])
             + "."
         )
@@ -368,7 +305,6 @@ def _archive_supported_result(
 
     if not query_terms:
         return None
-
     vocabulary = tuple(aggregate.keys())
     matched_terms: list[str] = []
     for term in query_terms:
@@ -388,18 +324,18 @@ def _archive_supported_result(
         snippets.extend(_sentence_snippets(text, tuple(matched_terms), max_snippets=2))
         if len(supporting_ids) >= limit:
             break
-
     if not supporting_ids:
         return None
 
     subject = ", ".join(query_terms[:3])
     matched = ", ".join(matched_terms[:8])
     output_parts = [
-        f"The archive contains evidence about {subject}. The closest supported archive term(s) are: {matched}.",
-        f"SHERLOCK found that support in {len(supporting_ids)} extracted evidence item(s).",
+        f"The archive contains evidence about {subject}.",
+        f"Closest supported terms: {matched}.",
+        f"Support appears in {len(supporting_ids)} extracted evidence item(s).",
     ]
     if snippets:
-        output_parts.append("Representative evidence snippets: " + " / ".join(snippets[:4]))
+        output_parts.append("Representative titles/snippets: " + " / ".join(snippets[:4]))
     output = " ".join(output_parts)
     claims = tuple(matched_terms[:10])
     return _view_from_archive_result(
@@ -434,7 +370,6 @@ def _view_from_archive_result(
         ),
         claims=claims,
     )
-
     docketed_answer = None
     provenance_error = None
     if docket_repository is not None:
@@ -447,7 +382,6 @@ def _view_from_archive_result(
             )
         except Exception as exc:
             provenance_error = provenance_failure_reason(exc)
-
     return ReasoningResultView(
         question=str(question).strip(),
         output=output,
