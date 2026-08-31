@@ -767,7 +767,7 @@ def create_app(
             "gemini": {
                 "configured": gemini_configured,
                 "model": gemini_model,
-                "mode": "server_side_brief",
+                "mode": "vertex_ai_adc",
             },
         }
         gate_checks = {k: v for k, v in checks.items() if k != "gemini"}
