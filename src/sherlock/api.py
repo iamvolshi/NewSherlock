@@ -200,13 +200,40 @@ def create_app(
             raise SherlockValidationError("Sherlock is not running.")
         return state.binding
 
-    def _require_case(case_id: str) -> InvestigationContext:
+    def _validate_case_id(case_id: str) -> None:
         if not _VALID_CASE_ID.match(case_id):
             raise HTTPException(status_code=400, detail=f"invalid case id: {case_id!r}")
-        open_case = state.cases.get(case_id)
-        if open_case is None:
+
+    def _reload_context(case_id: str) -> InvestigationContext:
+        """Reload a persisted case from the durable library."""
+        _validate_case_id(case_id)
+        if not library.exists(case_id):
             raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
-        return open_case.context
+        repository = FileSherlockRepository(library.case_path(case_id))
+        return load_context(
+            create_identity("Sherlock"),
+            repository=repository,
+            evidence_store=_binding().evidence_store,
+            retriever=_binding().retriever,
+            reasoning_engine=_binding().reasoning_engine,
+        )
+
+    def _require_case(case_id: str) -> InvestigationContext:
+        """Return an open case, reopening persisted state when needed.
+
+        The durable case library is the source of truth. ``state.cases`` is only
+        a process-local cache, so a Cloud Run restart, scale-out instance, or
+        stale browser tab must not make manifest/ask/report/export endpoints
+        fail with a false 404 when the case already exists on disk.
+        """
+        _validate_case_id(case_id)
+        open_case = state.cases.get(case_id)
+        if open_case is not None:
+            return open_case.context
+        context = _reload_context(case_id)
+        state.cases[case_id] = OpenCase(context=context, dirty=False)
+        _sync_index(case_id, context)
+        return context
 
     def _status(case_id: str) -> str:
         open_case = state.cases.get(case_id)
@@ -327,21 +354,6 @@ def create_app(
             )
         return {"cases": cases}
 
-    def _reload_context(case_id: str) -> InvestigationContext:
-        """Reload a persisted case on disk into a transient context (read-only)."""
-        if not _VALID_CASE_ID.match(case_id):
-            raise HTTPException(status_code=400, detail=f"invalid case id: {case_id!r}")
-        if not library.exists(case_id):
-            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
-        repository = FileSherlockRepository(library.case_path(case_id))
-        return load_context(
-            create_identity("Sherlock"),
-            repository=repository,
-            evidence_store=_binding().evidence_store,
-            retriever=_binding().retriever,
-            reasoning_engine=_binding().reasoning_engine,
-        )
-
     def _snapshot(case_id: str, context: InvestigationContext) -> dict[str, Any]:
         workspace = context.workspace
         status = "closed" if context.session.state != SessionState.ACTIVE else "open"
@@ -361,16 +373,14 @@ def create_app(
 
     @app.get("/api/cases/{case_id}")
     def get_case(case_id: str) -> dict[str, Any]:
-        open_case = state.cases.get(case_id)
-        context = (
-            open_case.context if open_case is not None else _reload_context(case_id)
-        )
+        context = _require_case(case_id)
         return _snapshot(case_id, context)
 
     @app.post("/api/cases/{case_id}/open")
     def open_case(case_id: str) -> dict[str, Any]:
         context = _reload_context(case_id)
         state.cases[case_id] = OpenCase(context=context, dirty=False)
+        _sync_index(case_id, context)
         return _snapshot(case_id, context)
 
     @app.post("/api/cases/{case_id}/save")
