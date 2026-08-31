@@ -251,6 +251,43 @@ def create_app(
             state="open" if case_id in state.cases else "saved",
         )
 
+    def _route_methods(path: str) -> list[str]:
+        for route in app.routes:
+            if getattr(route, "path", "") == path:
+                return sorted(
+                    method
+                    for method in getattr(route, "methods", set())
+                    if method not in {"HEAD", "OPTIONS"}
+                )
+        return []
+
+    def _writable_probe(path: Path) -> tuple[bool, str]:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            probe = path / ".readiness_probe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+        except OSError as exc:
+            return False, str(exc)
+        return True, "ok"
+
+    def _export_payment_required() -> bool:
+        value = (
+            os.environ.get("SHERLOCK_EXPORT_PAYMENT_REQUIRED")
+            or os.environ.get("REQUIRE_EXPORT_PAYMENT")
+            or ""
+        )
+        return value.strip().lower() in {"1", "true", "yes", "on", "required"}
+
+    def _export_payment_url() -> str:
+        return (
+            os.environ.get("STRIPE_EXPORT_CHECKOUT_URL")
+            or os.environ.get("SHERLOCK_STRIPE_EXPORT_URL")
+            or os.environ.get("REPORT_PAYMENT_URL")
+            or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL")
+            or ""
+        )
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         bound = state.binding is not None and is_running(state.binding)
@@ -631,6 +668,64 @@ def create_app(
         }
 
     add_export_routes(app, _require_case)
+
+    @app.get("/api/readiness")
+    def readiness() -> JSONResponse:
+        bound = state.binding is not None and is_running(state.binding)
+        store_ok, store_detail = _writable_probe(store_root)
+        required_routes = {
+            "/api/health": {"GET"},
+            "/api/config": {"GET"},
+            "/api/cases": {"GET", "POST"},
+            "/api/cases/{case_id}": {"GET"},
+            "/api/cases/{case_id}/evidence": {"POST"},
+            "/api/cases/{case_id}/manifest": {"GET"},
+            "/api/cases/{case_id}/files": {"GET"},
+            "/api/cases/{case_id}/ask": {"POST"},
+            "/api/cases/{case_id}/report": {"POST"},
+            "/api/cases/{case_id}/exports/files": {"POST"},
+        }
+        routes = {
+            path: {
+                "ok": expected.issubset(set(methods := _route_methods(path))),
+                "expected_methods": sorted(expected),
+                "methods": methods,
+            }
+            for path, expected in required_routes.items()
+        }
+        routes_ok = all(route["ok"] for route in routes.values())
+
+        payment_required = _export_payment_required()
+        payment_url = _export_payment_url()
+        export_ok = (not payment_required) or bool(payment_url)
+        checks = {
+            "erie_bound": {"ok": bound},
+            "case_store": {
+                "ok": store_ok,
+                "root": str(store_root),
+                "cases_dir": str(library.cases_dir),
+                "dockets_dir": str(library.dockets_dir),
+                "evidence_store": store_path,
+                "detail": store_detail,
+            },
+            "export_config": {
+                "ok": export_ok,
+                "payment_required": payment_required,
+                "payment_configured": bool(payment_url),
+                "mode": "stripe" if payment_required else "judging_demo_free_export",
+            },
+            "routes": {"ok": routes_ok, "required": routes},
+        }
+        ready = all(check["ok"] for check in checks.values())
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={
+                "ok": ready,
+                "service": "sherlock",
+                "readiness": "ready" if ready else "degraded",
+                "checks": checks,
+            },
+        )
 
     @app.exception_handler(SherlockValidationError)
     async def _validation_error(
