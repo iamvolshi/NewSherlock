@@ -207,12 +207,26 @@ def generate_gemini_brief(
             response.status_code,
             case_id,
         )
+        detail = ""
+        try:
+            body = response.json()
+            err = body.get("error") if isinstance(body, dict) else None
+            if isinstance(err, dict):
+                status = str(err.get("status") or "")
+                message = str(err.get("message") or "")
+                detail = f"{status}: {message}"[:200]
+        except ValueError:
+            detail = ""
         return GeminiBriefResult(
             ok=False,
             provider="gemini",
             model=effective_model,
             grounding=grounding,
-            error=f"GEMINI_HTTP_{response.status_code}",
+            error=(
+                f"GEMINI_HTTP_{response.status_code} ({detail})"
+                if detail
+                else f"GEMINI_HTTP_{response.status_code}"
+            ),
         )
 
     try:
