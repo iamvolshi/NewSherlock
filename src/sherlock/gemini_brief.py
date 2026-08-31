@@ -1,7 +1,7 @@
-"""SHERLOCK grounded Gemini case-brief helper.
+"""SHERLOCK grounded Vertex Gemini case-brief helper.
 
 This module generates a short operator-facing case brief from an already-validated
-SHERLOCK report and manifest. It exists to satisfy XPRIZE Gemini API compliance
+SHERLOCK report and manifest. It exists to satisfy XPRIZE Gemini compliance
 without altering the evidence path.
 
 Contract:
@@ -10,16 +10,22 @@ Contract:
   evidence identity, retrieval, support validation, and provenance.
 - The prompt is built from validated report + manifest inputs only.
 - The helper returns a structured :class:`GeminiBriefResult`. It does not
-  raise on a missing API key, a network failure, or an API error; the caller
+  raise on a missing SDK, a Vertex failure, or an IAM error; the caller
   (the API endpoint) decides how to surface those states to the client.
-- The helper never logs, prints, echoes, or persists the API key.
+- The helper never logs, prints, echoes, or persists credentials.
+
+Runtime auth:
+
+- Vertex AI is called through Application Default Credentials (ADC).
+- On Cloud Run, ADC resolves to the attached runtime service account.
+- No API key is required or used for the live Vertex path.
 
 Env vars:
 
-- ``GEMINI_API_KEY``: required for live calls. When unset, the helper returns
-  a ``GEMINI_NOT_CONFIGURED`` result.
-- ``GEMINI_MODEL``: model name. Defaults to ``gemini-3.7-flash`` to match the
-  OCME-118 / OCME-118A contract.
+- ``GEMINI_MODEL``: model name. Defaults to ``gemini-3.7-flash``.
+- ``GOOGLE_CLOUD_PROJECT`` / ``GCLOUD_PROJECT``: GCP project. Defaults to
+  ``sherlock-fire``.
+- ``GOOGLE_CLOUD_LOCATION``: Vertex AI location. Defaults to ``global``.
 """
 
 from __future__ import annotations
@@ -27,15 +33,18 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
+from typing import Any
 
-import requests
+try:
+    from google import genai  # type: ignore[import-untyped]
+except ImportError:  # pragma: no cover - exercised by monkeypatch in tests.
+    genai = None  # type: ignore[assignment]
 
 _LOGGER = logging.getLogger("sherlock.gemini_brief")
 
 _DEFAULT_MODEL = "gemini-3.7-flash"
-_GEMINI_ENDPOINT = (
-    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-)
+_DEFAULT_PROJECT = "sherlock-fire"
+_DEFAULT_LOCATION = "global"
 
 
 @dataclass(frozen=True)
@@ -54,14 +63,32 @@ class GeminiBriefResult:
     error: str | None = None
 
 
-def gemini_available() -> bool:
-    """Return True iff a Gemini API key is present in the environment."""
-    return bool((os.environ.get("GEMINI_API_KEY") or "").strip())
-
-
 def get_gemini_model() -> str:
     """Return the configured Gemini model name."""
     return (os.environ.get("GEMINI_MODEL") or _DEFAULT_MODEL).strip() or _DEFAULT_MODEL
+
+
+def get_google_cloud_project() -> str:
+    """Return the Vertex AI project for runtime-authenticated calls."""
+    return (
+        os.environ.get("GOOGLE_CLOUD_PROJECT")
+        or os.environ.get("GCLOUD_PROJECT")
+        or _DEFAULT_PROJECT
+    ).strip() or _DEFAULT_PROJECT
+
+
+def get_google_cloud_location() -> str:
+    """Return the Vertex AI location for runtime-authenticated calls."""
+    return (os.environ.get("GOOGLE_CLOUD_LOCATION") or _DEFAULT_LOCATION).strip() or _DEFAULT_LOCATION
+
+
+def gemini_available() -> bool:
+    """Return True iff the Vertex Gemini SDK is importable.
+
+    Vertex uses ADC/runtime identity. A Gemini API key is neither required nor
+    consulted, so readiness must not depend on ``GEMINI_API_KEY``.
+    """
+    return genai is not None
 
 
 def build_grounded_brief_prompt(
@@ -103,38 +130,35 @@ def build_grounded_brief_prompt(
     )
 
 
-def _parse_brief(payload: object) -> str:
-    """Extract the brief text from a Gemini generateContent response payload.
+def _extract_vertex_text(response: object) -> str:
+    """Extract text from a Google Gen AI Vertex response."""
+    text = getattr(response, "text", None)
+    if isinstance(text, str) and text.strip():
+        return text.strip()
 
-    The response shape is::
-
-        {
-          "candidates": [
-            {"content": {"parts": [{"text": "..."}]}}
-          ]
-        }
-    """
-    if not isinstance(payload, dict):
-        return ""
-    candidates = payload.get("candidates")
+    candidates = getattr(response, "candidates", None)
     if not isinstance(candidates, list) or not candidates:
         return ""
     first = candidates[0]
-    if not isinstance(first, dict):
-        return ""
-    content = first.get("content")
-    if not isinstance(content, dict):
-        return ""
-    parts = content.get("parts")
+    content = getattr(first, "content", None)
+    parts = getattr(content, "parts", None)
     if not isinstance(parts, list):
         return ""
     texts: list[str] = []
     for part in parts:
-        if isinstance(part, dict):
-            text = part.get("text")
-            if isinstance(text, str) and text.strip():
-                texts.append(text)
+        part_text = getattr(part, "text", None)
+        if isinstance(part_text, str) and part_text.strip():
+            texts.append(part_text.strip())
     return "\n".join(texts).strip()
+
+
+def _vertex_error(exc: Exception) -> str:
+    """Return a compact, gate-visible Vertex error string."""
+    kind = type(exc).__name__
+    message = str(exc).strip().replace("\n", " ")[:200]
+    if not message:
+        return f"GEMINI_VERTEX_ERROR: {kind}"
+    return f"GEMINI_VERTEX_ERROR: {kind}: {message}"
 
 
 def generate_gemini_brief(
@@ -144,103 +168,64 @@ def generate_gemini_brief(
     *,
     api_key: str | None = None,
     model: str | None = None,
-    session: requests.Session | None = None,
+    session: Any | None = None,
 ) -> GeminiBriefResult:
-    """Call Gemini and return a structured :class:`GeminiBriefResult`.
+    """Call Vertex Gemini and return a structured :class:`GeminiBriefResult`.
 
     Never raises. Returns a structured error result on any failure path so the
     HTTP layer can surface the exact state to the client without crashing.
+
+    ``api_key`` and ``session`` are accepted only for backward-compatible test
+    call sites. The live implementation intentionally ignores both because
+    Vertex is authenticated by ADC/runtime identity.
     """
+    del api_key, session
+
     effective_model = (model or get_gemini_model()).strip() or _DEFAULT_MODEL
+    project = get_google_cloud_project()
+    location = get_google_cloud_location()
     grounding: dict[str, object] = {
         "case_id": case_id,
         "source": "validated_case_report",
         "manifest_bound": True,
+        "api": "aiplatform.googleapis.com",
+        "auth": "adc",
+        "project": project,
+        "location": location,
     }
 
-    key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")) or ""
-    key = key.strip()
-    if not key:
+    if genai is None:
         return GeminiBriefResult(
             ok=False,
             provider="gemini",
             model=effective_model,
             grounding=grounding,
-            error="GEMINI_NOT_CONFIGURED",
+            error="GEMINI_VERTEX_NOT_CONFIGURED",
         )
 
     prompt = build_grounded_brief_prompt(case_id, report_markdown, manifest_summary)
-    url = _GEMINI_ENDPOINT.format(model=effective_model)
-    headers = {
-        "x-goog-api-key": key,
-        "Content-Type": "application/json",
-    }
-    body = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [{"text": prompt}],
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 512,
-        },
-    }
-
-    http = session or requests
-    try:
-        response = http.post(url, headers=headers, json=body, timeout=30)
-    except requests.RequestException as exc:
-        _LOGGER.info("gemini brief transport failure for case %s", case_id)
-        return GeminiBriefResult(
-            ok=False,
-            provider="gemini",
-            model=effective_model,
-            grounding=grounding,
-            error=f"GEMINI_TRANSPORT_ERROR: {type(exc).__name__}",
-        )
-
-    if response.status_code >= 400:
-        _LOGGER.info(
-            "gemini brief http %s for case %s",
-            response.status_code,
-            case_id,
-        )
-        detail = ""
-        try:
-            body = response.json()
-            err = body.get("error") if isinstance(body, dict) else None
-            if isinstance(err, dict):
-                status = str(err.get("status") or "")
-                message = str(err.get("message") or "")
-                detail = f"{status}: {message}"[:200]
-        except ValueError:
-            detail = ""
-        return GeminiBriefResult(
-            ok=False,
-            provider="gemini",
-            model=effective_model,
-            grounding=grounding,
-            error=(
-                f"GEMINI_HTTP_{response.status_code} ({detail})"
-                if detail
-                else f"GEMINI_HTTP_{response.status_code}"
-            ),
-        )
 
     try:
-        payload = response.json()
-    except ValueError:
+        client = genai.Client(vertexai=True, project=project, location=location)
+        response = client.models.generate_content(
+            model=effective_model,
+            contents=prompt,
+            config={
+                "temperature": 0.2,
+                "max_output_tokens": 512,
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - boundary must never crash callers.
+        _LOGGER.info("gemini brief vertex failure for case %s", case_id)
         return GeminiBriefResult(
             ok=False,
             provider="gemini",
             model=effective_model,
             grounding=grounding,
-            error="GEMINI_INVALID_JSON",
+            error=_vertex_error(exc),
         )
 
-    brief = _parse_brief(payload)
+    brief = _extract_vertex_text(response)
     if not brief:
         return GeminiBriefResult(
             ok=False,
