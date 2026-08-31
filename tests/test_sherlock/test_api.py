@@ -50,6 +50,26 @@ def test_health_endpoint_returns_ok(client: TestClient) -> None:
     assert body["erie_bound"] is True
 
 
+def test_readiness_endpoint_returns_ship_gate(client: TestClient) -> None:
+    response = client.get("/api/readiness")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True
+    assert body["service"] == "sherlock"
+    assert body["readiness"] == "ready"
+    checks = body["checks"]
+    assert checks["erie_bound"]["ok"] is True
+    assert checks["case_store"]["ok"] is True
+    assert checks["export_config"]["ok"] is True
+    assert checks["export_config"]["mode"] == "judging_demo_free_export"
+    assert checks["routes"]["ok"] is True
+    routes = checks["routes"]["required"]
+    assert routes["/api/cases/{case_id}/evidence"]["ok"] is True
+    assert routes["/api/cases/{case_id}/files"]["ok"] is True
+    assert routes["/api/cases/{case_id}/ask"]["ok"] is True
+    assert routes["/api/cases/{case_id}/exports/files"]["ok"] is True
+
+
 def test_create_case_returns_backend_owned_identity(client: TestClient) -> None:
     body = client.post("/api/cases", json={"name": "Project Reconstruction"}).json()
     assert body["case_id"].startswith("investigation_")
