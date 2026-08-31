@@ -37,6 +37,11 @@ _REPORT_PAYMENT_URL = (
     or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL")
     or ""
 )
+_EXPORT_PAYMENT_REQUIRED = str(
+    os.environ.get("SHERLOCK_EXPORT_PAYMENT_REQUIRED")
+    or os.environ.get("REQUIRE_EXPORT_PAYMENT")
+    or ""
+).strip().lower() in {"1", "true", "yes", "on", "required"}
 _ARCHIVE_EVIDENCE_HEADER = "SHERLOCK extracted archive evidence"
 _CONVERSATION_CONTAINER_NAMES = {
     "conversation.json",
@@ -185,6 +190,14 @@ def _case_files(context: InvestigationContext) -> list[dict[str, Any]]:
 
 
 def _require_paid_export(unlock_header: str) -> None:
+    """Gate folder export only when production payment enforcement is enabled.
+
+    Hackathon/judging mode must be free and directly testable. Payment can be
+    re-enabled later by setting SHERLOCK_EXPORT_PAYMENT_REQUIRED=true with a
+    configured Stripe checkout URL.
+    """
+    if not _EXPORT_PAYMENT_REQUIRED:
+        return
     if not _REPORT_PAYMENT_URL:
         raise HTTPException(
             status_code=402,
@@ -197,10 +210,12 @@ def _require_paid_export(unlock_header: str) -> None:
 def _config_payload() -> dict[str, Any]:
     configured = bool(_REPORT_PAYMENT_URL)
     return {
-        "payment_provider": "stripe" if configured else "",
+        "payment_provider": "stripe" if _EXPORT_PAYMENT_REQUIRED else "",
+        "export_payment_required": _EXPORT_PAYMENT_REQUIRED,
         "export_payment_configured": configured,
-        "stripe_export_checkout_url": _REPORT_PAYMENT_URL,
-        "report_payment_url": _REPORT_PAYMENT_URL,
+        "payment_mode": "stripe" if _EXPORT_PAYMENT_REQUIRED else "judging_demo_free_export",
+        "stripe_export_checkout_url": _REPORT_PAYMENT_URL if _EXPORT_PAYMENT_REQUIRED else "",
+        "report_payment_url": _REPORT_PAYMENT_URL if _EXPORT_PAYMENT_REQUIRED else "",
     }
 
 
@@ -256,6 +271,6 @@ def add_export_routes(
                 name = _zip_name(str(record.get("name") or _display_name(evidence_id, metadata)), used_names)
                 zf.writestr(name, _payload_bytes(evidence, metadata))
         archive = buffer.getvalue()
-        filename = f"{case_id}-selected-files.zip"
+        filename = f"{case_id}-export-folder.zip"
         headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
         return Response(content=archive, media_type="application/zip", headers=headers)
