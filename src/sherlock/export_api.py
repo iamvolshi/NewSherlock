@@ -30,7 +30,13 @@ class FileExportBody(BaseModel):
 
 
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
-_REPORT_PAYMENT_URL = os.environ.get("REPORT_PAYMENT_URL") or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL") or ""
+_REPORT_PAYMENT_URL = (
+    os.environ.get("STRIPE_EXPORT_CHECKOUT_URL")
+    or os.environ.get("SHERLOCK_STRIPE_EXPORT_URL")
+    or os.environ.get("REPORT_PAYMENT_URL")
+    or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL")
+    or ""
+)
 _ARCHIVE_EVIDENCE_HEADER = "SHERLOCK extracted archive evidence"
 _CONVERSATION_CONTAINER_NAMES = {
     "conversation.json",
@@ -188,11 +194,25 @@ def _require_paid_export(unlock_header: str) -> None:
         raise HTTPException(status_code=402, detail="File export requires payment unlock.")
 
 
+def _config_payload() -> dict[str, Any]:
+    configured = bool(_REPORT_PAYMENT_URL)
+    return {
+        "payment_provider": "stripe" if configured else "",
+        "export_payment_configured": configured,
+        "stripe_export_checkout_url": _REPORT_PAYMENT_URL,
+        "report_payment_url": _REPORT_PAYMENT_URL,
+    }
+
+
 def add_export_routes(
     app: Any,
     require_case: Callable[[str], InvestigationContext],
 ) -> None:
     """Register file explorer/export routes on the SHERLOCK API app."""
+
+    @app.get("/api/config")
+    def config() -> dict[str, Any]:
+        return _config_payload()
 
     @app.get("/api/cases/{case_id}/files")
     def list_case_files(case_id: str) -> dict[str, Any]:
