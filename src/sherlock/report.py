@@ -413,7 +413,7 @@ def render_report(report: CaseReport) -> str:
     if report is None:
         raise SherlockValidationError("Cannot render a None case report.")
 
-    lines: list[str] = ["# SHERLOCK Case Report", ""]
+    lines: list[str] = ["# Case Report", ""]
     investigation = report.investigation
     lines.append("## Investigation")
     lines.append(f"- Application: {investigation.application_name} ({investigation.application_id})")
