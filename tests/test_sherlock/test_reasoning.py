@@ -315,3 +315,74 @@ class TestArchiveFallbackSnippets:
         context = _register(context, "The contract was signed on June 4.")
         view = _archive_supported_result(context, "aircraft", limit=10)
         assert view is None
+
+
+class TestGeminiFallbackSnippets:
+    """Regression tests for the Gemini fallback snippet fix (OCME-114/118).
+
+    These tests verify that the `_snippet_body` helper and the
+    `_archive_supported_result` / `_sentence_snippets` interaction does not
+    let wrapper metadata lines consume the snippet budget before the inner
+    passage containing the answer phrase.
+    """
+
+    _HEADER = "SHERLOCK extracted archive evidence"
+
+    @staticmethod
+    def _archive_content(archive_name: str, entry: str, inner: str) -> str:
+        return (
+            f"{'SHERLOCK extracted archive evidence'}\n"
+            "Evidence type: conversation export / uploaded archive text\n"
+            f"Archive: {archive_name}\n"
+            f"Archive entry: {entry}\n\n"
+            f"{inner}"
+        )
+
+    def test_inner_passage_surfaced_not_wrapper(self, context) -> None:
+        """Regression: snippet budget must not be stolen by wrapper lines."""
+        content = self._archive_content(
+            "sherlock-ship-gate-20260831.zip",
+            "evidence/ship-gate-note.txt",
+            "phrase: brass lamp at harbor seven\nrun_id: 20260831t133705z\n",
+        )
+        context = _register(context, content)
+        view = _archive_supported_result(
+            context, "What is the SHERLOCK ship gate phrase?", limit=10
+        )
+        assert view is not None
+        assert view.status == ReasoningStatus.SUCCESS
+        assert view.evidence_ids
+        assert "brass lamp at harbor seven" in view.output.lower()
+
+    def test_inner_passage_surfaced_generic(self, context) -> None:
+        """Generic: different phrase / question, same wrapper-budget issue."""
+        content = self._archive_content(
+            "mission-dossier.zip",
+            "evidence/note.txt",
+            "the mission code is zulu-alpha-bravo\n",
+        )
+        context = _register(context, content)
+        view = _archive_supported_result(
+            context, "What is the SHERLOCK mission code?", limit=10
+        )
+        assert view is not None
+        assert view.status == ReasoningStatus.SUCCESS
+        assert "zulu-alpha-bravo" in view.output.lower()
+
+    def test_snippet_body_strips_wrapper_header(self) -> None:
+        text = (
+            "SHERLOCK extracted archive evidence\n"
+            "Archive: foo.zip\n"
+            "Archive entry: evidence/n.txt\n\n"
+            "inner passage text\n"
+        )
+        assert _snippet_body(text) == "inner passage text\n"
+
+    def test_snippet_body_leaves_plain_text_unchanged(self) -> None:
+        text = "plain evidence text\nsecond line\n"
+        assert _snippet_body(text) == text
+
+    def test_refusal_when_no_archive_evidence(self, context) -> None:
+        context = _register(context, "The contract was signed on June 4.")
+        view = _archive_supported_result(context, "aircraft", limit=10)
+        assert view is None
