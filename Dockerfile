@@ -15,4 +15,4 @@ COPY index.html ./index.html
 EXPOSE 8080
 ENV PORT=8080
 
-CMD ["python", "-m", "sherlock", "serve", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["python", "-m", "sherlock", "serve", "--host", "0.0.0.0", "--port", "8080", "--case-store", "/data/sherlock"]
