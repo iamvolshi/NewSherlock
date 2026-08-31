@@ -206,7 +206,9 @@ def upload_zip(base: str, case_id: str, run_id: str) -> None:
         200,
         "upload",
     )
-    count = payload.get("evidence_count")
+    count = (payload.get("manifest") or {}).get("evidence_count")
+    if count is None:
+        count = payload.get("evidence_count")
     if not isinstance(count, int) or count < 1:
         fail(f"upload did not register evidence: {payload!r}")
     log(f"PASS upload evidence_count={count}")
