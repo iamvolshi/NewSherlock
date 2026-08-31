@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Live SHERLOCK ship gate.
+
+Runs the deployed end-to-end path that matters before calling SHERLOCK ready:
+
+readiness -> create case -> upload ZIP evidence -> manifest -> files ->
+ask with supporting refs -> report -> selected-file export ZIP.
+
+Usage:
+    python tools/sherlock_ship_gate.py --base-url https://sherlock-fire.web.app
+
+Environment fallback:
+    SHERLOCK_BASE_URL=https://sherlock-fire.web.app
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import sys
+import time
+import uuid
+import zipfile
+from dataclasses import dataclass
+from typing import Any
+from urllib import error, parse, request
+
+
+DEFAULT_BASE_URL = "https://sherlock-fire.web.app"
+PHRASE = "brass lamp at harbor seven"
+QUESTION = "What is the SHERLOCK ship gate phrase?"
+
+
+class ShipGateError(RuntimeError):
+    """Raised when the live ship gate fails."""
+
+
+@dataclass(frozen=True)
+class HttpResult:
+    status: int
+    headers: dict[str, str]
+    body: bytes
+
+    def json(self) -> dict[str, Any]:
+        try:
+            value = json.loads(self.body.decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001 - diagnostic surface.
+            raise ShipGateError(
+                f"response was not JSON: {exc}; body={self.body[:500]!r}"
+            ) from None
+        if not isinstance(value, dict):
+            raise ShipGateError(f"response JSON was not an object: {value!r}")
+        return value
+
+    def text(self) -> str:
+        return self.body.decode("utf-8", errors="replace")
+
+
+def log(message: str) -> None:
+    print(message, flush=True)
+
+
+def fail(message: str) -> None:
+    raise ShipGateError(message)
+
+
+def base_url(value: str) -> str:
+    normalized = (value or "").strip().rstrip("/")
+    if not normalized:
+        fail("base URL is required")
+    parsed = parse.urlparse(normalized)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        fail(f"invalid base URL: {value!r}")
+    return normalized
+
+
+def request_http(
+    method: str,
+    base: str,
+    path: str,
+    *,
+    json_body: dict[str, Any] | None = None,
+    data: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: int = 60,
+) -> HttpResult:
+    url = f"{base}{path}"
+    outgoing_headers = dict(headers or {})
+    payload = data
+    if json_body is not None:
+        payload = json.dumps(json_body).encode("utf-8")
+        outgoing_headers.setdefault("Content-Type", "application/json")
+    req = request.Request(
+        url, data=payload, headers=outgoing_headers, method=method.upper()
+    )
+    try:
+        with request.urlopen(req, timeout=timeout) as response:  # noqa: S310
+            return HttpResult(
+                status=int(response.status),
+                headers={key.lower(): value for key, value in response.headers.items()},
+                body=response.read(),
+            )
+    except error.HTTPError as exc:
+        return HttpResult(
+            status=int(exc.code),
+            headers={key.lower(): value for key, value in exc.headers.items()},
+            body=exc.read(),
+        )
+    except error.URLError as exc:
+        fail(f"{method} {path} failed: {exc}")
+
+
+def require_status(result: HttpResult, expected: int, label: str) -> dict[str, Any]:
+    if result.status != expected:
+        detail = result.text()
+        fail(
+            f"{label} returned HTTP {result.status}, expected {expected}. "
+            f"Body: {detail[:1000]}"
+        )
+    return result.json()
+
+
+def multipart_body(
+    field_name: str,
+    filename: str,
+    content: bytes,
+    content_type: str,
+) -> tuple[bytes, str]:
+    boundary = f"----sherlock-ship-gate-{uuid.uuid4().hex}"
+    chunks = [
+        f"--{boundary}\r\n".encode("utf-8"),
+        (
+            f'Content-Disposition: form-data; name="{field_name}"; '
+            f'filename="{filename}"\r\n'
+        ).encode("utf-8"),
+        f"Content-Type: {content_type}\r\n\r\n".encode("utf-8"),
+        content,
+        b"\r\n",
+        f"--{boundary}--\r\n".encode("utf-8"),
+    ]
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+def build_gate_zip(run_id: str) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "evidence/ship-gate-note.txt",
+            "\n".join(
+                [
+                    "SHERLOCK SHIP GATE EVIDENCE",
+                    f"run_id: {run_id}",
+                    f"phrase: {PHRASE}",
+                    "decision_date: 2026-08-31",
+                    "claim: the ship gate phrase must be returned only with supporting evidence refs.",
+                    "",
+                ]
+            ),
+        )
+        zf.writestr(
+            "evidence/context.md",
+            "\n".join(
+                [
+                    "# Ship Gate Context",
+                    "",
+                    "This archive is generated by tools/sherlock_ship_gate.py.",
+                    f"The answer to the question is: {PHRASE}.",
+                    "",
+                ]
+            ),
+        )
+    return buffer.getvalue()
+
+
+def readiness_gate(base: str) -> None:
+    payload = require_status(
+        request_http("GET", base, "/api/readiness", timeout=30), 200, "readiness"
+    )
+    if payload.get("ok") is not True:
+        fail(f"readiness was not ok: {json.dumps(payload, indent=2)[:2000]}")
+    checks = payload.get("checks") or {}
+    for name in ("erie_bound", "case_store", "export_config", "routes"):
+        if not isinstance(checks.get(name), dict) or checks[name].get("ok") is not True:
+            fail(f"readiness check failed: {name}: {json.dumps(checks.get(name), indent=2)}")
+    log("PASS readiness")
+
+
+def create_case(base: str, run_id: str) -> str:
+    payload = require_status(
+        request_http(
+            "POST", base, "/api/cases", json_body={"name": f"SHIP-GATE {run_id}"}
+        ),
+        200,
+        "create case",
+    )
+    case_id = str(payload.get("case_id") or "")
+    if not case_id.startswith("investigation_"):
+        fail(f"create case returned invalid case_id: {payload!r}")
+    log(f"PASS create case {case_id}")
+    return case_id
+
+
+def upload_zip(base: str, case_id: str, run_id: str) -> None:
+    body, content_type = multipart_body(
+        "files",
+        f"sherlock-ship-gate-{run_id}.zip",
+        build_gate_zip(run_id),
+        "application/zip",
+    )
+    payload = require_status(
+        request_http(
+            "POST",
+            base,
+            f"/api/cases/{parse.quote(case_id)}/evidence",
+            data=body,
+            headers={"Content-Type": content_type},
+            timeout=120,
+        ),
+        200,
+        "upload evidence",
+    )
+    count = (payload.get("manifest") or {}).get("evidence_count") or 0
+    if int(count) <= 0:
+        fail(f"upload did not register evidence: {payload!r}")
+    log(f"PASS upload evidence_count={count}")
+
+
+def verify_manifest(base: str, case_id: str) -> None:
+    payload = require_status(
+        request_http("GET", base, f"/api/cases/{parse.quote(case_id)}/manifest"),
+        200,
+        "manifest",
+    )
+    if int(payload.get("evidence_count") or 0) <= 0:
+        fail(f"manifest has no evidence: {payload!r}")
+    if payload.get("integrity") is not True:
+        fail(f"manifest integrity is not true: {payload!r}")
+    entries = payload.get("entries") or []
+    if not any(
+        entry.get("available") and entry.get("registered")
+        for entry in entries
+        if isinstance(entry, dict)
+    ):
+        fail(f"manifest has no available registered evidence entries: {payload!r}")
+    log(f"PASS manifest evidence_count={payload.get('evidence_count')}")
+
+
+def verify_files(base: str, case_id: str) -> list[str]:
+    payload = require_status(
+        request_http("GET", base, f"/api/cases/{parse.quote(case_id)}/files"),
+        200,
+        "files",
+    )
+    files = payload.get("files") or []
+    ids = [
+        str(row.get("evidence_id"))
+        for row in files
+        if isinstance(row, dict)
+        and row.get("evidence_id")
+        and row.get("exportable") is not False
+    ]
+    if not ids:
+        fail(f"file explorer returned no exportable evidence ids: {payload!r}")
+    log(f"PASS files count={len(ids)}")
+    return ids
+
+
+def verify_ask(base: str, case_id: str) -> None:
+    payload = require_status(
+        request_http(
+            "POST",
+            base,
+            f"/api/cases/{parse.quote(case_id)}/ask",
+            json_body={"question": QUESTION},
+            timeout=120,
+        ),
+        200,
+        "ask",
+    )
+    if payload.get("status") != "SUPPORTED":
+        fail(f"ask did not return SUPPORTED: {json.dumps(payload, indent=2)[:2000]}")
+    refs = payload.get("supporting_refs") or []
+    if not refs:
+        fail(f"ask returned SUPPORTED without supporting_refs: {payload!r}")
+    answer = str(payload.get("answer") or "").lower()
+    if PHRASE not in answer:
+        fail(f"ask answer did not contain expected phrase {PHRASE!r}: {payload!r}")
+    log(f"PASS ask refs={len(refs)}")
+
+
+def verify_report(base: str, case_id: str) -> None:
+    payload = require_status(
+        request_http(
+            "POST", base, f"/api/cases/{parse.quote(case_id)}/report", timeout=120
+        ),
+        200,
+        "report",
+    )
+    content = str(payload.get("content") or "")
+    if "# Case Report" not in content:
+        fail(f"report did not contain case report header: {payload!r}")
+    log("PASS report")
+
+
+def verify_export(base: str, case_id: str, evidence_ids: list[str]) -> None:
+    result = request_http(
+        "POST",
+        base,
+        f"/api/cases/{parse.quote(case_id)}/exports/files",
+        json_body={"selected_evidence_ids": evidence_ids[:5]},
+        headers={"X-Sherlock-Export-Unlocked": "paid"},
+        timeout=120,
+    )
+    if result.status != 200:
+        fail(f"export returned HTTP {result.status}. Body: {result.text()[:1000]}")
+    if not result.body.startswith(b"PK"):
+        fail(
+            f"export did not return ZIP bytes. Headers={result.headers!r} "
+            f"Body={result.body[:80]!r}"
+        )
+    try:
+        with zipfile.ZipFile(io.BytesIO(result.body)) as zf:
+            names = zf.namelist()
+    except zipfile.BadZipFile as exc:
+        fail(f"export returned invalid ZIP: {exc}")
+    if not names:
+        fail("export ZIP contained no files")
+    log(f"PASS export files={len(names)}")
+
+
+def run(base: str) -> None:
+    run_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    log(f"SHERLOCK ship gate: {base}")
+    readiness_gate(base)
+    case_id = create_case(base, run_id)
+    upload_zip(base, case_id, run_id)
+    verify_manifest(base, case_id)
+    evidence_ids = verify_files(base, case_id)
+    verify_ask(base, case_id)
+    verify_report(base, case_id)
+    verify_export(base, case_id, evidence_ids)
+    log(f"SHIP GATE PASS case_id={case_id}")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run the live SHERLOCK deployment ship gate.")
+    parser.add_argument(
+        "--base-url",
+        default=os.environ.get("SHERLOCK_BASE_URL", DEFAULT_BASE_URL),
+        help=(
+            "Deployed SHERLOCK base URL. Defaults to SHERLOCK_BASE_URL or "
+            f"{DEFAULT_BASE_URL}."
+        ),
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv or sys.argv[1:])
+    try:
+        run(base_url(args.base_url))
+    except ShipGateError as exc:
+        print(f"SHIP GATE FAIL: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
