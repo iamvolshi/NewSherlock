@@ -1,5 +1,7 @@
 const FOLDER_VERSION = 'export-folder-judging-demo-001';
 
+let renderedExportsRoot = null;
+
 function currentCaseId() {
   return localStorage.getItem('activeCaseId') || '';
 }
@@ -197,10 +199,21 @@ async function exportFolder(event) {
 
 function observeExports() {
   const observer = new MutationObserver(() => {
-    if (document.querySelector('.sherlock-chambers')) renderExportFolder();
+    const root = document.querySelector('.sherlock-chambers');
+    if (!root) {
+      renderedExportsRoot = null;
+      return;
+    }
+    if (root === renderedExportsRoot) return;
+    renderedExportsRoot = root;
+    renderExportFolder();
   });
   observer.observe(document.body, { childList: true, subtree: true });
-  renderExportFolder();
+  const root = document.querySelector('.sherlock-chambers');
+  if (root) {
+    renderedExportsRoot = root;
+    renderExportFolder();
+  }
 }
 
 function boot() {
