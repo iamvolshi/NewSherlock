@@ -1,4 +1,4 @@
-const FOLDER_VERSION = 'export-folder-stripe-001';
+const FOLDER_VERSION = 'export-folder-judging-demo-001';
 
 function currentCaseId() {
   return localStorage.getItem('activeCaseId') || '';
@@ -10,10 +10,6 @@ function selectionKey(caseId = currentCaseId()) {
 
 function pendingKey(caseId = currentCaseId()) {
   return `sherlock_pending_export_folder:${caseId || 'none'}`;
-}
-
-function unlockedKey(caseId = currentCaseId()) {
-  return `sherlock_report_export_unlocked:${caseId || 'none'}`;
 }
 
 function escapeHtml(value) {
@@ -50,31 +46,25 @@ async function caseFiles(caseId) {
   return Array.isArray(payload.files) ? payload.files : [];
 }
 
-async function checkoutUrl() {
-  const globalUrl = window.__SHERLOCK_STRIPE_EXPORT_URL__ || window.__SHERLOCK_REPORT_PAYMENT_URL__ || '';
-  if (globalUrl) return String(globalUrl);
+async function exportConfig() {
   try {
     const response = await fetch('/api/config', { cache: 'no-store' });
-    if (!response.ok) return '';
-    const payload = await response.json();
-    return String(
-      payload.stripe_export_checkout_url ||
-      payload.report_payment_url ||
-      payload.checkout_url ||
-      ''
-    );
+    if (!response.ok) return { export_payment_required: false };
+    return await response.json();
   } catch (error) {
-    return '';
+    return { export_payment_required: false };
   }
 }
 
-function markStripeReturn() {
-  const params = new URLSearchParams(window.location.search || '');
-  const paid = params.get('stripe_export') === 'paid' || params.get('export') === 'paid' || params.get('paid') === '1' || params.get('checkout') === 'success';
-  if (!paid) return;
-  const caseId = currentCaseId();
-  if (!caseId) return;
-  localStorage.setItem(unlockedKey(caseId), 'paid');
+function downloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 async function renderExportFolder() {
@@ -85,7 +75,7 @@ async function renderExportFolder() {
   if (exportButton) exportButton.textContent = 'Export Folder';
 
   const copy = root.querySelector('.sherlock-workspace-view__copy');
-  if (copy) copy.textContent = 'Committed selections become an export folder. Folder export opens Stripe checkout before download.';
+  if (copy) copy.textContent = 'Committed selections become an export folder. For judging/demo, folder export downloads directly.';
 
   const panel = document.getElementById('sherlockCommittedFilesPanel');
   if (!panel) return;
@@ -109,7 +99,7 @@ async function renderExportFolder() {
       <div class="sherlock-file-selection__title">Export Folder</div>
       <div class="sherlock-file-option" style="align-items:flex-start;">
         <span>📁 ${escapeHtml(caseId)}-export-folder</span>
-        <em>${chosen.length} file(s) · ${formatBytes(totalBytes)} · Stripe checkout required</em>
+        <em>${chosen.length} file(s) · ${formatBytes(totalBytes)} · ready to download</em>
       </div>
       ${chosen.map((file, index) => `
         <div class="sherlock-file-option">
@@ -123,7 +113,56 @@ async function renderExportFolder() {
   }
 }
 
-async function openStripeForFolder(event) {
+async function openStripeIfPaymentRequired(config, caseId, selected, panel) {
+  const url = String(
+    config.stripe_export_checkout_url ||
+    config.report_payment_url ||
+    config.checkout_url ||
+    window.__SHERLOCK_STRIPE_EXPORT_URL__ ||
+    window.__SHERLOCK_REPORT_PAYMENT_URL__ ||
+    ''
+  );
+  if (!url) {
+    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">Stripe checkout is not configured. Leave payment disabled for judging/demo export.</span>';
+    return true;
+  }
+
+  localStorage.setItem(pendingKey(caseId), JSON.stringify({
+    version: FOLDER_VERSION,
+    case_id: caseId,
+    selected_evidence_ids: selected,
+    created_at: new Date().toISOString()
+  }));
+
+  if (panel) panel.textContent = 'EXPORTS: Opening Stripe checkout for this export folder…';
+  window.location.assign(url);
+  return true;
+}
+
+async function downloadExportFolder(caseId, selected, panel) {
+  if (panel) panel.textContent = 'EXPORTS: Building export folder ZIP…';
+  const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/exports/files`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Sherlock-Export-Unlocked': 'paid'
+    },
+    body: JSON.stringify({ selected_evidence_ids: selected })
+  });
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const body = await response.json();
+      detail = body.detail || body.error || detail;
+    } catch (error) {}
+    throw new Error(detail);
+  }
+  const blob = await response.blob();
+  downloadBlob(`${caseId}-export-folder.zip`, blob);
+  if (panel) panel.textContent = `EXPORTS: Export folder downloaded with ${selected.length} selected file(s).`;
+}
+
+async function exportFolder(event) {
   const button = event.target && event.target.closest ? event.target.closest('#sherlockExportFilesBtn') : null;
   if (!button) return;
 
@@ -144,21 +183,16 @@ async function openStripeForFolder(event) {
     return;
   }
 
-  const url = await checkoutUrl();
-  if (!url) {
-    if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">Stripe checkout is not configured. Set STRIPE_EXPORT_CHECKOUT_URL on the SHERLOCK backend.</span>';
-    return;
+  try {
+    const config = await exportConfig();
+    if (config.export_payment_required === true) {
+      const opened = await openStripeIfPaymentRequired(config, caseId, selected, panel);
+      if (opened) return;
+    }
+    await downloadExportFolder(caseId, selected, panel);
+  } catch (error) {
+    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">Folder export failed: ${escapeHtml(error.message || error)}</span>`;
   }
-
-  localStorage.setItem(pendingKey(caseId), JSON.stringify({
-    version: FOLDER_VERSION,
-    case_id: caseId,
-    selected_evidence_ids: selected,
-    created_at: new Date().toISOString()
-  }));
-
-  if (panel) panel.textContent = 'EXPORTS: Opening Stripe checkout for this export folder…';
-  window.location.assign(url);
 }
 
 function observeExports() {
@@ -170,8 +204,7 @@ function observeExports() {
 }
 
 function boot() {
-  markStripeReturn();
-  document.addEventListener('click', openStripeForFolder, true);
+  document.addEventListener('click', exportFolder, true);
   observeExports();
 }
 
