@@ -148,6 +148,9 @@ def _is_pronoun_followup(question: str) -> bool:
     }
 
 
+_ARCHIVE_EVIDENCE_HEADER = "SHERLOCK extracted archive evidence"
+
+
 def _evidence_metadata(evidence: Evidence) -> dict[str, Any]:
     metadata = getattr(evidence, "metadata", None)
     return metadata if isinstance(metadata, dict) else {}
@@ -166,10 +169,26 @@ def _archive_evidence_text(evidence: Evidence) -> str:
         source_type == "archive_entry"
         or metadata.get("extracted_from_archive") is True
         or "::" in location
-        or content.startswith("SHERLOCK extracted archive evidence")
+        or content.startswith(_ARCHIVE_EVIDENCE_HEADER)
     ):
         return content
     return ""
+
+
+def _snippet_body(text: str) -> str:
+    """Prefer extracted archive content over the wrapper header for snippets.
+
+    Archive-entry evidence content is stored as a header/metadata block
+    followed by a blank line and the original inner text. The header lines
+    (``Archive:``, ``Archive entry:``, ...) frequently share query terms with
+    the question, so without preferring the inner text they consume the limited
+    per-evidence snippet budget before any answer passage is reached. This
+    helper returns the inner text when an archive header is present and leaves
+    all other content unchanged.
+    """
+    if text.startswith(_ARCHIVE_EVIDENCE_HEADER) and "\n\n" in text:
+        return text.split("\n\n", 1)[1]
+    return text
 
 
 def _flatten_json_strings(value: Any, out: list[str]) -> None:
@@ -361,7 +380,7 @@ def _archive_supported_result(
         if not any(term in terms for term in matched_terms):
             continue
         supporting_ids.append(evidence_id)
-        snippets.extend(_sentence_snippets(text, tuple(matched_terms), max_snippets=2))
+        snippets.extend(_sentence_snippets(_snippet_body(text), tuple(matched_terms), max_snippets=2))
         if len(supporting_ids) >= limit:
             break
     if not supporting_ids:
