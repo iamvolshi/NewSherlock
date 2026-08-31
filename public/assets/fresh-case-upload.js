@@ -1,5 +1,8 @@
 const FRESH_UPLOAD_WINDOW_MS = 8000;
-const CASE_GET_RE = /\/api\/cases\/investigation_[0-9a-fA-F]{16}(?:$|[?#])/;
+// A landing-page upload should not silently append to whatever case was left
+// in localStorage. The active case id can be a backend-generated id, a demo
+// fallback, or a named case; do not special-case only one id shape.
+const CASE_GET_RE = /\/api\/cases\/[^/?#]+(?:$|[?#])/;
 
 let freshUploadUntil = 0;
 let fetchPatched = false;
