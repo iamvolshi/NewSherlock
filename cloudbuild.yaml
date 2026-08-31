@@ -39,6 +39,8 @@ steps:
       - managed
       - --max-instances
       - '1'
+      - --timeout
+      - '300s'
       - --allow-unauthenticated
       - --project
       - $PROJECT_ID
