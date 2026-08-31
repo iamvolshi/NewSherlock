@@ -1,9 +1,9 @@
-"""Focused tests for the grounded Gemini case-brief path (OCME-118).
+"""Focused tests for the grounded Vertex Gemini case-brief path.
 
 These cover exactly four behaviors and nothing more:
 
-1. Gemini not configured returns ``GEMINI_NOT_CONFIGURED`` without crashing.
-2. The configured helper path calls the Gemini client exactly once.
+1. Missing Google Gen AI SDK returns a structured error without crashing.
+2. The configured helper path calls the Vertex client exactly once.
 3. The prompt uses only the supplied report/manifest facts.
 4. The endpoint fails cleanly for an invalid case.
 """
@@ -11,6 +11,7 @@ These cover exactly four behaviors and nothing more:
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,23 +25,37 @@ from sherlock.gemini_brief import (
 )
 
 
-class _FakeResponse:
-    def __init__(self, status_code: int = 200, payload: dict | None = None) -> None:
-        self.status_code = status_code
-        self._payload = payload if payload is not None else {}
-
-    def json(self) -> dict:
-        return self._payload
+class _FakeVertexResponse:
+    def __init__(self, text: str) -> None:
+        self.text = text
 
 
-def _gemini_payload(text: str) -> dict:
-    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+class _FakeModels:
+    def __init__(self, calls: list[dict[str, Any]]) -> None:
+        self._calls = calls
+
+    def generate_content(self, **kwargs: Any) -> _FakeVertexResponse:
+        self._calls.append(kwargs)
+        return _FakeVertexResponse("- bullet one\n- bullet two")
+
+
+class _FakeClient:
+    calls: list[dict[str, Any]] = []
+    client_args: list[dict[str, Any]] = []
+
+    def __init__(self, **kwargs: Any) -> None:
+        self.client_args.append(kwargs)
+        self.models = _FakeModels(self.calls)
+
+
+class _FakeGenAI:
+    Client = _FakeClient
 
 
 def test_not_configured_returns_structured_error_without_crashing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(gemini_brief, "genai", None)
     assert gemini_available() is False
     result = generate_gemini_brief(
         case_id="investigation_0000000000000001",
@@ -49,28 +64,19 @@ def test_not_configured_returns_structured_error_without_crashing(
     )
     assert result.ok is False
     assert result.provider == "gemini"
-    assert result.error == "GEMINI_NOT_CONFIGURED"
+    assert result.error == "GEMINI_VERTEX_NOT_CONFIGURED"
     assert result.brief == ""
 
 
-def test_configured_path_calls_gemini_client_exactly_once(
+def test_configured_path_calls_vertex_client_exactly_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("GEMINI_API_KEY", "test-only-nonsecret-value")
+    _FakeClient.calls = []
+    _FakeClient.client_args = []
+    monkeypatch.setattr(gemini_brief, "genai", _FakeGenAI)
     monkeypatch.setenv("GEMINI_MODEL", "gemini-test-model")
-    calls: list[dict] = []
-
-    def _fake_post(url, headers=None, json=None, timeout=None):  # noqa: A002
-        calls.append(
-            {
-                "url": url,
-                "has_key_header": bool(headers and headers.get("x-goog-api-key")),
-                "prompt": json["contents"][0]["parts"][0]["text"],
-            }
-        )
-        return _FakeResponse(200, _gemini_payload("- bullet one\n- bullet two"))
-
-    monkeypatch.setattr(gemini_brief.requests, "post", _fake_post)
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "sherlock-fire")
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "global")
 
     result = generate_gemini_brief(
         case_id="investigation_0000000000000002",
@@ -78,17 +84,26 @@ def test_configured_path_calls_gemini_client_exactly_once(
         manifest_summary="evidence_count=1 available=1 registered=1",
     )
 
-    assert len(calls) == 1
-    assert "gemini-test-model" in calls[0]["url"]
-    assert calls[0]["has_key_header"] is True
-    assert calls[0]["prompt"].startswith(
+    assert len(_FakeClient.client_args) == 1
+    assert _FakeClient.client_args[0] == {
+        "vertexai": True,
+        "project": "sherlock-fire",
+        "location": "global",
+    }
+    assert len(_FakeClient.calls) == 1
+    assert _FakeClient.calls[0]["model"] == "gemini-test-model"
+    assert _FakeClient.calls[0]["contents"].startswith(
         "You are generating a concise operator brief"
     )
+    assert _FakeClient.calls[0]["config"]["temperature"] == 0.2
+    assert _FakeClient.calls[0]["config"]["max_output_tokens"] == 512
     assert result.ok is True
     assert result.provider == "gemini"
     assert result.model == "gemini-test-model"
     assert "bullet one" in result.brief
     assert result.grounding["manifest_bound"] is True
+    assert result.grounding["api"] == "aiplatform.googleapis.com"
+    assert result.grounding["auth"] == "adc"
 
 
 def test_prompt_uses_supplied_report_and_manifest_facts_only() -> None:
@@ -117,7 +132,7 @@ def client(tmp_path: Path) -> TestClient:
 def test_endpoint_fails_cleanly_for_invalid_case(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(gemini_brief, "genai", None)
     invalid_format = client.post("/api/cases/not-a-case/gemini-brief", json={})
     assert invalid_format.status_code == 400
     missing_case = client.post(
