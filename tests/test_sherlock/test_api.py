@@ -203,6 +203,35 @@ def test_restart_preserves_state(tmp_path: Path) -> None:
         assert manifest["integrity"] is True
 
 
+def test_restart_auto_reopens_persisted_case_for_case_endpoints(tmp_path: Path) -> None:
+    first = create_app(case_store=tmp_path)
+    with TestClient(first) as c1:
+        cid = c1.post("/api/cases", json={"name": "Auto Reopen"}).json()["case_id"]
+        c1.post(
+            f"/api/cases/{cid}/evidence",
+            files={"files": ("note.txt", b"The contract was signed on June 4.", "text/plain")},
+        )
+        c1.post(f"/api/cases/{cid}/save")
+
+    second = create_app(case_store=tmp_path)
+    with TestClient(second) as c2:
+        manifest = c2.get(f"/api/cases/{cid}/manifest")
+        assert manifest.status_code == 200, manifest.text
+        assert manifest.json()["evidence_count"] == 1
+
+        files = c2.get(f"/api/cases/{cid}/files")
+        assert files.status_code == 200, files.text
+        assert files.json()["count"] >= 1
+
+        answer = c2.post(f"/api/cases/{cid}/ask", json={"question": "June 4"})
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["status"] in ("SUPPORTED", "NO_SUPPORT")
+
+        report = c2.post(f"/api/cases/{cid}/report")
+        assert report.status_code == 200, report.text
+        assert "# Case Report" in report.json()["content"]
+
+
 def test_open_missing_evidence_fails_explicitly(tmp_path: Path) -> None:
     lib_a = tmp_path / "a"
     app = create_app(case_store=lib_a)
