@@ -252,14 +252,15 @@ def create_app(
         )
 
     def _route_methods(path: str) -> list[str]:
+        methods: set[str] = set()
         for route in app.routes:
             if getattr(route, "path", "") == path:
-                return sorted(
+                methods.update(
                     method
                     for method in getattr(route, "methods", set())
                     if method not in {"HEAD", "OPTIONS"}
                 )
-        return []
+        return sorted(methods)
 
     def _writable_probe(path: Path) -> tuple[bool, str]:
         try:
