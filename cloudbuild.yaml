@@ -41,6 +41,10 @@ steps:
       - '1'
       - --timeout
       - '300s'
+      - --add-volume
+      - name=sherlock-data,type=cloud-storage,bucket=sherlock-xprize.appspot.com
+      - --add-volume-mount
+      - volume=sherlock-data,mount-path=/data
       - --allow-unauthenticated
       - --project
       - $PROJECT_ID
