@@ -21,6 +21,7 @@ dependencies = [
     "python-multipart",
     "requests",
     "firebase-admin",
+    "google-genai",
 ]
 
 [project.scripts]
@@ -53,6 +54,10 @@ strict = true
 # source remains fully strict.
 [[tool.mypy.overrides]]
 module = "erie.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "google.*"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
