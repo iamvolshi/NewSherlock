@@ -1,15 +1,18 @@
-"""Runtime SHERLOCK stability patches.
+"""Runtime SHERLOCK intake/report patches.
 
-These patches are deliberately conservative. The previous runtime extraction walked
-fragment trees too aggressively and could turn one archive upload into a long,
-request-blocking expansion. Upload must not die just because transcript splitting
-finds a shape it does not understand.
+This module is loaded by Python site initialization inside the Cloud Run image.
+It keeps upload ingestion safe while making conversation export JSON usable:
+archive JSON members named like conversations.json are split into Markdown
+transcripts and registered as first-class case evidence.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import tempfile
 from collections import Counter
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 _CONTENT_KEYS = (
@@ -39,7 +42,7 @@ _CONTAINER_KEYS = (
     "records",
     "results",
 )
-_CANDIDATE_LIST_KEYS = (
+_TOP_LEVEL_CONVERSATION_KEYS = (
     "conversations",
     "chats",
     "threads",
@@ -48,24 +51,6 @@ _CANDIDATE_LIST_KEYS = (
     "records",
     "results",
 )
-_MESSAGE_HINT_KEYS = {
-    "role",
-    "sender",
-    "from",
-    "speaker",
-    "author",
-    "text",
-    "content",
-    "message",
-    "body",
-    "fragments",
-    "fragment",
-    "parts",
-    "inserted_at",
-    "created_at",
-    "create_time",
-    "timestamp",
-}
 _METADATA_KEYS = {
     "id",
     "conversation_id",
@@ -89,6 +74,28 @@ _METADATA_KEYS = {
     "inserted_at",
     "created_at",
     "updated_at",
+    "create_time",
+    "timestamp",
+}
+_MESSAGE_HINT_KEYS = {
+    "role",
+    "sender",
+    "from",
+    "speaker",
+    "author",
+    "type",
+    "model",
+    "text",
+    "content",
+    "message",
+    "body",
+    "value",
+    "fragments",
+    "fragment",
+    "parts",
+    "segments",
+    "inserted_at",
+    "created_at",
     "create_time",
     "timestamp",
 }
@@ -127,19 +134,32 @@ _REPORT_JUNK_TERMS = {
     "user",
 }
 _TERM_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{3,}")
-_MAX_ROWS_PER_TRANSCRIPT = 220
-_MAX_CANDIDATES = 120
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
+_MAX_CANDIDATES = 240
+_MAX_ROWS_PER_TRANSCRIPT = 500
+_MAX_TRANSCRIPT_CHARS = 256 * 1024
+
+
+def _normalize_role(raw: Any) -> str:
+    value = str(raw or "").strip().lower()
+    if value in {"model", "assistant", "bot", "ai"}:
+        return "assistant"
+    if value in {"human", "user", "me"}:
+        return "user"
+    if value in {"system"}:
+        return "system"
+    return str(raw or "message").strip() or "message"
 
 
 def _coerce_text(value: Any, depth: int = 0) -> str:
-    if depth > 8 or value is None:
+    if depth > 12 or value is None:
         return ""
     if isinstance(value, str):
         return value.strip()
     if isinstance(value, (int, float, bool)):
         return str(value)
     if isinstance(value, list):
-        parts = [_coerce_text(item, depth + 1) for item in value[:1200]]
+        parts = [_coerce_text(item, depth + 1) for item in value[:2000]]
         return "\n".join(part for part in parts if part)
     if isinstance(value, dict):
         for key in _CONTENT_KEYS:
@@ -168,14 +188,14 @@ def _message_role(value: Any) -> str:
         return "message"
     author = value.get("author")
     if isinstance(author, dict):
-        role = author.get("role") or author.get("name")
-        if isinstance(role, str) and role.strip():
-            return role.strip()
+        for key in ("role", "name", "type"):
+            role = author.get(key)
+            if isinstance(role, str) and role.strip():
+                return _normalize_role(role)
     for key in ("role", "sender", "from", "speaker", "author", "type", "model"):
         role = value.get(key)
         if isinstance(role, str) and role.strip():
-            normalized = role.strip()
-            return "assistant" if normalized.lower() == "model" else normalized
+            return _normalize_role(role)
     return "message"
 
 
@@ -210,11 +230,18 @@ def _sort_key(value: dict[str, Any], fallback: int) -> tuple[int, str]:
 
 def _looks_like_message(value: dict[str, Any]) -> bool:
     keys = {str(key).lower() for key in value.keys()}
-    return bool(keys.intersection(_MESSAGE_HINT_KEYS)) and bool(_message_content(value))
+    if not keys.intersection(_MESSAGE_HINT_KEYS):
+        return False
+    return bool(_message_content(value))
 
 
-def _collect_rows(node: Any, rows: list[tuple[tuple[int, str], str, str]], counter: list[int], depth: int = 0) -> None:
-    if depth > 10 or len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+def _collect_rows(
+    node: Any,
+    rows: list[tuple[tuple[int, str], str, str]],
+    counter: list[int],
+    depth: int = 0,
+) -> None:
+    if depth > 14 or len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
         return
     if isinstance(node, list):
         for item in node:
@@ -224,12 +251,23 @@ def _collect_rows(node: Any, rows: list[tuple[tuple[int, str], str, str]], count
         return
     if not isinstance(node, dict):
         return
+
     if _looks_like_message(node):
         rows.append((_sort_key(node, counter[0]), _message_role(node), _message_content(node)))
         counter[0] += 1
         if len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
             return
+
+    mapping = node.get("mapping")
+    if isinstance(mapping, dict):
+        for child in mapping.values():
+            _collect_rows(child, rows, counter, depth + 1)
+            if len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+                return
+
     for key in _CONTAINER_KEYS:
+        if key == "mapping":
+            continue
         child = node.get(key)
         if isinstance(child, (dict, list)):
             _collect_rows(child, rows, counter, depth + 1)
@@ -245,18 +283,31 @@ def _dedupe_rows(rows: list[tuple[tuple[int, str], str, str]]) -> list[tuple[str
         clean = str(content or "").strip()
         if not clean:
             continue
-        fingerprint = (str(role or "message").lower(), clean[:800])
+        fingerprint = (str(role or "message").lower(), clean[:1000])
         if fingerprint in seen:
             continue
         seen.add(fingerprint)
-        output.append((str(role or "message").strip() or "message", clean))
+        output.append((_normalize_role(role), clean))
     return output
+
+
+def _fallback_rows(node: Any) -> list[tuple[str, str]]:
+    text = _coerce_text(node)
+    if not text:
+        return []
+    chunks = [chunk.strip() for chunk in re.split(r"\n{2,}", text) if chunk.strip()]
+    if not chunks:
+        chunks = [text]
+    return [("message", chunk) for chunk in chunks[:_MAX_ROWS_PER_TRANSCRIPT]]
 
 
 def _conversation_messages(value: Any) -> list[tuple[str, str]]:
     rows: list[tuple[tuple[int, str], str, str]] = []
     _collect_rows(value, rows, [0])
-    return _dedupe_rows(rows)
+    deduped = _dedupe_rows(rows)
+    if deduped:
+        return deduped
+    return _fallback_rows(value)
 
 
 def _conversation_title(value: Any, fallback: str) -> str:
@@ -271,42 +322,182 @@ def _conversation_title(value: Any, fallback: str) -> str:
     return fallback
 
 
-def _conversation_candidates(value: Any) -> list[dict[str, Any]]:
-    candidates: list[dict[str, Any]] = []
+def _conversation_id(value: Any) -> str:
+    if isinstance(value, dict):
+        for key in ("id", "conversation_id", "uuid", "thread_id"):
+            ident = value.get(key)
+            if isinstance(ident, str) and ident.strip():
+                return ident.strip()[:160]
+    return ""
 
-    def add_candidate(node: Any, fallback: str) -> None:
+
+def _candidate_list_from_dict(value: dict[str, Any]) -> list[Any]:
+    for key in _TOP_LEVEL_CONVERSATION_KEYS:
+        child = value.get(key)
+        if isinstance(child, list) and child:
+            return child
+        if isinstance(child, dict) and child:
+            return list(child.values())
+    return []
+
+
+def _conversation_candidates(value: Any) -> list[Any]:
+    candidates: list[Any] = []
+
+    def add(node: Any, *, require_text: bool = True) -> None:
         if len(candidates) >= _MAX_CANDIDATES:
             return
-        rows = _conversation_messages(node)
-        if len(rows) < 1:
+        if require_text and not _conversation_messages(node):
             return
-        if isinstance(node, dict):
-            candidates.append(node)
-        else:
-            candidates.append({"title": fallback, "messages": [{"role": role, "content": content} for role, content in rows]})
+        candidates.append(node)
 
     if isinstance(value, list):
-        for index, item in enumerate(value[:_MAX_CANDIDATES], start=1):
-            add_candidate(item, f"Conversation {index}")
+        for item in value[:_MAX_CANDIDATES]:
+            add(item)
         if not candidates:
-            add_candidate(value, "Conversation export")
+            add(value)
         return candidates
 
     if isinstance(value, dict):
-        for key in _CANDIDATE_LIST_KEYS:
+        listed = _candidate_list_from_dict(value)
+        if listed:
+            for item in listed[:_MAX_CANDIDATES]:
+                add(item)
+            if candidates:
+                return candidates
+
+        # DeepSeek-style exports sometimes store one conversation tree directly
+        # under children/fragments without a conventional messages array.
+        for key in ("children", "items", "records", "data", "results"):
             child = value.get(key)
+            if isinstance(child, dict):
+                child_values = list(child.values())
+                multi = [item for item in child_values if _conversation_messages(item)]
+                if len(multi) > 1:
+                    for item in multi[:_MAX_CANDIDATES]:
+                        add(item, require_text=False)
+                    return candidates
             if isinstance(child, list):
-                for index, item in enumerate(child[:_MAX_CANDIDATES], start=1):
-                    add_candidate(item, f"Conversation {index}")
-                if candidates:
+                multi = [item for item in child if _conversation_messages(item)]
+                if len(multi) > 1:
+                    for item in multi[:_MAX_CANDIDATES]:
+                        add(item, require_text=False)
                     return candidates
-            elif isinstance(child, dict):
-                for index, item in enumerate(list(child.values())[:_MAX_CANDIDATES], start=1):
-                    add_candidate(item, f"Conversation {index}")
-                if candidates:
-                    return candidates
-        add_candidate(value, _conversation_title(value, "Conversation export"))
+
+        add(value)
     return candidates
+
+
+def _safe_filename(value: str, fallback: str) -> str:
+    name = _SAFE_FILENAME_RE.sub("_", str(value or "").strip()).strip(" ._")
+    name = re.sub(r"_+", "_", name)
+    return (name or fallback)[:96]
+
+
+def _render_transcript(
+    conversation: Any,
+    *,
+    title: str,
+    archive_name: str,
+    member_name: str,
+    index: int,
+) -> str:
+    messages = _conversation_messages(conversation)
+    if not messages:
+        return ""
+    ident = _conversation_id(conversation)
+    lines = [
+        f"# {title}",
+        "",
+        f"Source archive: {archive_name}",
+        f"Source entry: {member_name}",
+        f"Conversation index: {index}",
+    ]
+    if ident:
+        lines.append(f"Conversation id: {ident}")
+    lines.extend(["", "## Transcript", ""])
+    for turn_index, (role, content) in enumerate(messages, start=1):
+        clean_role = _safe_filename(role, "message").lower()
+        lines.append(f"### {turn_index}. {clean_role}")
+        lines.append(content.strip())
+        lines.append("")
+    rendered = "\n".join(lines).strip() + "\n"
+    if len(rendered) > _MAX_TRANSCRIPT_CHARS:
+        rendered = rendered[:_MAX_TRANSCRIPT_CHARS].rstrip() + "\n\n[Transcript truncated by SHERLOCK intake size guard.]\n"
+    return rendered
+
+
+def _register_transcripts(context: Any, text: str, *, archive_name: str, member_name: str) -> Any:
+    try:
+        import sherlock.intake as intake
+        from sherlock.exceptions import DuplicateEvidenceError, SherlockValidationError
+    except Exception:
+        return context
+
+    try:
+        parsed = intake._load_json_payload(text)
+    except Exception:
+        try:
+            parsed = json.loads(str(text or ""))
+        except Exception:
+            parsed = None
+    if parsed is None:
+        return context
+
+    conversations = _conversation_candidates(parsed)
+    if not conversations:
+        return context
+
+    base = PurePosixPath(member_name.replace("\\", "/")).stem or "conversations"
+    seen: set[str] = set()
+    registered = 0
+    for index, conversation in enumerate(conversations[:_MAX_CANDIDATES], start=1):
+        title = _conversation_title(conversation, f"Conversation {index}")
+        transcript = _render_transcript(
+            conversation,
+            title=title,
+            archive_name=archive_name,
+            member_name=member_name,
+            index=index,
+        )
+        if not transcript:
+            continue
+        fingerprint = transcript[:2000]
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        safe_title = _safe_filename(title, f"conversation-{index:04d}")
+        transcript_entry = f"{base}/{index:04d}-{safe_title}.md"
+        temp = tempfile.NamedTemporaryFile(delete=False, suffix=".md", prefix="sherlock_archive_transcript_")
+        try:
+            temp.write(transcript.encode("utf-8"))
+            temp.close()
+            context = intake.register_file(
+                context,
+                temp.name,
+                source_location=f"{archive_name}::{transcript_entry}",
+                metadata={
+                    "source_type": "archive_transcript",
+                    "original_filename": f"{archive_name}::{transcript_entry}",
+                    "location": f"{archive_name}::{transcript_entry}",
+                    "archive_filename": archive_name,
+                    "archive_entry": transcript_entry,
+                    "archive_source_entry": member_name,
+                    "archive_conversation_index": index,
+                    "archive_conversation_title": title,
+                    "extracted_from_archive": True,
+                    "content_encoding": "utf-8",
+                    "media_type": "text/markdown",
+                },
+            )
+            registered += 1
+        except (DuplicateEvidenceError, SherlockValidationError):
+            continue
+        except Exception:
+            continue
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+    return context
 
 
 def _clean_report_term(term: str) -> bool:
@@ -325,23 +516,15 @@ def _patch_intake() -> None:
         return
 
     intake._MAX_ARCHIVE_TRANSCRIPTS = min(getattr(intake, "_MAX_ARCHIVE_TRANSCRIPTS", _MAX_CANDIDATES), _MAX_CANDIDATES)
-    intake._MAX_ARCHIVE_TRANSCRIPT_CHARS = min(getattr(intake, "_MAX_ARCHIVE_TRANSCRIPT_CHARS", 96 * 1024), 96 * 1024)
+    intake._MAX_ARCHIVE_TRANSCRIPT_CHARS = min(getattr(intake, "_MAX_ARCHIVE_TRANSCRIPT_CHARS", _MAX_TRANSCRIPT_CHARS), _MAX_TRANSCRIPT_CHARS)
     intake._as_text = _coerce_text
     intake._message_content = _message_content
     intake._message_role = _message_role
     intake._conversation_messages = _conversation_messages
     intake._conversation_title = _conversation_title
     intake._conversation_candidates = _conversation_candidates
-
-    original_register_transcripts = getattr(intake, "_register_archive_conversation_transcripts", None)
-    if callable(original_register_transcripts):
-        def _safe_register_archive_conversation_transcripts(context: Any, text: str, *, archive_name: str, member_name: str) -> Any:
-            try:
-                return original_register_transcripts(context, text, archive_name=archive_name, member_name=member_name)
-            except Exception:
-                return context
-
-        intake._register_archive_conversation_transcripts = _safe_register_archive_conversation_transcripts
+    intake._render_transcript = _render_transcript
+    intake._register_archive_conversation_transcripts = _register_transcripts
 
 
 def _patch_report() -> None:
