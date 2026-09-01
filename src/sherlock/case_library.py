@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -62,6 +63,7 @@ class CaseLibrary:
         self.dockets_dir = self.root / "dockets"
         self.evidence_dir = self.root / "evidence"
         self.index_path = self.root / _INDEX_NAME
+        self._index_lock = threading.RLock()
         self.cases_dir.mkdir(parents=True, exist_ok=True)
         self.dockets_dir.mkdir(parents=True, exist_ok=True)
         self.evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -123,28 +125,31 @@ class CaseLibrary:
         state: str = "open",
     ) -> None:
         """Record or refresh a case in the index."""
-        records = self._load_index()
-        records[case_id] = {
-            "name": name,
-            "workspace_id": workspace_id,
-            "evidence_count": evidence_count,
-            "state": state,
-        }
-        self._persist_index(records)
+        with self._index_lock:
+            records = self._load_index()
+            records[case_id] = {
+                "name": name,
+                "workspace_id": workspace_id,
+                "evidence_count": evidence_count,
+                "state": state,
+            }
+            self._persist_index(records)
 
     def update(self, case_id: str, **fields: Any) -> None:
         """Update mutable metadata fields for an indexed case."""
-        records = self._load_index()
-        if case_id not in records:
-            raise SherlockValidationError(
-                f"case {case_id!r} is not in the library index."
-            )
-        records[case_id].update(fields)
-        self._persist_index(records)
+        with self._index_lock:
+            records = self._load_index()
+            if case_id not in records:
+                raise SherlockValidationError(
+                    f"case {case_id!r} is not in the library index."
+                )
+            records[case_id].update(fields)
+            self._persist_index(records)
 
     def list_cases(self) -> list[CaseMeta]:
         """Return all indexed cases, sorted by case id."""
-        records = self._load_index()
+        with self._index_lock:
+            records = self._load_index()
         cases: list[CaseMeta] = []
         for case_id in sorted(records):
             record = records[case_id]
@@ -162,7 +167,8 @@ class CaseLibrary:
 
     def get_meta(self, case_id: str) -> CaseMeta | None:
         """Return metadata for a case id, or None if unknown."""
-        records = self._load_index()
+        with self._index_lock:
+            records = self._load_index()
         record = records.get(case_id)
         if record is None:
             return None
