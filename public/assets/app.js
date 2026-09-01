@@ -1029,7 +1029,7 @@ function wire() {
       if (signBtn) signBtn.style.display = signedIn ? 'none' : '';
       if (auth.currentUser) {
         let backendUser = null;
-        try { const r = await fetch('/api/me', { credentials: 'include' }); if (r.ok) backendUser = await r.json(); } catch (e) {}
+        try { const token = await user.getIdToken(); const r = await fetch('/api/me', { credentials: 'include', headers: { Authorization: `Bearer ${token}` } }); if (r.ok) backendUser = await r.json(); } catch (e) {}
         const displayName = (backendUser && (backendUser.name || backendUser.email)) || user.displayName || user.email || '';
         const photoURL = auth.currentUser.photoURL || (backendUser && backendUser.picture) || '';
         if (userMenu) {
