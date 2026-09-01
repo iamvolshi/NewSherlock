@@ -157,22 +157,22 @@ def _evidence_metadata(evidence: Evidence) -> dict[str, Any]:
 
 
 def _archive_evidence_text(evidence: Evidence) -> str:
+    """Return the readable stored text of an evidence object for the fallback.
+
+    Eligible evidence is any already-stored ``Evidence.content`` that is safely
+    readable as text: archive-extracted entries (which keep their wrapper
+    handling downstream) and directly uploaded text files alike. Binary
+    evidence is excluded via ``content_encoding == "base64"``, so no text is
+    ever manufactured from binary content, and no filesystem reads occur here —
+    only text already present in the evidence store is inspected.
+    """
     content = getattr(evidence, "content", "")
     if not isinstance(content, str) or not content.strip():
         return ""
     metadata = _evidence_metadata(evidence)
     if metadata.get("content_encoding") == "base64":
         return ""
-    source_type = str(metadata.get("source_type") or "").lower()
-    location = str(metadata.get("location") or metadata.get("original_filename") or "")
-    if (
-        source_type == "archive_entry"
-        or metadata.get("extracted_from_archive") is True
-        or "::" in location
-        or content.startswith(_ARCHIVE_EVIDENCE_HEADER)
-    ):
-        return content
-    return ""
+    return content
 
 
 def _snippet_body(text: str) -> str:

@@ -386,3 +386,25 @@ class TestGeminiFallbackSnippets:
         context = _register(context, "The contract was signed on June 4.")
         view = _archive_supported_result(context, "aircraft", limit=10)
         assert view is None
+
+
+class TestDirectTextFallback:
+    """Directly uploaded readable text must be eligible for the fallback."""
+
+    def test_direct_text_supports_matching_question(self, context) -> None:
+        context = _register(context, "The harbor lamp was made of copper.")
+        view = _archive_supported_result(
+            context, "What was the harbor lamp made of?", limit=10
+        )
+        assert view is not None
+        assert view.status == ReasoningStatus.SUCCESS
+        assert view.evidence_ids
+        assert "copper" in view.output.lower()
+        assert "harbor lamp was made of copper" in view.output.lower()
+
+    def test_direct_text_unrelated_question_remains_unsupported(
+        self, context
+    ) -> None:
+        context = _register(context, "The harbor lamp was made of copper.")
+        view = _archive_supported_result(context, "aircraft", limit=10)
+        assert view is None
