@@ -17,6 +17,7 @@ window.fetch = async (input, init = {}) => {
   const isApi = url.startsWith('/api/') || url.includes('/api/');
   const isAsk = /\/api\/cases\/[^/?]+\/ask(?:[?#]|$)/.test(url);
   const isCaseCreate = method === 'POST' && /\/api\/cases(?:[?#]|$)/.test(url);
+  const isAuthHandshake = method === 'POST' && /\/api\/auth\/google(?:[?#]|$)/.test(url);
 
   let requestInit = init;
   if (url.endsWith('/api/me') || url.includes('/api/me?')) {
@@ -30,6 +31,14 @@ window.fetch = async (input, init = {}) => {
   }
 
   const response = await nativeFetch(input, requestInit);
+
+  // The Google sign-in flow treats fetch completion as a successful backend
+  // handshake. HTTP failures do not reject fetch by themselves, so surface
+  // them here instead of allowing the UI to continue with an unverified
+  // backend identity.
+  if (isAuthHandshake && !response.ok) {
+    throw await responseError(response);
+  }
 
   // Only the evidence-query endpoint has a deliberate degraded-response path.
   // Other API 5xx responses are failures and must not be mistaken for usable
