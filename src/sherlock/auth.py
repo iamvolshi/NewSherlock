@@ -8,8 +8,9 @@ the derived user record. It does not create or persist sessions.
 ``firebase-admin`` is imported lazily inside ``_verify`` so that importing this
 module (and therefore `sherlock.api`, the test suite, and local dev) does not
 fail when the package is absent — e.g. before the backend image is rebuilt with
-``identitytoolkit.googleapis.com`` enabled. If the dependency is missing the
-endpoints return 503 (auth not configured) instead of crashing at import time.
+``identitytoolkit.googleapis.com`` enabled. If the dependency or Firebase app
+initialization is unavailable the endpoints return 503 (auth not configured)
+instead of misreporting an infrastructure failure as invalid credentials.
 """
 from __future__ import annotations
 
@@ -29,10 +30,15 @@ def _verify(id_token: str) -> dict[str, Any]:
         import firebase_admin  # type: ignore
     except Exception as exc:  # noqa: BLE001 - firebase-admin not installed in dev
         raise RuntimeError("firebase-admin not installed") from exc
+
     try:
         firebase_admin.get_app()
-    except Exception:  # noqa: BLE001
-        firebase_admin.initialize_app()
+    except ValueError:
+        try:
+            firebase_admin.initialize_app()
+        except Exception as exc:  # noqa: BLE001 - runtime auth configuration boundary
+            raise RuntimeError("firebase-admin initialization failed") from exc
+
     from firebase_admin import auth
 
     return cast(dict[str, Any], auth.verify_id_token(id_token))
@@ -47,8 +53,8 @@ def add_auth_routes(app: FastAPI) -> None:
             decoded = _verify(payload.idToken)
         except RuntimeError:
             raise HTTPException(status_code=503, detail="auth not configured")
-        except Exception as exc:  # noqa: BLE001 - invalid/expired token
-            raise HTTPException(status_code=401, detail=str(exc))
+        except Exception:  # noqa: BLE001 - invalid/expired token
+            raise HTTPException(status_code=401, detail="invalid or expired token")
         return JSONResponse(
             {
                 "ok": True,
@@ -71,8 +77,8 @@ def add_auth_routes(app: FastAPI) -> None:
             decoded = _verify(token)
         except RuntimeError:
             raise HTTPException(status_code=503, detail="auth not configured")
-        except Exception as exc:  # noqa: BLE001 - invalid/expired token
-            raise HTTPException(status_code=401, detail=str(exc))
+        except Exception:  # noqa: BLE001 - invalid/expired token
+            raise HTTPException(status_code=401, detail="invalid or expired token")
         return JSONResponse({"ok": True, "user": decoded})
 
     @app.post("/api/auth/logout")
