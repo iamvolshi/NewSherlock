@@ -1,22 +1,52 @@
 import { auth } from "./firebase.js";
 
-// Keep the backend identity lookup aligned with its documented Bearer-token
-// contract. Firebase owns browser auth state; /api/me verifies the current
-// Firebase ID token and does not rely on a server-side session cookie.
+// Keep browser requests aligned with backend contracts without changing the
+// application bundle. Firebase owns browser auth state; /api/me verifies the
+// current Firebase ID token and does not rely on a server-side session cookie.
 const nativeFetch = window.fetch.bind(window);
+
+async function responseError(response) {
+  let body = {};
+  try { body = await response.clone().json(); } catch (e) {}
+  return new Error(body.error || body.detail || `HTTP ${response.status}`);
+}
 
 window.fetch = async (input, init = {}) => {
   const url = typeof input === 'string' ? input : (input && input.url) || '';
-  if (!url.endsWith('/api/me') && !url.includes('/api/me?')) {
-    return nativeFetch(input, init);
+  const method = String(init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const isApi = url.startsWith('/api/') || url.includes('/api/');
+  const isAsk = /\/api\/cases\/[^/?]+\/ask(?:[?#]|$)/.test(url);
+  const isCaseCreate = method === 'POST' && /\/api\/cases(?:[?#]|$)/.test(url);
+
+  let requestInit = init;
+  if (url.endsWith('/api/me') || url.includes('/api/me?')) {
+    const user = auth.currentUser;
+    if (user) {
+      const token = await user.getIdToken();
+      const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+      headers.set('Authorization', `Bearer ${token}`);
+      requestInit = { ...init, headers };
+    }
   }
 
-  const user = auth.currentUser;
-  if (!user) return nativeFetch(input, init);
+  const response = await nativeFetch(input, requestInit);
 
-  const token = await user.getIdToken();
-  const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
-  headers.set('Authorization', `Bearer ${token}`);
+  // Only the evidence-query endpoint has a deliberate degraded-response path.
+  // Other API 5xx responses are failures and must not be mistaken for usable
+  // payloads by app.js (notably case creation).
+  if (isApi && !isAsk && response.status >= 500) {
+    throw await responseError(response);
+  }
 
-  return nativeFetch(input, { ...init, headers });
+  // A successful case-creation response without a backend-issued case id is
+  // not a usable case. Reject it instead of allowing app.js to fabricate one.
+  if (isCaseCreate && response.ok) {
+    let body = {};
+    try { body = await response.clone().json(); } catch (e) {}
+    if (!body.case_id && !body.id) {
+      throw new Error('Case creation returned no case id');
+    }
+  }
+
+  return response;
 };
