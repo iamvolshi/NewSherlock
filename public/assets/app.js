@@ -12,6 +12,8 @@ let boardStarted = false;
 let reportCache = { caseId: '', payload: null };
 let manifestCache = { caseId: '', payload: null };
 let fileCache = { caseId: '', payload: null };
+let timelineGeneration = 0;
+let explorerSelection = new Set();
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -52,14 +54,26 @@ async function api(path, opts = {}) {
     let j = {};
     try { j = await r.json(); } catch (e) {}
     if (!r.ok) {
-      if (r.status >= 500) return { ok: false, degraded: true, ...j };
-      throw new Error(j.error || j.detail || `HTTP ${r.status}`);
+      if (r.status >= 500) {
+        if (isAsk) {
+          circuitBreaker.failures += 1;
+          if (circuitBreaker.failures >= circuitBreaker.threshold) circuitBreaker.trip();
+        }
+        return { ok: false, degraded: true, ...j };
+      }
+      const clientErr = new Error(j.error || j.detail || `HTTP ${r.status}`);
+      clientErr.status = r.status;
+      throw clientErr;
     }
     if (isAsk && circuitBreaker.failures > 0) circuitBreaker.failures = 0;
     return j;
   } catch (e) {
     const aborted = e.name === 'AbortError';
     if (isAsk) {
+      if (!aborted && typeof e.status === 'number' && e.status >= 400 && e.status < 500) {
+        const detail = e.message || `HTTP ${e.status}`;
+        return { ok: false, client_error: true, status: 'NO_SUPPORT', answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: 'client_error' }, error: detail };
+      }
       const detail = aborted ? 'request timed out' : (e.message || String(e));
       circuitBreaker.failures += 1;
       if (circuitBreaker.failures >= circuitBreaker.threshold) circuitBreaker.trip();
@@ -103,7 +117,9 @@ async function ensureCase() {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const j = await api('/api/cases', { method: 'POST', body: JSON.stringify({ name: makeCaseName() }) });
-      setActiveCaseId(j.case_id || j.id || `investigation_${Date.now().toString(16)}`);
+      const createdId = j && (j.case_id || j.id);
+      if (!createdId) throw new Error('Case creation returned no case id');
+      setActiveCaseId(createdId);
       return activeCaseId;
     } catch (e) {
       lastErr = e;
@@ -144,6 +160,7 @@ async function handleFiles(files) {
     caseState.status = 'ready';
     caseState.id = caseId;
     caseState.error = null;
+    stagedFiles = [];
     reportCache = { caseId: '', payload: null };
     manifestCache = { caseId: '', payload: null };
     fileCache = { caseId: '', payload: null };
@@ -165,10 +182,12 @@ async function handleFiles(files) {
 function stageTimeline(rows) {
   const tl = document.getElementById('timeline');
   if (!tl) return;
+  const generation = ++timelineGeneration;
   tl.classList.add('show');
   tl.innerHTML = '';
   rows.forEach((r, i) => {
     setTimeout(() => {
+      if (generation !== timelineGeneration || !document.body.contains(tl)) return;
       const div = document.createElement('div');
       div.className = 'timeline-row fade-in';
       const esc = escapeHtml(r.value);
@@ -206,7 +225,7 @@ const HERO = `
     </div>
     <div class="drop-section" id="file-intake">
       <div id="dropZone" class="drop-card">
-        <div class="drop-inner"><strong>Drop your work here</strong><span>or choose files</span><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
+        <div class="drop-inner"><strong>Drop your work here</strong><button type="button" id="dropZoneTrigger" class="drop-card__trigger" style="background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;">or choose files</button><div class="pills">DOCUMENTS · EMAIL · IMAGES · AUDIO · ARCHIVES</div></div>
         <input id="fileInput" type="file" multiple hidden />
       </div>
       <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
@@ -304,7 +323,7 @@ function investigationModalHTML() {
     { id: 'pocket-watch', label: 'EXPLORER' },
     { id: 'chambers', label: 'EXPORTS' }
   ];
-  const navHTML = nav.map(n => `<div class="investigation-nav__item" data-nav="${n.id}">${n.label}</div>`).join('');
+  const navHTML = nav.map(n => `<button type="button" class="investigation-nav__item" data-nav="${n.id}">${n.label}</button>`).join('');
   return `
 <div class="investigation-modal" id="investigationModal">
   <button id="closeInvestigationModal" class="investigation-modal__close" aria-label="Close">✕</button>
@@ -466,7 +485,7 @@ function closeInvestigationModal() {
   if (modal) modal.style.display = 'none';
   document.body.style.overflow = '';
   if (window.location.hash === '#workspace=ingestion') {
-    history.pushState('', document.title, window.location.pathname + window.location.search);
+    history.replaceState('', document.title, window.location.pathname + window.location.search);
   }
 }
 
@@ -525,6 +544,8 @@ async function runInvestigationSequence() {
   if (!alive()) return;
   agent.insertAdjacentHTML('beforeend', lineHTML('06:00', 'sherlock', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed'));
   agent.scrollTop = agent.scrollHeight;
+  const activeNav = document.querySelector('.investigation-nav__item.active')?.getAttribute('data-nav') || 'mission-control';
+  if (activeNav !== 'mission-control') return;
   ensureChat();
 }
 
@@ -603,10 +624,11 @@ function wireChat() {
 }
 
 async function fetchReport(force = false) {
-  if (!activeCaseId) throw new Error('No active case. Upload evidence first.');
-  if (!force && reportCache.caseId === activeCaseId && reportCache.payload) return reportCache.payload;
-  const payload = await api(`/api/cases/${encodeURIComponent(activeCaseId)}/report`, { method: 'POST', timeoutMs: 20000 });
-  reportCache = { caseId: activeCaseId, payload };
+  const caseId = activeCaseId;
+  if (!caseId) throw new Error('No active case. Upload evidence first.');
+  if (!force && reportCache.caseId === caseId && reportCache.payload) return reportCache.payload;
+  const payload = await api(`/api/cases/${encodeURIComponent(caseId)}/report`, { method: 'POST', timeoutMs: 20000 });
+  reportCache = { caseId, payload };
   return payload;
 }
 
@@ -845,10 +867,7 @@ function renderExplorer() {
 }
 
 function selectedExplorerIds() {
-  return Array.from(document.querySelectorAll('.sherlock-file-option__check'))
-    .filter((check) => check.checked)
-    .map((check) => check.dataset.evidenceId)
-    .filter(Boolean);
+  return Array.from(explorerSelection);
 }
 
 async function buildExplorer(force = false) {
@@ -871,7 +890,8 @@ async function buildExplorer(force = false) {
 function renderFileExplorer(files, types = []) {
   const panel = document.getElementById('sherlockFileSelectionPanel');
   if (!panel) return;
-  const committed = new Set(getCommittedExportSelection());
+  const selection = new Set(getCommittedExportSelection());
+  explorerSelection = selection;
   panel.innerHTML = `
     <div class="sherlock-file-selection__title">File Explorer</div>
     <div class="sherlock-workspace-actions" style="margin:8px 0 12px;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -890,30 +910,42 @@ function renderFileExplorer(files, types = []) {
   const search = document.getElementById('sherlockFileSearch');
   const typeFilter = document.getElementById('sherlockFileTypeFilter');
 
-  function paint() {
+  const matchesFilter = (file) => {
     const q = String(search?.value || '').trim().toLowerCase();
     const type = String(typeFilter?.value || '').trim().toLowerCase();
-    const visible = files.filter((file) => {
-      const haystack = [file.name, file.evidence_id, file.file_type, file.media_type, file.archive, file.archive_entry, file.source_type].join(' ').toLowerCase();
-      return (!q || haystack.includes(q)) && (!type || String(file.file_type || '').toLowerCase() === type);
-    });
+    const haystack = [file.name, file.evidence_id, file.file_type, file.media_type, file.archive, file.archive_entry, file.source_type].join(' ').toLowerCase();
+    return (!q || haystack.includes(q)) && (!type || String(file.file_type || '').toLowerCase() === type);
+  };
+  const visibleIds = () => files.filter(matchesFilter).map((file) => file.evidence_id).filter(Boolean);
+
+  function paint() {
+    const visible = files.filter(matchesFilter);
     if (!rows) return;
     rows.innerHTML = visible.map((file, index) => `
       <label class="sherlock-file-option" data-visible-file="1">
-        <input type="checkbox" class="sherlock-file-option__check" data-evidence-id="${escapeHtml(file.evidence_id)}" ${committed.has(file.evidence_id) ? 'checked' : ''} />
+        <input type="checkbox" class="sherlock-file-option__check" data-evidence-id="${escapeHtml(file.evidence_id)}" ${selection.has(file.evidence_id) ? 'checked' : ''} />
         <span>${String(index + 1).padStart(2, '0')} · ${escapeHtml(file.name || file.evidence_id)}</span>
         <em>${escapeHtml(file.file_type || 'file')} · ${formatBytes(file.size_bytes)} · ${escapeHtml(file.source_type || 'file')}</em>
       </label>
     `).join('') || '<div class="sherlock-file-option">No files match that filter.</div>';
+    rows.querySelectorAll('.sherlock-file-option__check').forEach((check) => {
+      check.addEventListener('change', () => {
+        const id = check.dataset.evidenceId;
+        if (!id) return;
+        if (check.checked) selection.add(id); else selection.delete(id);
+      });
+    });
   }
 
   search?.addEventListener('input', paint);
   typeFilter?.addEventListener('change', paint);
   document.getElementById('sherlockSelectAllVisibleBtn')?.addEventListener('click', () => {
-    document.querySelectorAll('#sherlockFileRows .sherlock-file-option__check').forEach((check) => { check.checked = true; });
+    visibleIds().forEach((id) => selection.add(id));
+    paint();
   });
   document.getElementById('sherlockClearVisibleBtn')?.addEventListener('click', () => {
-    document.querySelectorAll('#sherlockFileRows .sherlock-file-option__check').forEach((check) => { check.checked = false; });
+    visibleIds().forEach((id) => selection.delete(id));
+    paint();
   });
   paint();
 }
@@ -986,8 +1018,9 @@ function wire() {
 
   const dz = document.getElementById('dropZone');
   const fi = document.getElementById('fileInput');
+  const dzTrigger = document.getElementById('dropZoneTrigger');
   if (dz && fi) {
-    dz.addEventListener('click', () => fi.click());
+    if (dzTrigger) dzTrigger.addEventListener('click', () => fi.click());
     dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
     dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
     dz.addEventListener('drop', async e => { e.preventDefault(); dz.classList.remove('dragover'); if (e.dataTransfer.files.length) await handleFiles(e.dataTransfer.files); });
@@ -1049,6 +1082,20 @@ function wire() {
   userMenu?.addEventListener('click', async () => {
     try { await signOut(auth); } catch (e) { console.error(e); }
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+    const previousCaseId = activeCaseId;
+    investigationRun += 1;
+    timelineGeneration += 1;
+    activeCaseId = '';
+    localStorage.removeItem('activeCaseId');
+    caseState = { status: 'idle', id: null, error: null };
+    stagedFiles = [];
+    explorerSelection = new Set();
+    reportCache = { caseId: '', payload: null };
+    manifestCache = { caseId: '', payload: null };
+    fileCache = { caseId: '', payload: null };
+    if (previousCaseId) clearCommittedExportSelection(previousCaseId);
+    updateCaseLabel();
+    if (document.getElementById('investigationModal')?.style.display === 'flex') renderWorkspaceModalState();
     userMenu.innerHTML = '';
   });
 
