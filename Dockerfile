@@ -9,8 +9,11 @@ COPY src/ ./src/
 
 RUN pip install --no-cache-dir --find-links ./.build/wheels -e .
 
-COPY public/ ./public/
-COPY index.html ./index.html
+# Serve the same production frontend used by Firebase Hosting.  The API's
+# default static root is /app, so copy the public build into that root rather
+# than leaving the stale development index/src frontend in charge.
+COPY public/assets/ ./assets/
+COPY public/index.html ./index.html
 
 EXPOSE 8080
 ENV PORT=8080
