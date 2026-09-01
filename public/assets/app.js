@@ -13,6 +13,7 @@ let reportCache = { caseId: '', payload: null };
 let manifestCache = { caseId: '', payload: null };
 let fileCache = { caseId: '', payload: null };
 let timelineGeneration = 0;
+let clientSession = 0;
 let explorerSelection = new Set();
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -102,11 +103,14 @@ function makeCaseName() {
 }
 
 async function ensureCase() {
+  const session = clientSession;
   if (activeCaseId) {
     try {
       await api(`/api/cases/${encodeURIComponent(activeCaseId)}`);
+      if (session !== clientSession) return null;
       return activeCaseId;
     } catch (e) {
+      if (session !== clientSession) return null;
       activeCaseId = '';
       localStorage.removeItem('activeCaseId');
       caseState = { status: 'idle', id: null, error: null };
@@ -117,11 +121,13 @@ async function ensureCase() {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const j = await api('/api/cases', { method: 'POST', body: JSON.stringify({ name: makeCaseName() }) });
+      if (session !== clientSession) return null;
       const createdId = j && (j.case_id || j.id);
       if (!createdId) throw new Error('Case creation returned no case id');
       setActiveCaseId(createdId);
       return activeCaseId;
     } catch (e) {
+      if (session !== clientSession) return null;
       lastErr = e;
     }
   }
@@ -140,6 +146,7 @@ function delay(ms) {
 async function handleFiles(files) {
   const incoming = Array.from(files || []);
   if (!incoming.length) return;
+  const session = clientSession;
 
   for (const f of incoming) stagedFiles.push(f);
   caseState.status = activeCaseId ? 'ready' : 'pending';
@@ -149,6 +156,7 @@ async function handleFiles(files) {
 
   try {
     const caseId = await ensureCase();
+    if (session !== clientSession || !caseId) return;
     const fd = new FormData();
     for (const f of incoming) fd.append('files', f);
     const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence`, { method: 'POST', body: fd });
@@ -157,10 +165,12 @@ async function handleFiles(files) {
       try { body = await response.json(); } catch (e) {}
       throw new Error(body.error || body.detail || `HTTP ${response.status}`);
     }
+    if (session !== clientSession) return;
+    const incomingSet = new Set(incoming);
+    stagedFiles = stagedFiles.filter((f) => !incomingSet.has(f));
     caseState.status = 'ready';
     caseState.id = caseId;
     caseState.error = null;
-    stagedFiles = [];
     reportCache = { caseId: '', payload: null };
     manifestCache = { caseId: '', payload: null };
     fileCache = { caseId: '', payload: null };
@@ -173,6 +183,7 @@ async function handleFiles(files) {
       { label: 'MANIFEST BUILT', value: 'case manifest available' }
     ]);
   } catch (err) {
+    if (session !== clientSession) return;
     caseState.status = 'failed';
     caseState.error = err?.message || 'Case creation failed. Files remain staged locally.';
     renderWorkspaceModalState();
@@ -1083,6 +1094,7 @@ function wire() {
     try { await signOut(auth); } catch (e) { console.error(e); }
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
     const previousCaseId = activeCaseId;
+    clientSession += 1;
     investigationRun += 1;
     timelineGeneration += 1;
     activeCaseId = '';
