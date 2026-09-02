@@ -16,6 +16,7 @@ import pytest
 from erie.api.retrieval import Retriever
 
 from sherlock import (
+    ReasoningUnavailableError,
     SherlockValidationError,
     close_investigation,
     evidence_count,
@@ -152,7 +153,7 @@ class TestStores:
             retriever=_BrokenRetriever(),
             reasoning_engine=context.reasoning_engine,
         )
-        with pytest.raises(SherlockValidationError, match="ERIE retrieval failed"):
+        with pytest.raises(ReasoningUnavailableError, match="ERIE retrieval failed"):
             retrieve(broken, "contract")
 
 

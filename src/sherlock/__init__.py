@@ -86,6 +86,7 @@ from sherlock.evidence import (
 from sherlock.exceptions import (
     DuplicateEvidenceError,
     DuplicateWorkspaceError,
+    ReasoningUnavailableError,
     SherlockError,
     SherlockValidationError,
     UnknownEvidenceError,
@@ -393,6 +394,7 @@ __all__ = [
     # Exceptions
     "SherlockError",
     "SherlockValidationError",
+    "ReasoningUnavailableError",
     "DuplicateWorkspaceError",
     "UnknownWorkspaceError",
     "DuplicateEvidenceError",

@@ -182,8 +182,47 @@ class TestRendering:
             "## Relationships",
             "## Collections",
             "## Investigation Timeline",
+            "## Date Mentions in Evidence",
         ):
             assert section in text
+
+    def test_no_synthetic_specialist_or_temporal_claims(self, context) -> None:
+        """Reports contain no fabricated execution ledger, no TEMPUS frame, and
+        no CHRONOS chronology — none of these are real recorded work."""
+        text = render_report(build_report(_non_trivial(context)))
+        for fabrication in (
+            "Agent Work Ledger",
+            "TEMPUS",
+            "CHRONOS",
+            "WIGGINS",
+            "WATSON",
+            "LESTRADE",
+            "MYCROFT",
+            "temporal marker",
+        ):
+            assert fabrication not in text
+
+    def test_application_history_labeled_as_such(self, context) -> None:
+        text = render_report(build_report(_non_trivial(context)))
+        assert "Application history only" in text
+
+    def test_date_mentions_are_mentions_not_events(self, context) -> None:
+        # Register evidence containing a date-like string. The report may
+        # list it as a mention, but must not promote it to an event or
+        # chronology entry.
+        case = _non_trivial(context)
+        case = register_investigator_evidence(
+            case,
+            content="The renewal was discussed on June 4, 2025.",
+            source_type="test",
+            location="dated note",
+        )
+        report = build_report(case)
+        assert report.date_mentions
+        assert any(m.token == "June 4, 2025" for m in report.date_mentions)
+        text = render_report(report)
+        assert "'June 4, 2025' appears in" in text
+        assert "not an event" in text
 
 
 class TestDurableRestart:

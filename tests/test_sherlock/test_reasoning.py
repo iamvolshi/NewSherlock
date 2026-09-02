@@ -27,11 +27,10 @@ from sherlock import (
     shutdown,
     start,
 )
+from sherlock.exceptions import ReasoningUnavailableError
 from sherlock.reasoning import (
     ReasoningResultView,
     ReasoningStatus,
-    _archive_supported_result,
-    _snippet_body,
     reason,
 )
 
@@ -161,7 +160,7 @@ class TestFailure:
             retriever=context.retriever,
             reasoning_engine=_BrokenEngine(),
         )
-        with pytest.raises(SherlockValidationError, match="ERIE reasoning failed"):
+        with pytest.raises(ReasoningUnavailableError, match="ERIE reasoning failed"):
             reason(broken, "contract")
 
     def test_missing_supporting_evidence_failure(self, context) -> None:
@@ -192,7 +191,7 @@ class TestFailure:
             retriever=context.retriever,
             reasoning_engine=_DetachedEngine(),
         )
-        with pytest.raises(SherlockValidationError, match="not grounded"):
+        with pytest.raises(ReasoningUnavailableError, match="not grounded"):
             reason(broken, "contract")
 
 
@@ -255,156 +254,43 @@ class TestDurableRestart:
         assert "grounded canonical_" in reader_result.stdout
 
 
-class TestArchiveFallbackSnippets:
-    _HEADER = "SHERLOCK extracted archive evidence"
+class TestNoSyntheticReasoning:
+    """Boundary: Sherlock coordinates; ERIE reasons.
 
-    @staticmethod
-    def _archive_content(archive_name: str, entry: str, inner: str) -> str:
-        return (
-            f"{TestArchiveFallbackSnippets._HEADER}\n"
-            "Evidence type: conversation export / uploaded archive text\n"
-            f"Archive: {archive_name}\n"
-            f"Archive entry: {entry}\n\n"
-            f"{inner}"
-        )
-
-    def test_inner_passage_surfaced_not_wrapper(self, context) -> None:
-        content = self._archive_content(
-            "sherlock-ship-gate-20260831.zip",
-            "evidence/ship-gate-note.txt",
-            "phrase: brass lamp at harbor seven\nrun_id: 20260831t133705z\n",
-        )
-        context = _register(context, content)
-        view = _archive_supported_result(
-            context, "What is the SHERLOCK ship gate phrase?", limit=10
-        )
-        assert view is not None
-        assert view.status == ReasoningStatus.SUCCESS
-        assert view.evidence_ids
-        assert "brass lamp at harbor seven" in view.output.lower()
-
-    def test_inner_passage_surfaced_generic(self, context) -> None:
-        content = self._archive_content(
-            "mission-dossier.zip",
-            "evidence/note.txt",
-            "the mission code is zulu-alpha-bravo\n",
-        )
-        context = _register(context, content)
-        view = _archive_supported_result(
-            context, "What is the SHERLOCK mission code?", limit=10
-        )
-        assert view is not None
-        assert view.status == ReasoningStatus.SUCCESS
-        assert view.evidence_ids
-        assert "zulu-alpha-bravo" in view.output.lower()
-
-    def test_snippet_body_strips_wrapper_header(self) -> None:
-        text = (
-            "SHERLOCK extracted archive evidence\n"
-            "Archive: foo.zip\n"
-            "Archive entry: evidence/n.txt\n\n"
-            "inner passage text\n"
-        )
-        assert _snippet_body(text) == "inner passage text\n"
-
-    def test_snippet_body_leaves_plain_text_unchanged(self) -> None:
-        text = "plain evidence text\nsecond line\n"
-        assert _snippet_body(text) == text
-
-    def test_refusal_when_no_archive_evidence(self, context) -> None:
-        context = _register(context, "The contract was signed on June 4.")
-        view = _archive_supported_result(context, "aircraft", limit=10)
-        assert view is None
-
-
-class TestGeminiFallbackSnippets:
-    """Regression tests for the Gemini fallback snippet fix (OCME-114/118).
-
-    These tests verify that the `_snippet_body` helper and the
-    `_archive_supported_result` / `_sentence_snippets` interaction does not
-    let wrapper metadata lines consume the snippet budget before the inner
-    passage containing the answer phrase.
+    Sherlock must never manufacture an answer from raw evidence text. When
+    ERIE retrieval finds no support, the result is an honest NO_SUPPORT with
+    no constructed output, no keyword claims, and no synthesized inference —
+    regardless of how much readable text the evidence store holds.
     """
 
-    _HEADER = "SHERLOCK extracted archive evidence"
-
-    @staticmethod
-    def _archive_content(archive_name: str, entry: str, inner: str) -> str:
-        return (
-            f"{'SHERLOCK extracted archive evidence'}\n"
-            "Evidence type: conversation export / uploaded archive text\n"
-            f"Archive: {archive_name}\n"
-            f"Archive entry: {entry}\n\n"
-            f"{inner}"
-        )
-
-    def test_inner_passage_surfaced_not_wrapper(self, context) -> None:
-        """Regression: snippet budget must not be stolen by wrapper lines."""
-        content = self._archive_content(
-            "sherlock-ship-gate-20260831.zip",
-            "evidence/ship-gate-note.txt",
-            "phrase: brass lamp at harbor seven\nrun_id: 20260831t133705z\n",
-        )
-        context = _register(context, content)
-        view = _archive_supported_result(
-            context, "What is the SHERLOCK ship gate phrase?", limit=10
-        )
-        assert view is not None
-        assert view.status == ReasoningStatus.SUCCESS
-        assert view.evidence_ids
-        assert "brass lamp at harbor seven" in view.output.lower()
-
-    def test_inner_passage_surfaced_generic(self, context) -> None:
-        """Generic: different phrase / question, same wrapper-budget issue."""
-        content = self._archive_content(
-            "mission-dossier.zip",
-            "evidence/note.txt",
-            "the mission code is zulu-alpha-bravo\n",
-        )
-        context = _register(context, content)
-        view = _archive_supported_result(
-            context, "What is the SHERLOCK mission code?", limit=10
-        )
-        assert view is not None
-        assert view.status == ReasoningStatus.SUCCESS
-        assert "zulu-alpha-bravo" in view.output.lower()
-
-    def test_snippet_body_strips_wrapper_header(self) -> None:
-        text = (
+    def test_archive_style_content_gets_no_synthetic_answer(self, context) -> None:
+        content = (
             "SHERLOCK extracted archive evidence\n"
-            "Archive: foo.zip\n"
-            "Archive entry: evidence/n.txt\n\n"
-            "inner passage text\n"
+            "Evidence type: conversation export / uploaded archive text\n"
+            "Archive: mission-dossier.zip\n"
+            "Archive entry: evidence/note.txt\n\n"
+            "the mission code is zulu-alpha-bravo\n"
         )
-        assert _snippet_body(text) == "inner passage text\n"
+        context = _register(context, content)
+        view = reason(context, "What is the SHERLOCK mission code?", limit=10)
+        assert view.status in (ReasoningStatus.SUCCESS, ReasoningStatus.NO_SUPPORT)
+        if view.status == ReasoningStatus.NO_SUPPORT:
+            assert view.output == ""
+            assert view.claims == ()
+            assert "zulu-alpha-bravo" not in view.output
 
-    def test_snippet_body_leaves_plain_text_unchanged(self) -> None:
-        text = "plain evidence text\nsecond line\n"
-        assert _snippet_body(text) == text
-
-    def test_refusal_when_no_archive_evidence(self, context) -> None:
-        context = _register(context, "The contract was signed on June 4.")
-        view = _archive_supported_result(context, "aircraft", limit=10)
-        assert view is None
-
-
-class TestDirectTextFallback:
-    """Directly uploaded readable text must be eligible for the fallback."""
-
-    def test_direct_text_supports_matching_question(self, context) -> None:
+    def test_direct_text_gets_no_synthetic_answer(self, context) -> None:
         context = _register(context, "The harbor lamp was made of copper.")
-        view = _archive_supported_result(
-            context, "What was the harbor lamp made of?", limit=10
-        )
-        assert view is not None
-        assert view.status == ReasoningStatus.SUCCESS
-        assert view.evidence_ids
-        assert "copper" in view.output.lower()
-        assert "harbor lamp was made of copper" in view.output.lower()
+        view = reason(context, "What was the harbor lamp made of?", limit=10)
+        assert view.status in (ReasoningStatus.SUCCESS, ReasoningStatus.NO_SUPPORT)
+        if view.status == ReasoningStatus.NO_SUPPORT:
+            assert view.output == ""
+            assert view.claims == ()
 
-    def test_direct_text_unrelated_question_remains_unsupported(
-        self, context
-    ) -> None:
+    def test_unrelated_text_question_stays_unsupported(self, context) -> None:
         context = _register(context, "The harbor lamp was made of copper.")
-        view = _archive_supported_result(context, "aircraft", limit=10)
-        assert view is None
+        view = reason(context, "aircraft", limit=10)
+        assert view.status == ReasoningStatus.NO_SUPPORT
+        assert view.output == ""
+        assert view.claims == ()
+        assert view.evidence_ids == ()

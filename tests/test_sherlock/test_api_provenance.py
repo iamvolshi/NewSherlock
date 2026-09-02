@@ -84,7 +84,11 @@ class TestExistingFieldsPreserved:
     def test_ask_preserves_existing_fields(self, client: TestClient, case_id: str) -> None:
         body = _supported_body(client, case_id)
         core = {k: v for k, v in body.items() if k != "provenance"}
-        assert set(core) == {"question", "status", "answer", "supporting_refs", "claims"}
+        assert set(core) == {
+            "question", "status", "answer", "supporting_refs", "claims",
+            "service_state",
+        }
+        assert core["service_state"] == "ok"
         assert core["question"] == "contract"
         assert core["status"] == "SUPPORTED"
         assert isinstance(core["supporting_refs"], list)

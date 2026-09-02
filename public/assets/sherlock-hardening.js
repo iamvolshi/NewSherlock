@@ -268,7 +268,7 @@ function ensureExplorerMeter() {
         <span class="sherlock-explorer-meter__percent" data-explorer-percent>0%</span>
       </div>
       <div class="sherlock-explorer-meter__track" aria-hidden="true"><div class="sherlock-explorer-meter__bar" data-explorer-bar></div></div>
-      <div class="sherlock-explorer-meter__detail" data-explorer-detail>CHRONOS/TEMPUS will build automatically.</div>
+      <div class="sherlock-explorer-meter__detail" data-explorer-detail>Case activity and date mentions load automatically.</div>
     `;
     panel.parentNode?.insertBefore(meter, panel);
   }
@@ -337,9 +337,9 @@ async function fetchCaseReport(caseId) {
 function renderChronosContent(content) {
   const panel = document.getElementById('sherlockChronosPanel');
   if (!panel) return;
-  const tempus = markdownSection(content, 'TEMPUS');
-  const chronos = markdownSection(content, 'CHRONOS');
-  panel.textContent = [tempus, chronos].filter(Boolean).join('\n\n') || 'No CHRONOS/TEMPUS section returned.';
+  const activity = markdownSection(content, 'Investigation Timeline');
+  const mentions = markdownSection(content, 'Date Mentions in Evidence');
+  panel.textContent = [activity, mentions].filter(Boolean).join('\n\n') || 'No case activity or date mentions returned.';
 }
 
 function renderFileExplorer(files, types = []) {
@@ -408,8 +408,8 @@ async function loadExplorer(force = false) {
 
   explorerPulseValue = force ? 5 : explorerPulseValue;
   chronosPanel.textContent = force
-    ? 'EXPLORER: Refreshing case files and CHRONOS/TEMPUS…'
-    : 'EXPLORER: Building CHRONOS/TEMPUS automatically…';
+    ? 'EXPLORER: Refreshing case files and case activity…'
+    : 'EXPLORER: Loading case activity…';
   filesPanel.innerHTML = '';
 
   try {
@@ -418,20 +418,20 @@ async function loadExplorer(force = false) {
     if (token !== explorerRunToken) return;
     const files = Array.isArray(filesPayload.files) ? filesPayload.files : [];
     renderFileExplorer(files, filesPayload.types || []);
-    setExplorerMeter('FILES READY', 48, `${files.length} case file(s) indexed. Building CHRONOS/TEMPUS…`);
+    setExplorerMeter('FILES READY', 48, `${files.length} case file(s) registered. Loading case activity…`);
 
-    startExplorerPulse('BUILDING', 'Building CHRONOS/TEMPUS from report service…', 52, 94);
+    startExplorerPulse('BUILDING', 'Loading case activity from the report service…', 52, 94);
     try {
       const reportPayload = await fetchCaseReport(caseId);
       if (token !== explorerRunToken) return;
       renderChronosContent(reportPayload.content || '');
       stopExplorerPulse();
-      setExplorerMeter('READY', 100, `CHRONOS/TEMPUS built. ${files.length} case file(s) ready.`);
+      setExplorerMeter('READY', 100, `Case activity loaded. ${files.length} case file(s) ready.`);
     } catch (reportError) {
       if (token !== explorerRunToken) return;
       stopExplorerPulse();
-      setExplorerMeter('FILES READY', 82, `Files loaded. CHRONOS/TEMPUS failed: ${reportError?.message || reportError}`);
-      chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">CHRONOS/TEMPUS failed, but the file explorer is usable: ${escapeHtml(reportError?.message || reportError)}</span>`;
+      setExplorerMeter('FILES READY', 82, `Files loaded. Case activity failed: ${reportError?.message || reportError}`);
+      chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">Case activity failed, but the file explorer is usable: ${escapeHtml(reportError?.message || reportError)}</span>`;
     }
   } catch (filesError) {
     if (token !== explorerRunToken) return;
@@ -454,7 +454,7 @@ function wireExplorer() {
   buildBtn.style.display = 'none';
   loadBtn.textContent = 'Refresh Files';
   ensureExplorerMeter();
-  setExplorerMeter('QUEUED', 4, 'CHRONOS/TEMPUS build queued.');
+  setExplorerMeter('QUEUED', 4, 'Case activity load queued.');
 
   loadBtn.addEventListener('click', (event) => {
     event.preventDefault();

@@ -17,7 +17,10 @@ from dataclasses import dataclass
 
 from erie.api.retrieval import RetrievalRequest
 
-from sherlock.exceptions import SherlockValidationError
+from sherlock.exceptions import (
+    ReasoningUnavailableError,
+    SherlockValidationError,
+)
 from sherlock.investigation import (
     InvestigationContext,
     evidence_canonical_id,
@@ -59,13 +62,15 @@ def retrieve(
     canonical evidence references that participate in the active investigation's
     Evidence Manifest.
 
-    Raises :class:`SherlockValidationError` for an invalid context or query, an
-    unavailable Retriever, or an ERIE retrieval failure.
+    Raises :class:`SherlockValidationError` for an invalid context or query,
+    and :class:`ReasoningUnavailableError` when the ERIE retrieval service is
+    unavailable or fails — a service state, never an evidence-support
+    statement.
     """
     if context is None:
         raise SherlockValidationError("Cannot retrieve on a None context.")
     if context.retriever is None:
-        raise SherlockValidationError("No ERIE Retriever is available.")
+        raise ReasoningUnavailableError("No ERIE Retriever is available.")
     if not query or not str(query).strip():
         raise SherlockValidationError("A retrieval query is required.")
     if not isinstance(limit, int) or limit < 1:
@@ -75,7 +80,7 @@ def retrieve(
     try:
         result = context.retriever.retrieve(request)
     except Exception as exc:
-        raise SherlockValidationError(
+        raise ReasoningUnavailableError(
             f"ERIE retrieval failed: {exc}"
         ) from None
 

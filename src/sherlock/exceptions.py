@@ -29,3 +29,12 @@ class DuplicateEvidenceError(SherlockError):
 
 class UnknownEvidenceError(SherlockError):
     """Raised when an evidence reference cannot be resolved in the store."""
+
+
+class ReasoningUnavailableError(SherlockError):
+    """Raised when the ERIE reasoning/retrieval service cannot complete.
+
+    This is a service-state failure (backend unavailable, timed out, or the
+    engine violated its contract), never an epistemic statement about the
+    evidence. Callers must not collapse it into a "no support" result.
+    """

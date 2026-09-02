@@ -45,10 +45,18 @@ from sherlock.binding import SherlockBinding, is_running, shutdown, start
 from sherlock.case_library import CaseLibrary
 from sherlock.exceptions import (
     DuplicateEvidenceError,
+    ReasoningUnavailableError,
     SherlockError,
     SherlockValidationError,
 )
 from sherlock.export_api import add_export_routes
+from sherlock.gemini_brief import (
+    GeminiBriefResult,
+    build_manifest_summary,
+    gemini_available,
+    generate_gemini_brief,
+    get_gemini_model,
+)
 from sherlock.intake import register_file
 from sherlock.investigation import (
     InvestigationContext,
@@ -67,13 +75,6 @@ from sherlock.provenance import (
     serialize_docket_provenance,
 )
 from sherlock.reasoning import reason
-from sherlock.gemini_brief import (
-    GeminiBriefResult,
-    build_manifest_summary,
-    generate_gemini_brief,
-    gemini_available,
-    get_gemini_model,
-)
 from sherlock.report import build_report, render_report
 from sherlock.repository import FileSherlockRepository, SherlockRepositoryError
 from sherlock.retrieval import retrieve
@@ -557,9 +558,14 @@ def create_app(
                 view.docketed_answer, view.provenance_error, docket_repository
             )
         status = "SUPPORTED" if view.status.value == "success" else "NO_SUPPORT"
+        # Contract: ``status`` is epistemic only (SUPPORTED/NO_SUPPORT —
+        # whether the case evidence supports an answer), and ``service_state``
+        # tells the client whether the reasoning service completed. A service
+        # failure never wears a NO_SUPPORT label.
         return {
             "question": view.question,
             "status": status,
+            "service_state": "ok",
             "answer": view.output,
             "supporting_refs": list(view.evidence_ids),
             "claims": list(view.claims),
@@ -770,7 +776,7 @@ def create_app(
                 "mode": "vertex_ai_adc",
             },
         }
-        gate_checks = {k: v for k, v in checks.items() if k != "gemini"}
+        gate_checks: dict[str, Any] = {k: v for k, v in checks.items() if k != "gemini"}
         ready = all(check["ok"] for check in gate_checks.values())
         return JSONResponse(
             status_code=200 if ready else 503,
@@ -779,6 +785,21 @@ def create_app(
                 "service": "sherlock",
                 "readiness": "ready" if ready else "degraded",
                 "checks": checks,
+            },
+        )
+
+    @app.exception_handler(ReasoningUnavailableError)
+    async def _reasoning_unavailable(
+        _request: Any, exc: ReasoningUnavailableError
+    ) -> JSONResponse:
+        # Service-state failure: the reasoning service could not complete.
+        # Distinct from any epistemic answer state; never NO_SUPPORT.
+        return JSONResponse(
+            status_code=503,
+            content={
+                "ok": False,
+                "service_state": "unavailable",
+                "error": str(exc),
             },
         )
 

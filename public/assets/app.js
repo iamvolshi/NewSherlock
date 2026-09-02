@@ -28,15 +28,20 @@ const circuitBreaker = {
   isTripped() { return Date.now() < this.trippedUntil; }
 };
 
-const degradedEnvelope = (statusText) => ({
-  service_status: 'degraded',
+// Service failure envelope. Deliberately NOT an epistemic answer: `status`
+// stays null because the evidence was never evaluated — only the service
+// state is reported. The UI must never combine this with "not enough
+// evidence" wording; those are different states.
+const degradedEnvelope = (detail, state = 'unavailable') => ({
+  ok: false,
+  service_state: state,
   question: '',
-  status: 'NO_SUPPORT',
-  answer: 'Service temporarily unavailable.',
+  status: null,
+  answer: '',
   supporting_refs: [],
   claims: [],
-  provenance: { available: false, reason: statusText || 'not_available' },
-  error: statusText
+  provenance: { available: false, reason: 'service_failure' },
+  error: detail
 });
 
 async function api(path, opts = {}) {
@@ -60,7 +65,7 @@ async function api(path, opts = {}) {
           circuitBreaker.failures += 1;
           if (circuitBreaker.failures >= circuitBreaker.threshold) circuitBreaker.trip();
         }
-        return { ok: false, degraded: true, ...j };
+        return { ok: false, service_state: 'unavailable', ...j };
       }
       const clientErr = new Error(j.error || j.detail || `HTTP ${r.status}`);
       clientErr.status = r.status;
@@ -72,13 +77,14 @@ async function api(path, opts = {}) {
     const aborted = e.name === 'AbortError';
     if (isAsk) {
       if (!aborted && typeof e.status === 'number' && e.status >= 400 && e.status < 500) {
+        // A rejected request is a service/client state, never an evidence verdict.
         const detail = e.message || `HTTP ${e.status}`;
-        return { ok: false, client_error: true, status: 'NO_SUPPORT', answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: 'client_error' }, error: detail };
+        return { ok: false, service_state: 'client_error', status: null, answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: 'client_error' }, error: detail };
       }
       const detail = aborted ? 'request timed out' : (e.message || String(e));
       circuitBreaker.failures += 1;
       if (circuitBreaker.failures >= circuitBreaker.threshold) circuitBreaker.trip();
-      return degradedEnvelope(detail);
+      return degradedEnvelope(detail, aborted ? 'timed_out' : 'unavailable');
     }
     throw e;
   } finally {
@@ -106,13 +112,15 @@ async function ensureCase() {
   const session = clientSession;
   if (activeCaseId) {
     try {
-      await api(`/api/cases/${encodeURIComponent(activeCaseId)}`);
+      const snap = await api(`/api/cases/${encodeURIComponent(activeCaseId)}`);
       if (session !== clientSession) return null;
+      if (snap && typeof snap.evidence_count === 'number') caseEvidenceCount = snap.evidence_count;
       return activeCaseId;
     } catch (e) {
       if (session !== clientSession) return null;
       activeCaseId = '';
       localStorage.removeItem('activeCaseId');
+      caseEvidenceCount = 0;
       caseState = { status: 'idle', id: null, error: null };
     }
   }
@@ -125,6 +133,7 @@ async function ensureCase() {
       const createdId = j && (j.case_id || j.id);
       if (!createdId) throw new Error('Case creation returned no case id');
       setActiveCaseId(createdId);
+      caseEvidenceCount = 0;
       return activeCaseId;
     } catch (e) {
       if (session !== clientSession) return null;
@@ -165,7 +174,10 @@ async function handleFiles(files) {
       try { body = await response.json(); } catch (e) {}
       throw new Error(body.error || body.detail || `HTTP ${response.status}`);
     }
+    let uploadResult = {};
+    try { uploadResult = await response.json(); } catch (e) {}
     if (session !== clientSession) return;
+    if (typeof uploadResult?.manifest?.evidence_count === 'number') caseEvidenceCount = uploadResult.manifest.evidence_count;
     const incomingSet = new Set(incoming);
     stagedFiles = stagedFiles.filter((f) => !incomingSet.has(f));
     caseState.status = 'ready';
@@ -240,7 +252,7 @@ const HERO = `
         <input id="fileInput" type="file" multiple hidden />
       </div>
       <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
-      <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
+      <p class="hint"><strong>Upload your files.</strong> SHERLOCK answers only from the evidence you provide.</p>
       <div id="timeline" data-timeline class="timeline"></div>
     </div>
   </div>
@@ -286,10 +298,10 @@ const SYSTEM = `
       <input type="radio" name="stage" id="stage-5"/><label for="stage-5">RECOVER</label>
     </div>
     <div class="rail__panel" data-stage="1"><h4>INGEST</h4><p>SHERLOCK reads the raw material of your work — documents, email, chat, images, audio, and exports.</p><p class="note">The current case starts with evidence you provide.</p></div>
-    <div class="rail__panel" data-stage="2"><h4>INDEX</h4><p>Every artifact is placed and sourced. SHERLOCK records where each piece came from and when.</p><p class="note">If it cannot be traced, it is not claimed.</p></div>
-    <div class="rail__panel" data-stage="3"><h4>RECONSTRUCT</h4><p>The chronology is rebuilt from evidence, not guessed.</p><p class="note">Timeline claims must remain case-bound.</p></div>
-    <div class="rail__panel" data-stage="4"><h4>CONNECT</h4><p>Related evidence is linked across sources.</p><p class="note">Links carry provenance.</p></div>
-    <div class="rail__panel" data-stage="5"><h4>RECOVER</h4><p>The case file is assembled from supported material.</p><p class="note">Recovery means getting the path back.</p></div>
+    <div class="rail__panel" data-stage="2"><h4>INDEX</h4><p>Every artifact is registered and referenceable. Sherlock records where each piece was supplied from.</p><p class="note">Evidence that cannot be referenced is not cited.</p></div>
+    <div class="rail__panel" data-stage="3"><h4>RECONSTRUCT</h4><p>Answers are grounded in the case evidence, not guessed.</p><p class="note">If the evidence does not support an answer, Sherlock says so.</p></div>
+    <div class="rail__panel" data-stage="4"><h4>CONNECT</h4><p>Related evidence can be linked explicitly.</p><p class="note">Each link records what it connects.</p></div>
+    <div class="rail__panel" data-stage="5"><h4>RECOVER</h4><p>The case file is assembled from registered material.</p><p class="note">Recovery means getting the path back.</p></div>
   </div>
 </section>`;
 
@@ -298,34 +310,36 @@ const RECOVERY = `
   <h2 class="section__title display">A recovery, start to finish.</h2>
   <div class="recovery__wrap">
     <div class="recovery__query" id="recoveryQuery"><span class="caret">▍</span></div>
-    <div class="recovery__file"><div class="casefile"><div class="casefile__head">CASE FILE · <span class="casefile__ref">SHK-0479</span></div><div class="casefile__block"><span class="casefile__label">CHRONOLOGY</span><p>Events reconstructed from supplied evidence.</p></div><div class="casefile__block"><span class="casefile__label">SOURCE VERIFICATION</span><p>Claims are linked back to available material.</p></div><div class="casefile__block"><span class="casefile__label">RELATED EVIDENCE</span><p>Connected artifacts show the path back to the work.</p></div></div></div>
+    <div class="recovery__file"><div class="casefile"><div class="casefile__head">CASE FILE · <span class="casefile__ref">SHK-0479</span></div><div class="casefile__block"><span class="casefile__label">CASE HISTORY</span><p>Everything Sherlock did with the case, in order.</p></div><div class="casefile__block"><span class="casefile__label">EVIDENCE GROUNDING</span><p>Answers cite the registered evidence they rely on.</p></div><div class="casefile__block"><span class="casefile__label">RELATED EVIDENCE</span><p>Registered artifacts shown with the evidence they support.</p></div></div></div>
   </div>
 </section>`;
 
 const CAPABILITIES = `
-<section class="section caps" id="capabilities"><h2 class="section__title display">Capabilities</h2><div class="grid"><div class="grid__item"><h4>Reconstruct chronology</h4><p>Order events by evidence.</p></div><div class="grid__item"><h4>Verify sources</h4><p>Trace where each artifact came from.</p></div><div class="grid__item"><h4>Connect evidence</h4><p>Link related pieces across files and conversations.</p></div><div class="grid__item"><h4>Recover context</h4><p>Get the path back to a decision, not just a file.</p></div></div></section>`;
+<section class="section caps" id="capabilities"><h2 class="section__title display">Capabilities</h2><div class="grid"><div class="grid__item"><h4>Ask evidence-bound questions</h4><p>Answers link back to the registered evidence.</p></div><div class="grid__item"><h4>Trace each piece</h4><p>See where each registered artifact was supplied from.</p></div><div class="grid__item"><h4>Inspect case history</h4><p>Review every recorded case operation in order.</p></div><div class="grid__item"><h4>Recover context</h4><p>Get the path back to a decision, not just a file.</p></div></div></section>`;
 
 const ARCHIVE = `
 <section class="section archive" id="archive"><h2 class="section__title display">The archive</h2><p class="section__lead">What counts as evidence:</p><ul class="checklist"><li>Documents — specs, contracts, notes, drafts</li><li>Email — threads, forwards, attachments</li><li>Conversations — chat, calls, meetings</li><li>Images — whiteboards, screenshots, scans</li><li>Audio — recordings and transcripts</li><li>Files — exports, dumps, archives</li></ul></section>`;
 
 const PRINCIPLES = `
-<section class="section principles" id="principles"><h2 class="section__title display">Operating principles</h2><ol class="principles__list"><li><strong>Reconstruct, don't guess.</strong> The timeline is built from evidence.</li><li><strong>Verify, don't assert.</strong> A source that can't be traced isn't claimed.</li><li><strong>Connect, don't isolate.</strong> Evidence means more when it's linked.</li><li><strong>Recover, don't just retrieve.</strong> You get the path back, not a lone file.</li></ol></section>`;
+<section class="section principles" id="principles"><h2 class="section__title display">Operating principles</h2><ol class="principles__list"><li><strong>Reconstruct, don't guess.</strong> Answers are bound to evidence.</li><li><strong>Verify, don't assert.</strong> A source that can't be traced isn't claimed.</li><li><strong>Connect, don't isolate.</strong> Evidence means more when it's linked.</li><li><strong>Recover, don't just retrieve.</strong> You get the path back, not a lone file.</li></ol></section>`;
 
 const FAQ = `
-<section class="section faq" id="faq"><h2 class="section__title display">FAQ</h2><div class="faq__item"><h4>Where does my data go?</h4><p>SHERLOCK works from evidence you provide to the current case.</p></div><div class="faq__item"><h4>What if I only half-remember something?</h4><p>Describe the fragment; SHERLOCK reconstructs only what the evidence can support.</p></div><div class="faq__item"><h4>Is this search?</h4><p>No. Search finds words. SHERLOCK rebuilds context and shows connections.</p></div></section>`;
+<section class="section faq" id="faq"><h2 class="section__title display">FAQ</h2><div class="faq__item"><h4>Where does my data go?</h4><p>SHERLOCK works from evidence you provide to the current case.</p></div><div class="faq__item"><h4>What if I only half-remember something?</h4><p>Describe the fragment; SHERLOCK reconstructs only what the evidence can support.</p></div><div class="faq__item"><h4>Is this search?</h4><p>No. Search finds words. SHERLOCK grounds answers in the evidence and shows what supports them.</p></div></section>`;
 
 const ACCESS = `
-<section class="section access" id="access"><h2 class="section__title display">Start a recovery.</h2><p class="section__lead">Open a case. We'll reach out with your reference.</p><form id="accessForm" class="access__form" novalidate><input type="email" id="accessEmail" class="field" required placeholder="you@work.com" autocomplete="email"/><textarea id="accessRecover" class="field" rows="3" placeholder="What are you trying to find? (optional)"></textarea><button type="submit" class="btn btn--primary">START RECOVERY</button><p id="accessResult" class="access__result" role="status"></p></form></section>`;
+<section class="section access" id="access"><h2 class="section__title display">Start a recovery.</h2><p class="section__lead">Request access. We'll reach out with your reference.</p><form id="accessForm" class="access__form" novalidate><input type="email" id="accessEmail" class="field" required placeholder="you@work.com" autocomplete="email"/><textarea id="accessRecover" class="field" rows="3" placeholder="What are you trying to find? (optional)"></textarea><button type="submit" class="btn btn--primary">REQUEST ACCESS</button><p id="accessResult" class="access__result" role="status"></p></form></section>`;
 
 const FOOTER = `
 <footer class="foot"><div class="foot__row"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId ? `CASE: ${activeCaseId}` : 'CASE: NO ACTIVE CASE'}</span><span class="foot__links"><a href="#system">How it works</a> <a href="#capabilities">Product</a> <a href="#access">Pricing</a> <a href="#faq">FAQ</a></span></div><div class="foot__meta">ARCHEPERSONA // WORKSPACE RECOVERY SYSTEM · Early access · Evidence-bound reconstruction · © ArchePersona</div></footer>`;
 
+// No specialist names here: none of these lines imply execution. They state
+// factual system state that is already true by the time the user reaches this
+// point (evidence was registered during upload; the manifest exists; the
+// reasoning path is wired). Backend proof, not timers, owns the facts.
 const INVESTIGATION_STEPS = [
-  { agent: 'wiggins', label: 'WIGGINS', message: 'Indexing current case evidence' },
-  { agent: 'erie', label: 'ERIE', message: 'Grounding claims to provided evidence' },
-  { agent: 'watson', label: 'WATSON', message: 'Mapping relationships across the current case' },
-  { agent: 'lestrade', label: 'LESTRADE', message: 'Checking support against available evidence' },
-  { agent: 'mycroft', label: 'MYCROFT', message: 'Preparing case-bound reconstruction path' }
+  { message: 'Evidence registered in the case.' },
+  { message: 'Case manifest available.' },
+  { message: 'Reasoning path ready — answers cite the registered evidence only.' }
 ];
 
 function investigationModalHTML() {
@@ -350,7 +364,22 @@ function investigationModalHTML() {
 
 function getTerminal() { return document.getElementById('investigationTerminal'); }
 function getAgentTerminal() { return document.getElementById('investigationAgentTerminal') || getTerminal(); }
-function hasCaseEvidence() { return stagedFiles.length > 0 || !!activeCaseId; }
+
+// Evidence state comes from actual case contents, never from the mere
+// existence of a case id: Google sign-in may create or restore a case with
+// zero evidence in it. An empty case must display as empty.
+let caseEvidenceCount = 0;
+function hasCaseEvidence() { return stagedFiles.length > 0 || caseEvidenceCount > 0; }
+
+async function refreshCaseState() {
+  if (!activeCaseId) { caseEvidenceCount = 0; return; }
+  const session = clientSession;
+  try {
+    const snap = await api(`/api/cases/${encodeURIComponent(activeCaseId)}`);
+    if (session !== clientSession) return;
+    if (snap && typeof snap.evidence_count === 'number') caseEvidenceCount = snap.evidence_count;
+  } catch (e) { /* keep the last known count; the modal renders from it */ }
+}
 
 function lineHTML(stamp, agent, label, message) {
   return `<div class="investigation-modal__line"><span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span></div>`;
@@ -462,16 +491,23 @@ function renderWorkspaceModalState() {
     return;
   }
 
-  const names = stagedFiles.length ? stagedFiles.map(f => escapeHtml(f.name)).join(', ') : 'registered case evidence available';
-  const manifest = caseState.status === 'pending' ? 'pending' : 'case manifest available';
+  const evidenceLine = stagedFiles.length
+    ? `EVIDENCE: ${stagedFiles.length} file(s) staged`
+    : `EVIDENCE: ${caseEvidenceCount} registered in case`;
+  const namesLine = stagedFiles.length
+    ? lineHTML('00:00', 'system', 'SYSTEM', `FILES: ${stagedFiles.map(f => escapeHtml(f.name)).join(', ')}`)
+    : '';
+  const manifest = caseState.status === 'pending'
+    ? 'pending'
+    : (caseEvidenceCount > 0 || stagedFiles.length > 0 ? 'available' : 'empty — no evidence registered yet');
   let caseLine = `CASE: ${escapeHtml(activeCaseId || 'pending')}`;
   if (caseState.status === 'pending') caseLine += ' <span class="investigation-modal__pending">(creating case…)</span>';
   if (caseState.status === 'failed') caseLine += ` <span class="investigation-modal__error">(failed: ${escapeHtml(caseState.error)})</span>`;
 
   agent.innerHTML =
     lineHTML('00:00', 'system', 'SYSTEM', caseLine) +
-    lineHTML('00:00', 'system', 'SYSTEM', `EVIDENCE: ${stagedFiles.length ? stagedFiles.length + ' file(s) staged' : 'registered case evidence available'}`) +
-    lineHTML('00:00', 'system', 'SYSTEM', `FILES: ${names}`) +
+    lineHTML('00:00', 'system', 'SYSTEM', evidenceLine) +
+    namesLine +
     lineHTML('00:00', 'system', 'SYSTEM', `MANIFEST: ${manifest}`) +
     '<button id="startInvestigationFlowBtn" class="btn btn--primary" style="margin-top:12px">Start Investigation</button>';
 
@@ -488,6 +524,12 @@ function openInvestigationModal() {
   modal.style.display = 'flex';
   document.body.style.overflow = 'hidden';
   renderWorkspaceModalState();
+  // Evidence counts come from the case endpoint, not from local guesses.
+  refreshCaseState().then(() => {
+    const stillOpen = document.getElementById('investigationModal')?.style.display === 'flex';
+    const sequenceStarted = !document.getElementById('startInvestigationFlowBtn') && hasCaseEvidence();
+    if (stillOpen && !sequenceStarted) renderWorkspaceModalState();
+  });
 }
 
 function closeInvestigationModal() {
@@ -545,15 +587,13 @@ async function runInvestigationSequence() {
 
   for (let idx = 0; idx < INVESTIGATION_STEPS.length; idx++) {
     if (!alive()) return;
-    const s = INVESTIGATION_STEPS[idx];
-    const stamp = `${String(idx + 1).padStart(2, '0')}:00`;
-    agent.insertAdjacentHTML('beforeend', lineHTML(stamp, s.agent, s.label, s.message));
+    agent.insertAdjacentHTML('beforeend', lineHTML('00:00', 'system', 'SYSTEM', INVESTIGATION_STEPS[idx].message));
     agent.scrollTop = agent.scrollHeight;
-    if (!reduce) await delay(220);
+    if (!reduce) await delay(120);
   }
 
   if (!alive()) return;
-  agent.insertAdjacentHTML('beforeend', lineHTML('06:00', 'sherlock', 'SHERLOCK', 'Investigation ready — ask what you want reconstructed'));
+  agent.insertAdjacentHTML('beforeend', lineHTML('00:00', 'system', 'SYSTEM', 'Investigation ready — ask what you want to find in this case\'s evidence.'));
   agent.scrollTop = agent.scrollHeight;
   const activeNav = document.querySelector('.investigation-nav__item.active')?.getAttribute('data-nav') || 'mission-control';
   if (activeNav !== 'mission-control') return;
@@ -587,25 +627,34 @@ function sendSherlockMessage() {
   api(`/api/cases/${encodeURIComponent(activeCaseId)}/ask`, { method: 'POST', body: JSON.stringify({ question: text }), timeoutMs: 20000 })
     .then(j => {
       if (loading.parentNode) loading.parentNode.removeChild(loading);
+      // Contract: service_state tells whether the reasoning service completed;
+      // status (only meaningful when service_state === 'ok') is the epistemic
+      // verdict — SUPPORTED, or NO_SUPPORT when the case evidence does not
+      // support an answer. The two never collapse into each other.
+      const serviceState = j && typeof j.service_state === 'string' ? j.service_state : 'unknown';
+      const serviceOk = serviceState === 'ok';
       let answer = '';
-      if (j && j.status === 'NO_SUPPORT') {
-        answer = 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.';
-        if (j.answer) answer += ' ' + escapeHtml(j.answer);
-      } else if (j && j.answer) {
-        answer = 'SHERLOCK: ' + escapeHtml(j.answer);
-      } else {
+      if (!serviceOk) {
         answer = 'SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+      } else if (j.status === 'NO_SUPPORT') {
+        answer = 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.';
+      } else if (j.status === 'SUPPORTED' && j.answer) {
+        answer = 'SHERLOCK: ' + j.answer;
+      } else {
+        answer = 'SHERLOCK: The evidence query service returned an unexpected response.';
       }
 
-      const refs = (Array.isArray(j?.supporting_refs) && j.supporting_refs.length) ? j.supporting_refs : null;
-      const prov = j?.provenance;
       const reply = document.createElement('div');
       reply.className = 'sherlock-chat__msg';
       let html = escapeHtml(answer);
-      html += refs
-        ? '<div class="sherlock-chat__refs">Supporting evidence: ' + refs.map(escapeHtml).join(', ') + '</div>'
-        : '<div class="sherlock-chat__refs">Evidence refs: none returned</div>';
-      html += '<div class="sherlock-chat__refs">' + (prov && typeof prov === 'object' && prov.available === false ? 'Provenance: not available' : (prov ? 'Provenance: available' : 'Provenance: not available')) + '</div>';
+      if (serviceOk) {
+        const refs = (Array.isArray(j?.supporting_refs) && j.supporting_refs.length) ? j.supporting_refs : null;
+        const prov = j?.provenance;
+        html += refs
+          ? '<div class="sherlock-chat__refs">Supporting evidence: ' + refs.map(escapeHtml).join(', ') + '</div>'
+          : '<div class="sherlock-chat__refs">Evidence refs: none returned</div>';
+        html += '<div class="sherlock-chat__refs">' + (prov && typeof prov === 'object' && prov.available === false ? 'Provenance: not available' : (prov ? 'Provenance: available' : 'Provenance: not available')) + '</div>';
+      }
       reply.innerHTML = html;
       messages.appendChild(reply);
       messages.scrollTop = messages.scrollHeight;
@@ -863,9 +912,9 @@ function renderExplorer() {
     <section class="sherlock-workspace-view__section sherlock-pocket-watch">
       <div class="sherlock-workspace-view__eyebrow">EXPLORER</div>
       <h2 class="sherlock-workspace-view__title">File Explorer</h2>
-      <p class="sherlock-workspace-view__copy">Search by file name, evidence id, archive entry, or file type. Select files here; commit the selection to Exports before export.</p>
+      <p class="sherlock-workspace-view__copy">Search by file name, evidence id, archive entry, or file type. Select files here; commit the selection to Exports before export. The panel below shows the case's recorded activity and any date-like strings found in evidence — mentions only, not reconstructed events.</p>
       <div class="sherlock-workspace-actions">
-        <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Build Chronos</button>
+        <button type="button" id="sherlockBuildChronosBtn" class="sherlock-report-tools__button">Load Case Activity</button>
         <button type="button" id="sherlockRefreshFilesBtn" class="sherlock-report-tools__button">Load Files</button>
         <button type="button" id="sherlockCommitSelectionBtn" class="sherlock-report-tools__button">Commit Selection</button>
       </div>
@@ -884,13 +933,13 @@ function selectedExplorerIds() {
 async function buildExplorer(force = false) {
   const chronosPanel = document.getElementById('sherlockChronosPanel');
   const filesPanel = document.getElementById('sherlockFileSelectionPanel');
-  if (chronosPanel) chronosPanel.textContent = 'EXPLORER: Loading case files and CHRONOS/TEMPUS…';
+  if (chronosPanel) chronosPanel.textContent = 'EXPLORER: Loading case files and case activity…';
   try {
     const [report, files] = await Promise.all([fetchReport(true), fetchCaseFiles(force)]);
     const content = report.content || '';
-    const tempus = markdownSection(content, 'TEMPUS');
-    const chronos = markdownSection(content, 'CHRONOS');
-    if (chronosPanel) chronosPanel.textContent = [tempus, chronos].filter(Boolean).join('\n\n') || 'No CHRONOS/TEMPUS section returned.';
+    const activity = markdownSection(content, 'Investigation Timeline');
+    const mentions = markdownSection(content, 'Date Mentions in Evidence');
+    if (chronosPanel) chronosPanel.textContent = [activity, mentions].filter(Boolean).join('\n\n') || 'No case activity or date mentions returned.';
     renderFileExplorer(Array.isArray(files.files) ? files.files : [], files.types || []);
   } catch (error) {
     if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">EXPLORER failed: ${escapeHtml(error.message || error)}</span>`;
@@ -1099,6 +1148,7 @@ function wire() {
     timelineGeneration += 1;
     activeCaseId = '';
     localStorage.removeItem('activeCaseId');
+    caseEvidenceCount = 0;
     caseState = { status: 'idle', id: null, error: null };
     stagedFiles = [];
     explorerSelection = new Set();
@@ -1118,13 +1168,13 @@ function wire() {
     const recover = document.getElementById('accessRecover').value.trim();
     const out = document.getElementById('accessResult');
     if (!EMAIL_RE.test(email)) { out.textContent = 'A working email address is required.'; out.classList.add('is-error'); return; }
-    out.textContent = 'Opening case…'; out.classList.remove('is-error');
+      out.textContent = 'Sending request…'; out.classList.remove('is-error');
     try {
       const r = await fetch('/api/access-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, recover }) });
       const j = await r.json();
-      if (r.ok && j.ok) { out.textContent = `Case opened · reference ${j.reference}`; out.classList.remove('is-error'); form.reset(); }
-      else { out.textContent = 'Could not open the case. Try again.'; out.classList.add('is-error'); }
-    } catch (err) { out.textContent = 'Could not open the case. Try again.'; out.classList.add('is-error'); }
+      if (r.ok && j.ok) { out.textContent = `Request received · reference ${j.reference}`; out.classList.remove('is-error'); form.reset(); }
+      else { out.textContent = 'Could not send the request. Try again.'; out.classList.add('is-error'); }
+    } catch (err) { out.textContent = 'Could not send the request. Try again.'; out.classList.add('is-error'); }
   });
 
   const board = document.getElementById('board');

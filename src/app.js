@@ -7,7 +7,9 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 const circuitBreaker = { failures: 0, trippedUntil: 0, threshold: 3, cooldownMs: 30000, trip() { this.failures = 0; this.trippedUntil = Date.now() + this.cooldownMs; }, isTripped() { return Date.now() < this.trippedUntil; } };
-const degradedEnvelope = (statusText) => ({ service_status: 'degraded', question: '', status: 'NO_SUPPORT', answer: 'Service temporarily unavailable.', supporting_refs: [], claims: [], provenance: { available: false, reason: 'not_created' }, error: statusText });
+// Service failure envelope. `status` stays null because no epistemic verdict
+// was reached — never brand a service failure as NO_SUPPORT.
+const degradedEnvelope = (statusText, state = 'unavailable') => ({ ok: false, service_state: state, question: '', status: null, answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: 'service_failure' }, error: statusText });
 
 async function api(path, opts={}) {
   const deadlineMs = opts.timeoutMs !== undefined ? opts.timeoutMs : 10000;
@@ -27,7 +29,7 @@ async function api(path, opts={}) {
     return j;
   } catch(e){
     const aborted = e.name === 'AbortError';
-    if(isAsk){ const detail = aborted ? 'request timed out' : (e.message||String(e)); circuitBreaker.failures+=1; if(circuitBreaker.failures>=circuitBreaker.threshold) circuitBreaker.trip(); return degradedEnvelope(detail); }
+    if(isAsk){ const detail = aborted ? 'request timed out' : (e.message||String(e)); circuitBreaker.failures+=1; if(circuitBreaker.failures>=circuitBreaker.threshold) circuitBreaker.trip(); return degradedEnvelope(detail, aborted ? 'timed_out' : 'unavailable'); }
     throw e;
   } finally { clearTimeout(timer); }
 }
@@ -48,7 +50,9 @@ async function ensureCase(){
   for(let attempt = 0; attempt < 2; attempt++){
     try{
       const j = await api('/api/cases', { method:'POST', body: JSON.stringify({ name: makeCaseName() }) });
-      activeCaseId = j.case_id || j.id || `investigation_${Date.now().toString(16)}`;
+      const createdId = j.case_id || j.id;
+      if (!createdId) throw new Error('Case creation returned no case id'); // never fabricate one
+      activeCaseId = createdId;
       localStorage.setItem('activeCaseId', activeCaseId);
       updateCaseLabel();
       return activeCaseId;
@@ -126,13 +130,16 @@ async function handleFiles(files){
   }
 }
 
+// Decorative hero animation for the concepts the product actually has:
+// registration, tracing where evidence was supplied from, grounded answers,
+// and recovery. No fabricated counts or fake chronology claims.
 const PHASES = [
-  { at: 600,  cls:'ph-ingest',  label:'ARTIFACT FOUND',            stamp:'00:01', line:'<b>artifact found</b> · 6 sources ingested',        run:()=>setNodes(['a','b','c','d','e','f'],'is-flagged') },
-  { at: 2600, cls:'ph-index',   label:'SOURCE VERIFIED',           stamp:'00:03', line:'<b>source verified</b> · origin traced',            run:()=>setNodes(['c'],'is-lit') },
-  { at: 5200, cls:'ph-chrono',  label:'CHRONOLOGY RECONSTRUCTED',  stamp:'00:07', line:'<b>chronology reconstructed</b> · 11 days · 3 sessions', run:()=>setNodes(['a','f'],'is-flagged') },
-  { at: 6800, cls:'ph-context', label:'CONTEXT RECOVERED',         stamp:'00:09', line:'<b>context recovered</b> · decision thread',      run:()=>setNodes(['d'],'is-lit') },
-  { at: 8000, cls:'ph-connect', label:'RELATED EVIDENCE',          stamp:'00:11', line:'<b>related evidence</b> · 6 links across 4 sources', run:()=>{ setNodes(['c','d'],'is-flagged'); setNodes(['c'],'is-lit'); } },
-  { at: 9600, cls:'ph-recover', label:'RECOVERY READY',            stamp:'00:13', line:'<b>recovery ready</b> · case file assembled',       run:()=>setNodes(['a','b','c','d','e','f'],'is-recovered') },
+  { at: 600,  cls:'ph-ingest',  label:'EVIDENCE REGISTERED',   stamp:'00:01', line:'<b>evidence registered</b> · supplied by you',      run:()=>setNodes(['a','b','c','d','e','f'],'is-flagged') },
+  { at: 2600, cls:'ph-index',   label:'SOURCE RECORDED',       stamp:'00:03', line:'<b>source recorded</b> · origin stored',          run:()=>setNodes(['c'],'is-lit') },
+  { at: 5200, cls:'ph-chrono',  label:'CASE HISTORY ORDERED',  stamp:'00:07', line:'<b>case history ordered</b> · operations in sequence', run:()=>setNodes(['a','f'],'is-flagged') },
+  { at: 6800, cls:'ph-context', label:'CONTEXT RECOVERED',     stamp:'00:09', line:'<b>grounded answer</b> · cites the evidence',     run:()=>setNodes(['d'],'is-lit') },
+  { at: 8000, cls:'ph-connect', label:'RELATED EVIDENCE',      stamp:'00:11', line:'<b>linked evidence</b> · explicit relations',     run:()=>{ setNodes(['c','d'],'is-flagged'); setNodes(['c'],'is-lit'); } },
+  { at: 9600, cls:'ph-recover', label:'RECOVERY READY',        stamp:'00:13', line:'<b>recovery ready</b> · case file assembled',     run:()=>setNodes(['a','b','c','d','e','f'],'is-recovered') },
 ];
 const LINKS = [['a','c'],['c','d'],['d','f'],['a','e'],['b','c'],['e','f']];
 let boardStarted = false;
@@ -195,18 +202,19 @@ function startBoard(){
 
 function runRecoveryTyping(){
   const el = document.getElementById('recoveryQuery'); if(!el) return;
-  const txt = 'the conversation where we agreed on the price, the doc from March with the diagram, and the email right after the offsite';
+  const txt = 'the conversation, document, decision, file, or idea you can only half remember';
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = txt; return; }
   let n = 0;
   const t = setInterval(()=>{ n++; el.firstChild ? el.firstChild.textContent = txt.slice(0,n) : el.textContent = txt.slice(0,n); if(n>=txt.length) clearInterval(t); }, 26);
 }
 
+// No specialist names, no invented work. These lines state system facts that
+// are already true by this point: evidence was registered during upload, the
+// manifest exists, and the reasoning path is wired.
 const INVESTIGATION_STEPS = [
-  { agent:'wiggins', label:'WIGGINS',      color:'#E9A35A', message:'Scouring Export.zip — found 247 emails in hidden threads', what:'What it is: gathering evidence from your archive. Whats its for: surfacing every relevant artifact before modeling.' },
-  { agent:'erie',     label:'ERIE',        color:'#6CBF8A', message:'Building deterministic semantic model — grounding Spec v3 to licensing call — pulling text to find decisions', what:'What it is: structuring evidence into a deterministic model. Whats its for: anchoring every claim to grounded evidence.' },
-  { agent:'watson',   label:'WATSON',      color:'#C49A6C', message:'Threading licensing call → Spec v3 — what it\'s for, connecting evidence', what:'What it is: reasoning across the evidence graph. Whats its for: revealing how artifacts relate to each other.' },
-  { agent:'lestrade', label:'LESTRADE',    color:'#8A7DCC', message:'Evaluating confidence — 87% — checking alibis, assessing claims', what:'What it is: assessing confidence and validity. Whats its for: ensuring only well-supported conclusions survive.' },
-  { agent:'mycroft',  label:'MYCROFT',     color:'#A8B8C8', message:'Orchestrating whole board — dependencies mapped — directing attention to licensing chain', what:'What it is: synthesizing the whole board. Whats its for: directing investigative attention to the highest-value path.' },
+  { message:'Evidence registered in the case.' },
+  { message:'Case manifest available.' },
+  { message:'Reasoning path ready — answers cite the registered evidence only.' },
 ];
 
 function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
@@ -246,7 +254,7 @@ return `
       ${navHTML}
     </div>
     <div class="investigation-terminal" id="investigationTerminal">
-      <div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>
+      <div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then press Start Investigation.</span></div>
     </div>
   </div>
 </div>
@@ -324,19 +332,36 @@ function makePopupDraggable(){
   window.addEventListener('touchend',onUp);
 }
 
-function sendSherlockMessage(){
+async function sendSherlockMessage(){
   const input = document.getElementById('sherlockInput');
   const chat = document.getElementById('sherlockChat');
   if(!input||!chat) return;
   const text=input.value.trim(); if(!text) return;
-  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${text}</span>`; chat.appendChild(userLine);
+  const userLine=document.createElement('div'); userLine.className='sherlock-chat__user'; userLine.innerHTML=`<span>${escapeHtml(text)}</span>`; chat.appendChild(userLine);
   input.value='';
-  setTimeout(()=>{
-    const reply=document.createElement('div'); reply.className='sherlock-chat__msg';
-    let resp="Got it — I found 3 related threads. The licensing call from March links to Spec v3 and the thread summary. Want me to open Chambers?";
-    if(text.toLowerCase().includes('yes')) resp="Opening Chambers — Spec v3 → licensing call → thread summary chain ready. Confidence 87%.";
-    reply.textContent='SHERLOCK: '+resp; chat.appendChild(reply); chat.scrollTop=chat.scrollHeight;
-  },600);
+  const reply=document.createElement('div'); reply.className='sherlock-chat__msg';
+  if(!activeCaseId){
+    reply.textContent='SHERLOCK: Add evidence to this case first, then ask me a question.';
+    chat.appendChild(reply); chat.scrollTop=chat.scrollHeight;
+    return;
+  }
+  try{
+    const j = await api(`/api/cases/${encodeURIComponent(activeCaseId)}/ask`, { method:'POST', body: JSON.stringify({ question: text }), timeoutMs: 20000 });
+    // service_state reports completion of the reasoning service; `status` is
+    // the epistemic verdict and is only meaningful when the service completed.
+    if (j && j.service_state && j.service_state !== 'ok') {
+      reply.textContent='SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+    } else if (j && j.status === 'NO_SUPPORT') {
+      reply.textContent='SHERLOCK: I do not have enough evidence in this case to support an answer yet.';
+    } else if (j && j.status === 'SUPPORTED' && j.answer) {
+      reply.textContent='SHERLOCK: ' + j.answer;
+    } else {
+      reply.textContent='SHERLOCK: The evidence query service returned an unexpected response.';
+    }
+  }catch(e){
+    reply.textContent='SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+  }
+  chat.appendChild(reply); chat.scrollTop=chat.scrollHeight;
 }
 
 function wireChat(){
@@ -353,14 +378,14 @@ let caseState = { status: 'idle', id: null, error: null };
 const EMPTY_STATE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Add files first to begin reconstruction.</span></div><div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div><button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
 function hasStagedFiles(){ return Array.isArray(stagedFiles) && stagedFiles.length > 0; }
 
-const TERMINAL_IDLE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then hit Starts Investigation.</span></div>';
+const TERMINAL_IDLE_HTML = '<div class="investigation-modal__line"><span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">Drop files to begin, then press Start Investigation.</span></div>';
 
 function installStartButton(terminal){
   if(!terminal || document.getElementById('startInvestigationFlowBtn')) return;
   const startBtn = document.createElement('button');
   startBtn.id = 'startInvestigationFlowBtn';
   startBtn.className = 'btn btn--primary';
-  startBtn.textContent = 'Starts Investigation';
+  startBtn.textContent = 'Start Investigation';
   startBtn.style.marginTop = '12px';
   terminal.appendChild(startBtn);
   startBtn.addEventListener('click', async ()=>{
@@ -438,92 +463,44 @@ async function runInvestigationSequence(){
 
   // OCME-082: reduced-motion path renders everything instantly and RETURNS, so the
   // staged setTimeout chain never runs (it previously ran in parallel -> duplicate lines + flicker)
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    INVESTIGATION_STEPS.forEach((s, idx)=>{
-      if(!alive()) return;
-      const stampNum = String(idx + 1).padStart(2, '0');
-      const line = document.createElement('div');
-      line.className = 'investigation-modal__line';
-      line.innerHTML = `<span class="investigation-modal__timestamp">${stampNum}:00</span> <span class="agent--${s.agent} investigation-modal__agent-label">${s.label}</span><span class="investigation-modal__message">${s.message}</span>`;
-      terminal.appendChild(line);
-    });
+  const appendState = (message) => {
+    if(!alive()) return;
+    const line = document.createElement('div');
+    line.className = 'investigation-modal__line';
+    line.innerHTML = `<span class="investigation-modal__timestamp">00:00</span> <span class="agent--system investigation-modal__agent-label">SYSTEM</span><span class="investigation-modal__message">${escapeHtml(message)}</span>`;
+    terminal.appendChild(line);
+    terminal.scrollTop = terminal.scrollHeight;
+  };
+
+  const showChat = () => {
     if(!alive()) return;
     const chat = document.createElement('div');
     chat.className = 'sherlock-chat show';
-    chat.innerHTML = `<div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div><div class="sherlock-input-row" id="sherlockInputRow"><input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" /><button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button></div>`;
+    chat.id = 'sherlockChat';
+    chat.innerHTML = `
+      <div class="sherlock-chat__message">SHERLOCK: Investigation ready. Ask what you want to find in this case's evidence.</div>
+      <div class="sherlock-input-row" id="sherlockInputRow">
+        <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
+        <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
+      </div>
+    `;
     terminal.appendChild(chat);
     wireChat();
-    const popup = document.getElementById('investigationPopup');
-    if(popup) popup.classList.remove('hidden');
+    const input=document.getElementById('sherlockInput'); if(input) setTimeout(()=>{ if(alive()) input.focus(); },100);
+  };
+
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    INVESTIGATION_STEPS.forEach((s)=>{ appendState(s.message); });
+    showChat();
     return;
   }
 
-  // OCME-082: fixed counter — previous version captured a stale `cur` outside the interval
-  // so `next >= target` was never true and DOM writes ran at 60ms forever (the flicker).
-  const increment = (id, target) => {
-    const el = document.getElementById(id);
-    if(!el || !alive()) return;
-    let cur = parseInt(el.textContent) || 0;
-    const step = Math.max(1, Math.ceil((target - cur) / 20));
-    const iv = setInterval(()=>{
-      if(!alive()){ clearInterval(iv); return; }
-      cur = Math.min(target, cur + step);
-      el.textContent = `${cur}`;
-      if(cur >= target) clearInterval(iv);
-    }, 60);
-  };
-
   INVESTIGATION_STEPS.forEach((s, idx)=>{
-    setTimeout(async ()=>{
-      if(!alive()) return;
-      const line = document.createElement('div');
-      line.className = 'investigation-modal__line';
-      const stampNum = String(idx + 1).padStart(2, '0');
-      line.innerHTML = `<span class="investigation-modal__timestamp">${stampNum}:00</span> <span class="agent--${s.agent} investigation-modal__agent-label">${s.label}</span><span class="investigation-modal__message">${s.message}</span> <span class="investigation-modal__what" style="display:block;margin-top:4px;color:#a9a49b;font-size:11px;">${s.what}</span>`;
-      terminal.appendChild(line);
-      terminal.scrollTop = terminal.scrollHeight;
-
-      // Live metrics
-      if(s.agent === 'wiggins') increment('metric-docs', 12);
-      if(s.agent === 'wiggins') increment('metric-email', 247);
-      if(s.agent === 'erie') increment('metric-evidence', 1246);
-      if(s.agent === 'erie') increment('metric-entities', 428);
-      if(s.agent === 'watson') increment('metric-relations', 1982);
-      if(s.agent === 'lestrade') increment('metric-claims', 312);
-      if(s.agent === 'lestrade') {
-        const conf = document.getElementById('metric-confidence');
-        if(conf) conf.textContent = '87%';
-      }
-      if(s.agent === 'mycroft') increment('metric-images', 23);
-
-      // Final step: Sherlock chat appears
-      if(idx === INVESTIGATION_STEPS.length - 1){
-        const chat = document.createElement('div');
-        chat.className = 'sherlock-chat';
-        chat.id = 'sherlockChat';
-        chat.innerHTML = `
-          <div class="sherlock-chat__message">SHERLOCK: Found it — you want that thing from March? The licensing call?</div>
-          <div class="sherlock-input-row" id="sherlockInputRow">
-            <input id="sherlockInput" class="sherlock-input" placeholder="Ask SHERLOCK anything... (Enter to send)" autocomplete="off" />
-            <button id="sherlockSendBtn" class="btn btn--primary" style="padding:8px 14px">Send</button>
-          </div>
-        `;
-        terminal.appendChild(chat);
-        setTimeout(()=>{ if(alive()) chat.classList.add('show'); }, 100);
-        wireChat();
-        const input=document.getElementById('sherlockInput'); if(input) setTimeout(()=>{ if(alive()) input.focus(); },100);
-        const popup = document.getElementById('investigationPopup');
-        if(popup && alive()) popup.classList.remove('hidden');
-      }
-    }, idx * 1500);
+    setTimeout(()=>{
+      appendState(s.message);
+      if(idx === INVESTIGATION_STEPS.length - 1) showChat();
+    }, idx * 400);
   });
-
-  // Ensure final timing completes
-  setTimeout(()=>{
-    if(!alive()) return;
-    const popup = document.getElementById('investigationPopup');
-    if(popup) popup.classList.remove('hidden');
-  }, INVESTIGATION_STEPS.length * 1500);
 }
 
 const HERO = `
@@ -546,7 +523,7 @@ const HERO = `
            <input id="fileInput" type="file" multiple hidden />
          </div>
          <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
-         <p class="hint"><strong>Upload your files.</strong> SHERLOCK reconstructs what happened.</p>
+         <p class="hint"><strong>Upload your files.</strong> SHERLOCK answers only from the evidence you provide.</p>
           <div id="timeline" data-timeline class="timeline"></div>
         </div>
       </div>
@@ -560,12 +537,12 @@ const HERO = `
           </div>
         </div>
         <div class="board__cards">
-          <article class="card" id="card-a" style="--x:5%;--y:5%"><span class="card__tag">CONVERSATION</span><h4>The licensing call</h4><p>Three people, one decision.</p></article>
-          <article class="card" id="card-b" style="--x:65%;--y:8%"><span class="card__tag">IMAGE</span><h4>Whiteboard photo</h4><p>Architecture sketch.</p></article>
-          <article class="card" id="card-c" style="--x:5%;--y:40%"><span class="card__tag">DOCUMENT</span><h4>Spec v3</h4><p>The agreed scope.</p></article>
-          <article class="card" id="card-d" style="--x:60%;--y:45%"><span class="card__tag">RESEARCH</span><h4>Thread summary</h4><p>What we learned.</p></article>
-          <article class="card" id="card-e" style="--x:5%;--y:75%"><span class="card__tag">NOTE</span><h4>Half-remembered</h4><p>"That thing from March."</p></article>
-          <article class="card" id="card-f" style="--x:60%;--y:80%"><span class="card__tag">FILE</span><h4>Export.zip</h4><p>Everything, dumped.</p></article>
+          <article class="card" id="card-a" style="--x:5%;--y:5%"><span class="card__tag">CONVERSATION</span><h4>Meeting notes</h4><p>A decision remembered by context.</p></article>
+          <article class="card" id="card-b" style="--x:65%;--y:8%"><span class="card__tag">IMAGE</span><h4>Whiteboard photo</h4><p>A visual artifact from the work trail.</p></article>
+          <article class="card" id="card-c" style="--x:5%;--y:40%"><span class="card__tag">DOCUMENT</span><h4>Planning draft</h4><p>A document connected to the decision.</p></article>
+          <article class="card" id="card-d" style="--x:60%;--y:45%"><span class="card__tag">RESEARCH</span><h4>Thread summary</h4><p>What the archive can support.</p></article>
+          <article class="card" id="card-e" style="--x:5%;--y:75%"><span class="card__tag">NOTE</span><h4>Fragment</h4><p>A partial memory to reconstruct from evidence.</p></article>
+          <article class="card" id="card-f" style="--x:60%;--y:80%"><span class="card__tag">FILE</span><h4>Workspace export</h4><p>Provided material staged for recovery.</p></article>
         </div>
       </div>
     </div>
@@ -605,11 +582,11 @@ const SYSTEM = `
       <input type="radio" name="stage" id="stage-4"/><label for="stage-4">CONNECT</label>
       <input type="radio" name="stage" id="stage-5"/><label for="stage-5">RECOVER</label>
     </div>
-    <div class="rail__panel" data-stage="1"><h4>INGEST</h4><p>SHERLOCK reads the raw material of your work — documents, email, chat, images, audio, and exports.</p><p class="note">No content leaves the archive. Everything is processed in place.</p></div>
-    <div class="rail__panel" data-stage="2"><h4>INDEX</h4><p>Every artifact is placed and sourced. SHERLOCK records where each piece came from and when.</p><p class="note">Source verification is explicit: if it can't be traced, it isn't claimed.</p></div>
-    <div class="rail__panel" data-stage="3"><h4>RECONSTRUCT</h4><p>The chronology is rebuilt — not guessed. SHERLOCK orders events by evidence, not by filename.</p><p class="note">Timeline is derived from artifact timestamps and cross-references.</p></div>
-    <div class="rail__panel" data-stage="4"><h4>CONNECT</h4><p>Related evidence is linked across sources. A decision in a doc connects to the call that made it.</p><p class="note">Links carry provenance: each edge says why it exists.</p></div>
-    <div class="rail__panel" data-stage="5"><h4>RECOVER</h4><p>The case file is assembled: chronology, source verification, and related evidence in one place.</p><p class="note">Recovery, not retrieval — you get the path back, not just a file.</p></div>
+    <div class="rail__panel" data-stage="1"><h4>INGEST</h4><p>SHERLOCK reads the raw material of your work — documents, email, chat, images, audio, and exports.</p><p class="note">The current case starts with evidence you provide.</p></div>
+    <div class="rail__panel" data-stage="2"><h4>INDEX</h4><p>Every artifact is registered and referenceable. Sherlock records where each piece was supplied from.</p><p class="note">Evidence that cannot be referenced is not cited.</p></div>
+    <div class="rail__panel" data-stage="3"><h4>RECONSTRUCT</h4><p>Answers are grounded in the case evidence — not guessed.</p><p class="note">If the evidence does not support an answer, Sherlock says so.</p></div>
+    <div class="rail__panel" data-stage="4"><h4>CONNECT</h4><p>Related evidence can be linked explicitly.</p><p class="note">Each link records what it connects.</p></div>
+    <div class="rail__panel" data-stage="5"><h4>RECOVER</h4><p>The case file is assembled: registered evidence, case activity, claims, and links in one place.</p><p class="note">Recovery, not retrieval — you get the path back, not just a file.</p></div>
   </div>
 </section>`;
 
@@ -621,9 +598,9 @@ const RECOVERY = `
     <div class="recovery__file">
       <div class="casefile">
         <div class="casefile__head">CASE FILE · <span class="casefile__ref">SHK-0479</span></div>
-        <div class="casefile__block"><span class="casefile__label">CHRONOLOGY</span><p>11 days · 3 sessions reconstructed from conversation, doc, and export.</p></div>
-        <div class="casefile__block"><span class="casefile__label">SOURCE VERIFICATION</span><p>Spec v3 traced to the licensing call; whiteboard photo linked to the architecture thread.</p></div>
-        <div class="casefile__block"><span class="casefile__label">RELATED EVIDENCE</span><p>6 links across 4 sources — the decision, the diagram, the follow-up email.</p></div>
+        <div class="casefile__block"><span class="casefile__label">CASE HISTORY</span><p>Everything Sherlock did with the case, in order.</p></div>
+        <div class="casefile__block"><span class="casefile__label">EVIDENCE GROUNDING</span><p>Answers cite the registered evidence they rely on.</p></div>
+        <div class="casefile__block"><span class="casefile__label">RELATED EVIDENCE</span><p>Registered artifacts shown with the evidence they support.</p></div>
       </div>
     </div>
   </div>
@@ -633,9 +610,9 @@ const CAPABILITIES = `
 <section class="section caps" id="capabilities">
   <h2 class="section__title display">Capabilities</h2>
   <div class="grid">
-    <div class="grid__item"><h4>Reconstruct chronology</h4><p>Order events by evidence, not by where a file landed.</p></div>
-    <div class="grid__item"><h4>Verify sources</h4><p>Every artifact is traced to where it came from.</p></div>
-    <div class="grid__item"><h4>Connect evidence</h4><p>Related pieces link across documents, mail, and chat.</p></div>
+    <div class="grid__item"><h4>Ask evidence-bound questions</h4><p>Answers link back to the registered evidence.</p></div>
+    <div class="grid__item"><h4>Trace each piece</h4><p>See where each registered artifact was supplied from.</p></div>
+    <div class="grid__item"><h4>Inspect case history</h4><p>Review every recorded case operation in order.</p></div>
     <div class="grid__item"><h4>Recover context</h4><p>Get the path back to a decision, not just a file.</p></div>
   </div>
 </section>`;
@@ -658,7 +635,7 @@ const PRINCIPLES = `
 <section class="section principles" id="principles">
   <h2 class="section__title display">Operating principles</h2>
   <ol class="principles__list">
-    <li><strong>Reconstruct, don't guess.</strong> The timeline is built from evidence.</li>
+    <li><strong>Reconstruct, don't guess.</strong> Answers are bound to evidence.</li>
     <li><strong>Verify, don't assert.</strong> A source that can't be traced isn't claimed.</li>
     <li><strong>Connect, don't isolate.</strong> Evidence means more when it's linked.</li>
     <li><strong>Recover, don't just retrieve.</strong> You get the path back, not a lone file.</li>
@@ -668,19 +645,19 @@ const PRINCIPLES = `
 const FAQ = `
 <section class="section faq" id="faq">
   <h2 class="section__title display">FAQ</h2>
-  <div class="faq__item"><h4>Where does my data go?</h4><p>Nowhere you didn't put it. SHERLOCK works in place on your archive.</p></div>
-  <div class="faq__item"><h4>What if I only half-remember something?</h4><p>That's the point. Describe the fragment; SHERLOCK reconstructs the rest.</p></div>
-  <div class="faq__item"><h4>Is this search?</h4><p>No. Search finds words. SHERLOCK rebuilds context and shows the connections.</p></div>
+  <div class="faq__item"><h4>Where does my data go?</h4><p>SHERLOCK works from evidence you provide to the current case.</p></div>
+  <div class="faq__item"><h4>What if I only half-remember something?</h4><p>Describe the fragment; SHERLOCK reconstructs only what the evidence can support.</p></div>
+  <div class="faq__item"><h4>Is this search?</h4><p>No. Search finds words. SHERLOCK grounds answers in the evidence and shows what supports them.</p></div>
 </section>`;
 
 const ACCESS = `
 <section class="section access" id="access">
   <h2 class="section__title display">Start a recovery.</h2>
-  <p class="section__lead">Open a case. We'll reach out with your reference.</p>
+  <p class="section__lead">Request access. We'll reach out with your reference.</p>
   <form id="accessForm" class="access__form" novalidate>
     <input type="email" id="accessEmail" class="field" required placeholder="you@work.com" autocomplete="email"/>
     <textarea id="accessRecover" class="field" rows="3" placeholder="What are you trying to find? (optional)"></textarea>
-    <button type="submit" class="btn btn--primary">START RECOVERY</button>
+    <button type="submit" class="btn btn--primary">REQUEST ACCESS</button>
     <p id="accessResult" class="access__result" role="status"></p>
   </form>
 </section>`;
@@ -688,7 +665,7 @@ const ACCESS = `
 const FOOTER = `
 <footer class="foot">
   <div class="foot__row"><span>SHERLOCK</span><span id="caseLabel">${activeCaseId?`CASE: ${activeCaseId}`:'CASE: NO ACTIVE CASE'}</span><span class="foot__links"><a href="#system">How it works</a> <a href="#capabilities">Product</a> <a href="#access">Pricing</a> <a href="#faq">FAQ</a></span></div>
-  <div class="foot__meta">ARCHEPERSONA // WORKSPACE RECOVERY SYSTEM · Early access — No card to start · Live in minutes · Undo any change · Your own domain when you want it · © ArchePersona</div>
+  <div class="foot__meta">ARCHEPERSONA // WORKSPACE RECOVERY SYSTEM · Early access · Evidence-bound reconstruction · © ArchePersona</div>
 </footer>`;
 
 // OCME-083: explicit hash-route reconciliation. Scrolls only; never re-renders the app.
@@ -807,13 +784,13 @@ function wire(){
       const recover = document.getElementById('accessRecover').value.trim();
       const out = document.getElementById('accessResult');
       if(!EMAIL_RE.test(email)){ out.textContent = 'A working email address is required.'; out.classList.add('is-error'); return; }
-      out.textContent = 'Opening case…'; out.classList.remove('is-error');
+      out.textContent = 'Sending request…'; out.classList.remove('is-error');
       try{
         const r = await fetch('/api/access-request', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email, recover }) });
         const j = await r.json();
-        if(r.ok && j.ok){ out.textContent = `Case opened · reference ${j.reference}`; out.classList.remove('is-error'); form.reset(); }
-        else { out.textContent = 'Could not open the case. Try again.'; out.classList.add('is-error'); }
-      }catch(err){ out.textContent = 'Could not open the case. Try again.'; out.classList.add('is-error'); }
+        if(r.ok && j.ok){ out.textContent = `Request received · reference ${j.reference}`; out.classList.remove('is-error'); form.reset(); }
+        else { out.textContent = 'Could not send the request. Try again.'; out.classList.add('is-error'); }
+      }catch(err){ out.textContent = 'Could not send the request. Try again.'; out.classList.add('is-error'); }
     });
   }
 
