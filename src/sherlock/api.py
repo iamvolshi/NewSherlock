@@ -61,6 +61,7 @@ from sherlock.intake import register_file
 from sherlock.investigation import (
     InvestigationContext,
     close_investigation,
+    find_evidence_in_store,
     open_investigation,
 )
 from sherlock.lifecycle import create_identity
@@ -171,6 +172,75 @@ def _resolve_case_store(case_store: str | os.PathLike[str] | None) -> Path:
     if case_store is None:
         return Path.cwd() / DEFAULT_CASE_STORE
     return Path(case_store)
+
+
+def _artifact_display_map(
+    context: InvestigationContext, evidence_ids: tuple[str, ...]
+) -> dict[str, str]:
+    """Map ERIE provenance tokens to the original artifact identity.
+
+    ERIE claim/answer text embeds the provenance token
+    (``source_id//reference-location``) or the bare intake location — a
+    truthful but investigator-meaningless backend processing path (for
+    uploads, a temporary file path). Where Sherlock recorded the real
+    artifact identity at intake, map the token to that identity for
+    presentation only. Upload metadata carries two names: ``location`` — the
+    investigator-supplied artifact identity (e.g. the uploaded filename),
+    which takes precedence — and ``original_filename``, the name of the file
+    physically read, which for HTTP uploads is the server's temporary receive
+    file and must not be preferred. The stored provenance is untouched.
+    Tokens without a truthful mapping are left verbatim — never guessed at.
+    """
+    pairs: list[tuple[str, str]] = []
+    basenames: dict[str, int] = {}
+    fullpaths: dict[str, int] = {}
+    per_item: list[tuple[str, str, str]] = []  # (source_id, location, name)
+    for evidence_id in evidence_ids:
+        evidence = find_evidence_in_store(context.evidence_store, evidence_id)
+        if evidence is None:
+            continue
+        reference = getattr(evidence, "reference", None)
+        location = str(getattr(reference, "location", "") or "")
+        source_id = str(getattr(reference, "source_id", "") or "")
+        metadata = getattr(evidence, "metadata", None)
+        if not isinstance(metadata, dict):
+            continue
+        name = metadata.get("location") or metadata.get("original_filename")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        name = name.strip()
+        per_item.append((source_id, location, name))
+        basename = Path(location).name if location else ""
+        if source_id and basename:
+            pairs.append((f"{source_id}/{basename}", name))
+            pairs.append((f"{source_id}//{basename}", name))
+        if source_id and location:
+            pairs.append((f"{source_id}//{location}", name))
+            pairs.append((f"{source_id}/{location}", name))
+        if location:
+            fullpaths[location] = fullpaths.get(location, 0) + 1
+        if basename:
+            basenames[basename] = basenames.get(basename, 0) + 1
+
+    # Full paths and basenames map only when they identify exactly one artifact.
+    for _source_id, location, name in per_item:
+        if location and fullpaths.get(location) == 1:
+            pairs.append((location, name))
+        basename = Path(location).name if location else ""
+        if basename and basenames.get(basename) == 1:
+            pairs.append((basename, name))
+
+    # Longest-first replacement prevents partial-token shadowing.
+    mapping = dict(sorted(pairs, key=lambda item: len(item[0]), reverse=True))
+    return mapping
+
+
+def _present_artifact_names(text: str, mapping: dict[str, str]) -> str:
+    """Replace provenance tokens with artifact names in display text."""
+    for token, name in mapping.items():
+        if token in text:
+            text = text.replace(token, name)
+    return text
 
 
 def create_app(
@@ -562,13 +632,20 @@ def create_app(
         # whether the case evidence supports an answer), and ``service_state``
         # tells the client whether the reasoning service completed. A service
         # failure never wears a NO_SUPPORT label.
+        # Presentation only: claim/answer strings cite the artifact the
+        # investigator actually supplied (e.g. the uploaded filename) instead
+        # of the backend's temporary processing location.  The underlying
+        # provenance payload is untouched.
+        display = _artifact_display_map(context, tuple(view.evidence_ids))
+        answer = _present_artifact_names(view.output, display)
+        claims = [_present_artifact_names(claim, display) for claim in view.claims]
         return {
             "question": view.question,
             "status": status,
             "service_state": "ok",
-            "answer": view.output,
+            "answer": answer,
             "supporting_refs": list(view.evidence_ids),
-            "claims": list(view.claims),
+            "claims": claims,
             "provenance": provenance,
         }
 
