@@ -78,8 +78,10 @@ async function api(path, opts = {}) {
     if (isAsk) {
       if (!aborted && typeof e.status === 'number' && e.status >= 400 && e.status < 500) {
         // A rejected request is a service/client state, never an evidence verdict.
+        // 401 is authentication state, which stays its own axis entirely.
         const detail = e.message || `HTTP ${e.status}`;
-        return { ok: false, service_state: 'client_error', status: null, answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: 'client_error' }, error: detail };
+        const state = e.status === 401 ? 'auth_required' : 'client_error';
+        return { ok: false, service_state: state, status: null, answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: state }, error: detail };
       }
       const detail = aborted ? 'request timed out' : (e.message || String(e));
       circuitBreaker.failures += 1;
@@ -194,10 +196,13 @@ async function handleFiles(files) {
       { label: 'EVIDENCE REGISTERED', value: incoming[0]?.name || 'file' },
       { label: 'MANIFEST BUILT', value: 'case manifest available' }
     ]);
-  } catch (err) {
+    } catch (err) {
     if (session !== clientSession) return;
     caseState.status = 'failed';
-    caseState.error = err?.message || 'Case creation failed. Files remain staged locally.';
+    // Auth failure stays auth failure — never an evidence or service message.
+    caseState.error = err?.status === 401
+      ? 'Sign in with Google to create and work a case.'
+      : (err?.message || 'Case creation failed. Files remain staged locally.');
     renderWorkspaceModalState();
   }
 }
@@ -634,7 +639,9 @@ function sendSherlockMessage() {
       const serviceState = j && typeof j.service_state === 'string' ? j.service_state : 'unknown';
       const serviceOk = serviceState === 'ok';
       let answer = '';
-      if (!serviceOk) {
+      if (serviceState === 'auth_required') {
+        answer = 'SHERLOCK: Sign in with Google to ask about this case.';
+      } else if (!serviceOk) {
         answer = 'SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
       } else if (j.status === 'NO_SUPPORT') {
         answer = 'SHERLOCK: I do not have enough evidence in this case to support an answer yet.';

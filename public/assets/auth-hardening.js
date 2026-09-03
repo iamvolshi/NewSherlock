@@ -19,8 +19,15 @@ window.fetch = async (input, init = {}) => {
   const isCaseCreate = method === 'POST' && /\/api\/cases(?:[?#]|$)/.test(url);
   const isAuthHandshake = method === 'POST' && /\/api\/auth\/google(?:[?#]|$)/.test(url);
 
+  // Ownership: every case-scoped request carries the verified bearer token
+  // when a user is signed in. The backend never trusts a client-supplied id;
+  // without a token these endpoints return 401 and the UI asks the user to
+  // sign in.
+  const isCaseApi = /\/api\/cases(?:[/?#]|$)/.test(url);
+  const isMe = url.endsWith('/api/me') || url.includes('/api/me?');
+
   let requestInit = init;
-  if (url.endsWith('/api/me') || url.includes('/api/me?')) {
+  if (isCaseApi || isMe) {
     const user = auth.currentUser;
     if (user) {
       const token = await user.getIdToken();

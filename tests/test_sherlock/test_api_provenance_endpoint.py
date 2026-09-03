@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from sherlock.auth import get_current_user
 from sherlock.api import create_app
 
 CONTENT = "The contract was signed on June 4."
@@ -28,6 +29,11 @@ PLAUSIBLE_ABSENT_DOCKET_ID = "docket_0123456789abcdef"
 @pytest.fixture
 def client(tmp_path: Path) -> TestClient:
     app = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(app) as test_client:
         yield test_client
 

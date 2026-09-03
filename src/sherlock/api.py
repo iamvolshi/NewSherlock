@@ -36,13 +36,14 @@ from erie.docket.exceptions import (
     DocketRepositoryError,
 )
 from erie.session.models import SessionState
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from sherlock.auth import get_current_user
 from sherlock.binding import SherlockBinding, is_running, shutdown, start
-from sherlock.case_library import CaseLibrary
+from sherlock.case_library import CaseLibrary, CaseMeta
 from sherlock.exceptions import (
     DuplicateEvidenceError,
     ReasoningUnavailableError,
@@ -333,6 +334,42 @@ def create_app(
             state="open" if case_id in state.cases else "saved",
         )
 
+    def _require_owned_meta(
+        case_id: str, user: dict[str, Any]
+    ) -> "CaseMeta":
+        """Central ownership gate: check only, never loads the case payload.
+
+        Order is deliberate:
+        1. the caller has already been authenticated by the route dependency;
+        2. the case id must be well-formed (400 for malformed ids);
+        3. ownership is checked BEFORE any case content is materialized.
+
+        Fail-closed: an unknown id, a creator-owned case belonging to
+        someone else, and a legacy case with no recorded owner all return
+        404 — possession of a case id never reveals its existence or content.
+        """
+        try:
+            _validate_case_id(case_id)
+        except HTTPException as exc:
+            # Malformed ids cannot name a real case: answer as "not found",
+            # never as a shape error, so the id format cannot be probed.
+            raise HTTPException(
+                status_code=404, detail="case not found"
+            ) from exc
+        meta = library.get_meta(case_id)
+        if meta is None:
+            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        if not meta.owner_id or meta.owner_id != str(user.get("uid", "")):
+            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        return meta
+
+    def _require_owned_case(
+        case_id: str, user: dict[str, Any]
+    ) -> InvestigationContext:
+        """Ownership gate + case load (for operations needing the context)."""
+        _require_owned_meta(case_id, user)
+        return _require_case(case_id)
+
     def _route_methods(path: str) -> list[str]:
         methods: set[str] = set()
         for route in app.routes:
@@ -432,7 +469,10 @@ def create_app(
         return JSONResponse({"ok": True, "count": len(requests_out), "requests": requests_out})
 
     @app.post("/api/cases")
-    def create_case(body: CreateCaseBody) -> dict[str, Any]:
+    def create_case(
+        body: CreateCaseBody,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
         binding = _binding()
         name = (body.name or "").strip() or "Untitled Case"
         context = open_investigation(binding, name, name)
@@ -440,7 +480,7 @@ def create_app(
         if library.exists(case_id):
             raise HTTPException(
                 status_code=409,
-                detail=f"case {case_id!r} already exists (name {name!r})",
+                detail=f"case {name!r} already exists",
             )
         repository = FileSherlockRepository(library.case_path(case_id))
         save_context(context, repository)
@@ -450,6 +490,7 @@ def create_app(
             workspace_id=context.workspace.workspace_id,
             evidence_count=len(context.workspace.evidence_ids),
             state="open",
+            owner_id=str(user.get("uid", "")),
         )
         state.cases[case_id] = OpenCase(context=context, dirty=False)
         return {
@@ -460,9 +501,15 @@ def create_app(
         }
 
     @app.get("/api/cases")
-    def list_cases() -> dict[str, Any]:
+    def list_cases(
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        uid = str(user.get("uid", ""))
         cases: list[dict[str, Any]] = []
         for meta in library.list_cases():
+            # Unowned cases (pre-ownership data) are never listed.
+            if not meta.owner_id or meta.owner_id != uid:
+                continue
             cases.append(
                 {
                     "case_id": meta.case_id,
@@ -492,20 +539,30 @@ def create_app(
         }
 
     @app.get("/api/cases/{case_id}")
-    def get_case(case_id: str) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def get_case(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         return _snapshot(case_id, context)
 
     @app.post("/api/cases/{case_id}/open")
-    def open_case(case_id: str) -> dict[str, Any]:
+    def open_case(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        _require_owned_meta(case_id, user)
         context = _reload_context(case_id)
         state.cases[case_id] = OpenCase(context=context, dirty=False)
         _sync_index(case_id, context)
         return _snapshot(case_id, context)
 
     @app.post("/api/cases/{case_id}/save")
-    def save_case(case_id: str) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def save_case(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         repository = FileSherlockRepository(library.case_path(case_id))
         save_context(context, repository)
         state.cases[case_id].dirty = False
@@ -513,8 +570,11 @@ def create_app(
         return {"saved": True, "case_id": case_id}
 
     @app.post("/api/cases/{case_id}/close")
-    def close_case(case_id: str) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def close_case(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         repository = FileSherlockRepository(library.case_path(case_id))
         closed = close_investigation(context)
         save_context(closed, repository)
@@ -528,9 +588,11 @@ def create_app(
 
     @app.post("/api/cases/{case_id}/evidence")
     async def upload_evidence(
-        case_id: str, files: list[UploadFile] = File(...)
+        case_id: str,
+        files: list[UploadFile] = File(...),
+        user: dict[str, Any] = Depends(get_current_user),
     ) -> dict[str, Any]:
-        context = _require_case(case_id)
+        context = _require_owned_case(case_id, user)
         registered: list[dict[str, Any]] = []
         for upload in files:
             contents = await upload.read()
@@ -569,8 +631,11 @@ def create_app(
         }
 
     @app.get("/api/cases/{case_id}/manifest")
-    def get_manifest(case_id: str) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def get_manifest(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         manifest = build_manifest(context)
         validation = validate_manifest(context)
         return {
@@ -591,8 +656,12 @@ def create_app(
         }
 
     @app.post("/api/cases/{case_id}/retrieve")
-    def retrieve_case(case_id: str, body: RetrieveBody) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def retrieve_case(
+        case_id: str,
+        body: RetrieveBody,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         view = retrieve(context, body.query, limit=body.limit)
         manifest = build_manifest(context)
         source_by_evidence = {
@@ -613,8 +682,12 @@ def create_app(
         }
 
     @app.post("/api/cases/{case_id}/ask")
-    def ask_case(case_id: str, body: AskBody) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def ask_case(
+        case_id: str,
+        body: AskBody,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         try:
             docket_repository = FileDocketRepository(library.docket_store_path(case_id))
         except DocketRepositoryError as exc:
@@ -651,7 +724,9 @@ def create_app(
 
     @app.post("/api/cases/{case_id}/gemini-brief")
     def gemini_brief_case(
-        case_id: str, body: GeminiBriefBody | None = None
+        case_id: str,
+        body: GeminiBriefBody | None = None,
+        user: dict[str, Any] = Depends(get_current_user),
     ) -> dict[str, Any]:
         """Generate a grounded operator brief from the case's deterministic report.
 
@@ -661,7 +736,7 @@ def create_app(
         does not decide support, does not invent evidence, and does not modify
         the underlying case state.
         """
-        context = _require_case(case_id)
+        context = _require_owned_case(case_id, user)
         report_markdown = (
             (body.report_markdown if body else None)
             or render_report(build_report(context))
@@ -687,6 +762,7 @@ def create_app(
     @app.get("/api/cases/{case_id}/dockets")
     def docket_index(
         case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
         target: str | None = None,
         unresolved: str | None = None,
         status: str | None = None,
@@ -700,8 +776,7 @@ def create_app(
         derived_output_id: str | None = None,
         has_derived_outputs: str | None = None,
     ) -> dict[str, Any]:
-        if not library.exists(case_id):
-            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+        _require_owned_meta(case_id, user)
         if target is not None and not target.strip():
             raise HTTPException(
                 status_code=400, detail="target filter must be non-empty."
@@ -768,9 +843,12 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
     @app.get("/api/cases/{case_id}/dockets/{docket_id}/provenance")
-    def docket_provenance(case_id: str, docket_id: str) -> dict[str, Any]:
-        if not library.exists(case_id):
-            raise HTTPException(status_code=404, detail=f"case {case_id!r} not found")
+    def docket_provenance(
+        case_id: str,
+        docket_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        _require_owned_meta(case_id, user)
         try:
             repository = FileDocketRepository(library.docket_store_path(case_id))
         except DocketRepositoryError as exc:
@@ -788,8 +866,11 @@ def create_app(
         return {"case_id": case_id, "provenance": provenance}
 
     @app.post("/api/cases/{case_id}/report")
-    def report_case(case_id: str) -> dict[str, Any]:
-        context = _require_case(case_id)
+    def report_case(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = _require_owned_case(case_id, user)
         report = build_report(context)
         return {
             "case_id": case_id,
@@ -797,7 +878,7 @@ def create_app(
             "content": render_report(report),
         }
 
-    add_export_routes(app, _require_case)
+    add_export_routes(app, _require_owned_case)
 
     @app.get("/api/readiness")
     def readiness() -> JSONResponse:

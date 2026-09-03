@@ -44,6 +44,30 @@ def _verify(id_token: str) -> dict[str, Any]:
     return cast(dict[str, Any], auth.verify_id_token(id_token))
 
 
+def get_current_user(request: Request) -> dict[str, Any]:
+    """FastAPI dependency: server-verified Firebase user, or raise.
+
+    The returned dict is the decoded Firebase token payload. ``uid`` is the
+    stable manufacturer of identity for NewSherlock ownership checks — never
+    email, never any client-supplied value.
+
+    - no/blank bearer token   -> 401
+    - invalid/expired token   -> 401
+    - auth backend not ready   -> 503 (infrastructure, not a credential fault)
+    """
+    header = request.headers.get("Authorization", "")
+    token = header.replace("Bearer ", "").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="missing bearer token")
+    try:
+        decoded = _verify(token)
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="auth not configured") from None
+    except Exception:  # noqa: BLE001 - invalid/expired token
+        raise HTTPException(status_code=401, detail="invalid or expired token") from None
+    return decoded
+
+
 def add_auth_routes(app: FastAPI) -> None:
     @app.post("/api/auth/google")
     async def auth_google(payload: AuthPayload) -> JSONResponse:

@@ -20,6 +20,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 
 ROOT = Path(__file__).resolve().parents[2]
 README_DOC = ROOT / "README.md"
@@ -91,9 +92,13 @@ CONFLICT_PAIRS = (
 @pytest.fixture(scope="module")
 def app(tmp_path_factory: pytest.TempPathFactory) -> object:
     """Build the API application without starting its lifespan."""
-    return create_app(
+    built = create_app(
         case_store=tmp_path_factory.mktemp("drift-case-store"), static_dir=None
     )
+    built.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
+    return built
 
 
 def route_for(app: object, path: str) -> APIRoute:

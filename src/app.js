@@ -11,6 +11,15 @@ const circuitBreaker = { failures: 0, trippedUntil: 0, threshold: 3, cooldownMs:
 // was reached — never brand a service failure as NO_SUPPORT.
 const degradedEnvelope = (statusText, state = 'unavailable') => ({ ok: false, service_state: state, question: '', status: null, answer: '', supporting_refs: [], claims: [], provenance: { available: false, reason: 'service_failure' }, error: statusText });
 
+async function authHeaders(){
+  const headers = { 'Content-Type': 'application/json' };
+  const user = auth.currentUser;
+  if (user) {
+    try { headers['Authorization'] = `Bearer ${await user.getIdToken()}`; } catch(e) {}
+  }
+  return headers;
+}
+
 async function api(path, opts={}) {
   const deadlineMs = opts.timeoutMs !== undefined ? opts.timeoutMs : 10000;
   const isAsk = path.endsWith('/ask');
@@ -18,12 +27,15 @@ async function api(path, opts={}) {
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(), deadlineMs);
   try {
-    const r = await fetch(`${API}${path}`, { ...opts, signal: controller.signal, headers: { 'Content-Type': 'application/json', ...(opts.headers||{}) } });
+    const headers = { ...(await authHeaders()), ...(opts.headers||{}) };
+    const r = await fetch(`${API}${path}`, { ...opts, signal: controller.signal, headers });
     let j = {};
     try { j = await r.json(); } catch(e) {}
     if(!r.ok){
-      if(r.status >= 500) return { ok:false, degraded:true, ...j };
-      throw new Error(j.error||`HTTP ${r.status}`);
+      if(r.status >= 500) return { ok:false, service_state:'unavailable', ...j };
+      const clientErr = new Error(j.error||j.detail||`HTTP ${r.status}`);
+      clientErr.status = r.status;
+      throw clientErr;
     }
     if(isAsk && circuitBreaker.failures>0) circuitBreaker.failures=0;
     return j;
@@ -112,9 +124,14 @@ async function handleFiles(files){
 
     const fd = new FormData();
     for(const f of incoming) fd.append('files', f);
-    try{
-      await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', body: fd });
-    }catch(e){}
+    const headers = await authHeaders();
+    delete headers['Content-Type']; // FormData sets its own boundary
+    const uploadResp = await fetch(`/api/cases/${caseId}/evidence`, { method:'POST', headers, body: fd });
+    if(!uploadResp.ok){
+      const err = new Error(`HTTP ${uploadResp.status}`);
+      err.status = uploadResp.status;
+      throw err;
+    }
 
     stageTimeline([
       { label:'CASE CREATED', value: caseId },
@@ -124,7 +141,10 @@ async function handleFiles(files){
     ]);
   }catch(err){
     caseState.status = 'failed';
-    caseState.error = err?.message || 'Case creation failed. Files remain staged locally.';
+    // Auth failure stays auth failure — never an evidence or service message.
+    caseState.error = err?.status === 401
+      ? 'Sign in with Google to create and work a case.'
+      : (err?.message || 'Case creation failed. Files remain staged locally.');
     // Keep staged files; UI will show error state
     renderWorkspaceModalState();
   }
@@ -359,7 +379,9 @@ async function sendSherlockMessage(){
       reply.textContent='SHERLOCK: The evidence query service returned an unexpected response.';
     }
   }catch(e){
-    reply.textContent='SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
+    reply.textContent = e?.status === 401
+      ? 'SHERLOCK: Sign in with Google to ask about this case.'
+      : 'SHERLOCK: The evidence query service is temporarily unavailable. Try again in a moment.';
   }
   chat.appendChild(reply); chat.scrollTop=chat.scrollHeight;
 }

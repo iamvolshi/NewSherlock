@@ -17,10 +17,11 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 from typing import Any
 
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from sherlock.auth import get_current_user
 from sherlock.investigation import InvestigationContext, find_evidence_in_store
 from sherlock.manifest import build_manifest, validate_manifest
 
@@ -221,17 +222,25 @@ def _config_payload() -> dict[str, Any]:
 
 def add_export_routes(
     app: Any,
-    require_case: Callable[[str], InvestigationContext],
+    require_owned_case: Callable[[str, dict[str, Any]], InvestigationContext],
 ) -> None:
-    """Register file explorer/export routes on the SHERLOCK API app."""
+    """Register file explorer/export routes on the SHERLOCK API app.
+
+    ``require_owned_case`` is the API's centralized ownership gate: it takes a
+    case id and the verified authenticated user, and resolves the case context
+    only when that user owns the case.
+    """
 
     @app.get("/api/config")
     def config() -> dict[str, Any]:
         return _config_payload()
 
     @app.get("/api/cases/{case_id}/files")
-    def list_case_files(case_id: str) -> dict[str, Any]:
-        context = require_case(case_id)
+    def list_case_files(
+        case_id: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        context = require_owned_case(case_id, user)
         validation = validate_manifest(context)
         files = _case_files(context)
         types = sorted({row["file_type"] for row in files if row.get("file_type")})
@@ -248,9 +257,10 @@ def add_export_routes(
         case_id: str,
         body: FileExportBody,
         x_sherlock_export_unlocked: str = Header(default=""),
+        user: dict[str, Any] = Depends(get_current_user),
     ) -> Response:
         _require_paid_export(x_sherlock_export_unlocked)
-        context = require_case(case_id)
+        context = require_owned_case(case_id, user)
         selected = tuple(dict.fromkeys(body.selected_evidence_ids or ()))
         if not selected:
             raise HTTPException(status_code=400, detail="No files selected for export.")

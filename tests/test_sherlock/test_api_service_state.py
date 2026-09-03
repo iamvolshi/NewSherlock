@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from sherlock.auth import get_current_user
 from sherlock.api import create_app
 from sherlock.exceptions import ReasoningUnavailableError
 
@@ -20,6 +21,11 @@ from sherlock.exceptions import ReasoningUnavailableError
 @pytest.fixture
 def client(tmp_path: Path):
     app = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(app) as test_client:
         yield test_client
 

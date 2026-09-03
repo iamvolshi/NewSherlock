@@ -15,12 +15,18 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from sherlock.auth import get_current_user
 from sherlock.api import create_app
 
 
 @pytest.fixture
 def client(tmp_path: Path) -> TestClient:
     app = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(app) as test_client:
         yield test_client
 
@@ -205,6 +211,11 @@ def test_save_close_reopen_preserves_manifest(client: TestClient, case_id: str) 
 
 def test_restart_preserves_state(tmp_path: Path) -> None:
     first = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    first.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(first) as c1:
         cid = c1.post("/api/cases", json={"name": "Persistent"}).json()["case_id"]
         c1.post(
@@ -214,6 +225,11 @@ def test_restart_preserves_state(tmp_path: Path) -> None:
         c1.post(f"/api/cases/{cid}/save")
 
     second = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    second.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(second) as c2:
         names = {c["name"] for c in c2.get("/api/cases").json()["cases"]}
         assert "Persistent" in names
@@ -225,6 +241,11 @@ def test_restart_preserves_state(tmp_path: Path) -> None:
 
 def test_restart_auto_reopens_persisted_case_for_case_endpoints(tmp_path: Path) -> None:
     first = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    first.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(first) as c1:
         cid = c1.post("/api/cases", json={"name": "Auto Reopen"}).json()["case_id"]
         c1.post(
@@ -234,6 +255,11 @@ def test_restart_auto_reopens_persisted_case_for_case_endpoints(tmp_path: Path) 
         c1.post(f"/api/cases/{cid}/save")
 
     second = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    second.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(second) as c2:
         manifest = c2.get(f"/api/cases/{cid}/manifest")
         assert manifest.status_code == 200, manifest.text
@@ -255,6 +281,11 @@ def test_restart_auto_reopens_persisted_case_for_case_endpoints(tmp_path: Path) 
 def test_open_missing_evidence_fails_explicitly(tmp_path: Path) -> None:
     lib_a = tmp_path / "a"
     app = create_app(case_store=lib_a)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(app) as c:
         cid = c.post("/api/cases", json={"name": "X"}).json()["case_id"]
         c.post(
@@ -268,6 +299,20 @@ def test_open_missing_evidence_fails_explicitly(tmp_path: Path) -> None:
     # lib A's store must fail explicitly rather than repair or hide the gap.
     lib_b = tmp_path / "b"
     app_b = create_app(case_store=lib_b)
+    # Copy the index entry alongside the repository file so lib B sees the
+    # case at all (ownership gate) and the missing-evidence failure is what
+    # surfaces.
+    from sherlock.case_library import CaseLibrary
+
+    CaseLibrary(lib_b).register(
+        cid, name="X", workspace_id="", evidence_count=1, state="closed",
+        owner_id="test-user-a",
+    )
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app_b.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     shutil.copyfile(
         lib_a / "cases" / f"case_{cid}.json",
         lib_b / "cases" / f"case_{cid}.json",

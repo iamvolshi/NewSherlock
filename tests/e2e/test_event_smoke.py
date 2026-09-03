@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from sherlock.auth import get_current_user
 from sherlock.api import create_app
 
 pytestmark = pytest.mark.e2e
@@ -105,6 +106,11 @@ def test_event_2026_full_chain_live(tmp_path: Path) -> None:
     print(f"seed manifest: {manifest['case_id']} title={manifest['title']}")
 
     app = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(app) as client:
         # 1. Health
         _health(client)

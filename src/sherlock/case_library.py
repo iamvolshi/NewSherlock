@@ -44,7 +44,14 @@ _EVIDENCE_NAME = "erie-store.json"
 
 @dataclass(frozen=True)
 class CaseMeta:
-    """Lightweight metadata for a persisted case, read from the index."""
+    """Lightweight metadata for a persisted case, read from the index.
+
+    ``owner_id`` is the verified creator identity (Firebase ``uid``) recorded
+    at case-creation time. An empty string means the case predates the
+    ownership contract; such cases are not accessible through the
+    authenticated API — they fail closed until ownership is resolved
+    separately.
+    """
 
     case_id: str
     name: str
@@ -52,6 +59,7 @@ class CaseMeta:
     path: str
     state: str
     evidence_count: int
+    owner_id: str = ""
 
 
 class CaseLibrary:
@@ -123,15 +131,20 @@ class CaseLibrary:
         evidence_count: int,
         *,
         state: str = "open",
+        owner_id: str = "",
     ) -> None:
         """Record or refresh a case in the index."""
         with self._index_lock:
             records = self._load_index()
+            existing = records.get(case_id) or {}
             records[case_id] = {
                 "name": name,
                 "workspace_id": workspace_id,
                 "evidence_count": evidence_count,
                 "state": state,
+                # Re-registration (idempotent reopen) never strips an
+                # already-recorded owner.
+                "owner_id": existing.get("owner_id") or owner_id,
             }
             self._persist_index(records)
 
@@ -161,6 +174,7 @@ class CaseLibrary:
                     path=str(self.case_path(case_id)),
                     state=record.get("state", "closed"),
                     evidence_count=int(record.get("evidence_count", 0)),
+                    owner_id=record.get("owner_id", ""),
                 )
             )
         return cases
@@ -179,4 +193,5 @@ class CaseLibrary:
             path=str(self.case_path(case_id)),
             state=record.get("state", "closed"),
             evidence_count=int(record.get("evidence_count", 0)),
+            owner_id=record.get("owner_id", ""),
         )

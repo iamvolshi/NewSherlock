@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from sherlock.auth import get_current_user
 from sherlock import gemini_brief
 from sherlock.api import create_app
 from sherlock.gemini_brief import (
@@ -125,6 +126,11 @@ def test_prompt_uses_supplied_report_and_manifest_facts_only() -> None:
 @pytest.fixture
 def client(tmp_path: Path) -> TestClient:
     app = create_app(case_store=tmp_path)
+    # Tests act as one verified user (ownership gate satisfied by dependency override;
+    # Firebase verification does not run offline).
+    app.dependency_overrides[get_current_user] = lambda: {
+        "uid": "test-user-a", "email": "a@test.example", "name": "Test A"
+    }
     with TestClient(app) as test_client:
         yield test_client
 
@@ -134,7 +140,9 @@ def test_endpoint_fails_cleanly_for_invalid_case(
 ) -> None:
     monkeypatch.setattr(gemini_brief, "genai", None)
     invalid_format = client.post("/api/cases/not-a-case/gemini-brief", json={})
-    assert invalid_format.status_code == 400
+    # Ownership gate fails closed: malformed ids are "not found", never a
+    # shape oracle.
+    assert invalid_format.status_code == 404
     missing_case = client.post(
         "/api/cases/investigation_00000000000000ff/gemini-brief", json={}
     )
