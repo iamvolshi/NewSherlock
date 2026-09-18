@@ -21,8 +21,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 
 
 @pytest.fixture

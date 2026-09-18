@@ -16,13 +16,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock import gemini_brief
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 from sherlock.gemini_brief import (
     build_grounded_brief_prompt,
-    generate_gemini_brief,
     gemini_available,
+    generate_gemini_brief,
 )
 
 

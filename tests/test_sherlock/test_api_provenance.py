@@ -29,8 +29,8 @@ from erie.docket.exceptions import (
 )
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 from sherlock.provenance import (
     provenance_failure_reason,
     serialize_custody_edge,

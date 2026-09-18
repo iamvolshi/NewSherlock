@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 
 pytestmark = pytest.mark.e2e
 
@@ -243,7 +243,7 @@ def test_event_2026_full_chain_live(tmp_path: Path) -> None:
         print(f"report: format={report['format']} len={len(report['content'])} preview={report['content'][:200]!r}")
 
         # 9. Degraded determinism proof — file inspection + 404/400 behavior
-        app_js = (Path(__file__).resolve().parents[2] / "src" / "app.js").read_text(encoding="utf-8")
+        app_js = (Path(__file__).resolve().parents[2] / "public" / "assets" / "app.js").read_text(encoding="utf-8")
         assert "AbortController" in app_js, "app.js missing AbortController"
         assert "circuitBreaker" in app_js, "app.js missing circuitBreaker"
         assert "degradedEnvelope" in app_js, "app.js missing degradedEnvelope"

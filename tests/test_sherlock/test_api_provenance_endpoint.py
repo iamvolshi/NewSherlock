@@ -19,8 +19,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 
 CONTENT = "The contract was signed on June 4."
 PLAUSIBLE_ABSENT_DOCKET_ID = "docket_0123456789abcdef"

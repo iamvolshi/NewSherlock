@@ -124,6 +124,89 @@ _MESSAGE_LIST_KEYS = (
 )
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 
+# Robust conversation-export normalization (ChatGPT/DeepSeek/custom exports).
+# These constants bound the extraction work so pathological uploads cannot
+# dominate intake: candidate conversations, per-transcript rows and size, and
+# the JSON keys recognized as content, fragments, containers, and metadata.
+_MAX_CANDIDATES = _MAX_ARCHIVE_TRANSCRIPTS
+_MAX_ROWS_PER_TRANSCRIPT = 500
+_MAX_TRANSCRIPT_CHARS = min(256 * 1024, _MAX_ARCHIVE_TRANSCRIPT_CHARS)
+_CONTENT_KEYS = (
+    "text",
+    "content",
+    "message",
+    "body",
+    "value",
+    "prompt",
+    "response",
+    "answer",
+    "output",
+    "markdown",
+)
+_FRAGMENT_KEYS = ("fragments", "fragment", "parts", "segments")
+_CONTAINER_KEYS = (
+    "mapping",
+    "messages",
+    "chat_messages",
+    "conversation",
+    "turns",
+    "history",
+    "entries",
+    "children",
+    "items",
+    "data",
+    "records",
+    "results",
+)
+_METADATA_KEYS = {
+    "id",
+    "conversation_id",
+    "uuid",
+    "thread_id",
+    "title",
+    "conversation_title",
+    "name",
+    "subject",
+    "summary",
+    "role",
+    "sender",
+    "from",
+    "speaker",
+    "author",
+    "type",
+    "model",
+    "system",
+    "parent",
+    "children",
+    "inserted_at",
+    "created_at",
+    "updated_at",
+    "create_time",
+    "timestamp",
+}
+_MESSAGE_HINT_KEYS = {
+    "role",
+    "sender",
+    "from",
+    "speaker",
+    "author",
+    "type",
+    "model",
+    "text",
+    "content",
+    "message",
+    "body",
+    "value",
+    "fragments",
+    "fragment",
+    "parts",
+    "segments",
+    "inserted_at",
+    "created_at",
+    "create_time",
+    "timestamp",
+}
+
 
 def _rebuilt_context(
     context: InvestigationContext, application: SherlockApplication
@@ -220,27 +303,47 @@ def _looks_like_conversation_export(member_name: str, parsed: Any) -> bool:
     return False
 
 
-def _as_text(value: Any) -> str:
-    if value is None:
+def _as_text(value: Any, depth: int = 0) -> str:
+    if depth > 12 or value is None:
         return ""
     if isinstance(value, str):
         return value.strip()
     if isinstance(value, (int, float, bool)):
         return str(value)
     if isinstance(value, list):
-        return "\n".join(part for part in (_as_text(item) for item in value) if part)
+        list_parts = [_as_text(item, depth + 1) for item in value[:2000]]
+        return "\n".join(part for part in list_parts if part)
     if isinstance(value, dict):
-        for key in ("text", "content", "message", "body", "value", "prompt", "response"):
+        for key in _CONTENT_KEYS:
             if key in value:
-                text = _as_text(value.get(key))
+                text = _as_text(value.get(key), depth + 1)
                 if text:
                     return text
-        if "parts" in value:
-            text = _as_text(value.get("parts"))
+        for key in _FRAGMENT_KEYS:
+            if key in value:
+                text = _as_text(value.get(key), depth + 1)
+                if text:
+                    return text
+        parts: list[str] = []
+        for key, child in value.items():
+            if str(key).lower() in _METADATA_KEYS:
+                continue
+            text = _as_text(child, depth + 1)
             if text:
-                return text
-        return ""
+                parts.append(text)
+        return "\n".join(parts)
     return str(value).strip()
+
+
+def _normalize_role(raw: Any) -> str:
+    value = str(raw or "").strip().lower()
+    if value in {"model", "assistant", "bot", "ai"}:
+        return "assistant"
+    if value in {"human", "user", "me"}:
+        return "user"
+    if value in {"system"}:
+        return "system"
+    return str(raw or "message").strip() or "message"
 
 
 def _message_role(value: Any) -> str:
@@ -248,34 +351,51 @@ def _message_role(value: Any) -> str:
         return "message"
     author = value.get("author")
     if isinstance(author, dict):
-        role = author.get("role") or author.get("name")
-        if isinstance(role, str) and role.strip():
-            return role.strip()
-    for key in ("role", "sender", "from", "speaker", "name", "author"):
+        for key in ("role", "name", "type"):
+            role = author.get(key)
+            if isinstance(role, str) and role.strip():
+                return _normalize_role(role)
+    for key in ("role", "sender", "from", "speaker", "author", "type", "model"):
         role = value.get(key)
         if isinstance(role, str) and role.strip():
-            return role.strip()
+            return _normalize_role(role)
     return "message"
 
 
 def _message_content(value: Any) -> str:
-    if isinstance(value, dict):
-        if "message" in value and isinstance(value.get("message"), dict):
-            return _message_content(value.get("message"))
-        content = value.get("content")
-        if isinstance(content, dict):
-            for key in ("parts", "text", "content"):
-                text = _as_text(content.get(key)) if isinstance(content, dict) else ""
-                if text:
-                    return text
-        text = _as_text(content)
+    if not isinstance(value, dict):
+        return _as_text(value)
+    nested = value.get("message")
+    if isinstance(nested, dict):
+        text = _message_content(nested)
         if text:
             return text
-        for key in ("text", "message", "body", "prompt", "response", "value"):
+    for key in _CONTENT_KEYS:
+        if key in value:
             text = _as_text(value.get(key))
             if text:
                 return text
-    return _as_text(value)
+    for key in _FRAGMENT_KEYS:
+        if key in value:
+            text = _as_text(value.get(key))
+            if text:
+                return text
+    return ""
+
+
+def _sort_key(value: dict[str, Any], fallback: int) -> tuple[int, str]:
+    for key in ("inserted_at", "created_at", "create_time", "timestamp", "updated_at"):
+        raw = value.get(key)
+        if raw is not None and str(raw).strip():
+            return (0, str(raw))
+    return (1, f"{fallback:08d}")
+
+
+def _looks_like_message(value: dict[str, Any]) -> bool:
+    keys = {str(key).lower() for key in value.keys()}
+    if not keys.intersection(_MESSAGE_HINT_KEYS):
+        return False
+    return bool(_message_content(value))
 
 
 def _conversation_title(value: Any, fallback: str) -> str:
@@ -284,7 +404,7 @@ def _conversation_title(value: Any, fallback: str) -> str:
             title = value.get(key)
             if isinstance(title, str) and title.strip():
                 return title.strip()[:160]
-        ident = value.get("id") or value.get("conversation_id") or value.get("uuid")
+        ident = value.get("id") or value.get("conversation_id") or value.get("uuid") or value.get("thread_id")
         if isinstance(ident, str) and ident.strip():
             return ident.strip()[:160]
     return fallback
@@ -300,6 +420,7 @@ def _conversation_id(value: Any) -> str:
 
 
 def _messages_from_mapping(mapping: dict[str, Any]) -> list[tuple[str, str]]:
+    """Flatten a ChatGPT-style ``mapping`` tree of message nodes."""
     rows: list[tuple[float, str, str]] = []
     for index, node in enumerate(mapping.values()):
         if not isinstance(node, dict):
@@ -320,7 +441,76 @@ def _messages_from_mapping(mapping: dict[str, Any]) -> list[tuple[str, str]]:
     return [(role, content) for _sort, role, content in rows]
 
 
+def _collect_rows(
+    node: Any,
+    rows: list[tuple[tuple[int, str], str, str]],
+    counter: list[int],
+    depth: int = 0,
+) -> None:
+    """Depth-first collection of message-shaped nodes with bounded work."""
+    if depth > 14 or len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+        return
+    if isinstance(node, list):
+        for item in node:
+            _collect_rows(item, rows, counter, depth + 1)
+            if len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+                return
+        return
+    if not isinstance(node, dict):
+        return
+
+    if _looks_like_message(node):
+        rows.append((_sort_key(node, counter[0]), _message_role(node), _message_content(node)))
+        counter[0] += 1
+        if len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+            return
+
+    mapping = node.get("mapping")
+    if isinstance(mapping, dict):
+        for child in mapping.values():
+            _collect_rows(child, rows, counter, depth + 1)
+            if len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+                return
+
+    for key in _CONTAINER_KEYS:
+        if key == "mapping":
+            continue
+        child = node.get(key)
+        if isinstance(child, (dict, list)):
+            _collect_rows(child, rows, counter, depth + 1)
+            if len(rows) >= _MAX_ROWS_PER_TRANSCRIPT:
+                return
+
+
+def _dedupe_rows(rows: list[tuple[tuple[int, str], str, str]]) -> list[tuple[str, str]]:
+    rows.sort(key=lambda row: row[0])
+    seen: set[tuple[str, str]] = set()
+    output: list[tuple[str, str]] = []
+    for _key, role, content in rows:
+        clean = str(content or "").strip()
+        if not clean:
+            continue
+        fingerprint = (str(role or "message").lower(), clean[:1000])
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        output.append((_normalize_role(role), clean))
+    return output
+
+
+def _fallback_rows(node: Any) -> list[tuple[str, str]]:
+    """Split plain prose into paragraphs when no message structure exists."""
+    text = _as_text(node)
+    if not text:
+        return []
+    chunks = [chunk.strip() for chunk in re.split(r"\n{2,}", text) if chunk.strip()]
+    if not chunks:
+        chunks = [text]
+    return [("message", chunk) for chunk in chunks[:_MAX_ROWS_PER_TRANSCRIPT]]
+
+
 def _conversation_messages(value: Any) -> list[tuple[str, str]]:
+    """Extract ``(role, content)`` rows from one conversation-shaped value."""
     if not isinstance(value, dict):
         return []
     mapping = value.get("mapping")
@@ -328,49 +518,91 @@ def _conversation_messages(value: Any) -> list[tuple[str, str]]:
         rows = _messages_from_mapping(mapping)
         if rows:
             return rows
+    collected: list[tuple[tuple[int, str], str, str]] = []
+    _collect_rows(value, collected, [0])
+    deduped = _dedupe_rows(collected)
+    if deduped:
+        return deduped
     for key in _MESSAGE_LIST_KEYS:
         messages = value.get(key)
         if not isinstance(messages, list):
             continue
-        rows: list[tuple[str, str]] = []
+        list_rows: list[tuple[str, str]] = []
         for item in messages:
             content = _message_content(item)
             if content:
-                rows.append((_message_role(item), content))
-        if rows:
-            return rows
+                list_rows.append((_message_role(item), content))
+        if list_rows:
+            return list_rows
     prompt = _as_text(value.get("prompt"))
     response = _as_text(value.get("response"))
-    rows = []
+    prompt_response: list[tuple[str, str]] = []
     if prompt:
-        rows.append(("user", prompt))
+        prompt_response.append(("user", prompt))
     if response:
-        rows.append(("assistant", response))
-    return rows
+        prompt_response.append(("assistant", response))
+    if prompt_response:
+        return prompt_response
+    return _fallback_rows(value)
 
 
-def _conversation_candidates(value: Any) -> list[dict[str, Any]]:
-    candidates: list[dict[str, Any]] = []
+def _candidate_list_from_dict(value: dict[str, Any]) -> list[Any]:
+    for key in _CONVERSATION_LIST_KEYS:
+        child = value.get(key)
+        if isinstance(child, list) and child:
+            return child
+        if isinstance(child, dict) and child:
+            return list(child.values())
+    return []
 
-    def visit(node: Any) -> None:
-        if len(candidates) >= _MAX_ARCHIVE_TRANSCRIPTS:
+
+def _conversation_candidates(value: Any) -> list[Any]:
+    """Find conversation-shaped values anywhere in an export payload.
+
+    Handles top-level lists, known container keys, and DeepSeek-style exports
+    that keep several conversation trees under one dict-valued container key.
+    """
+    candidates: list[Any] = []
+
+    def add(node: Any, *, require_text: bool = True) -> None:
+        if len(candidates) >= _MAX_CANDIDATES:
             return
-        if isinstance(node, dict):
-            if _conversation_messages(node):
-                candidates.append(node)
-                return
-            for key in _CONVERSATION_LIST_KEYS:
-                child = node.get(key)
-                if isinstance(child, (list, dict)):
-                    visit(child)
+        if require_text and not _conversation_messages(node):
             return
-        if isinstance(node, list):
-            for item in node:
-                visit(item)
-                if len(candidates) >= _MAX_ARCHIVE_TRANSCRIPTS:
-                    return
+        candidates.append(node)
 
-    visit(value)
+    if isinstance(value, list):
+        for item in value[:_MAX_CANDIDATES]:
+            add(item)
+        if not candidates:
+            add(value)
+        return candidates
+
+    if isinstance(value, dict):
+        listed = _candidate_list_from_dict(value)
+        if listed:
+            for item in listed[:_MAX_CANDIDATES]:
+                add(item)
+            if candidates:
+                return candidates
+
+        for key in ("children", "items", "records", "data", "results"):
+            child = value.get(key)
+            if isinstance(child, dict):
+                child_values = list(child.values())
+                multi = [item for item in child_values if _conversation_messages(item)]
+                if len(multi) > 1:
+                    for item in multi[:_MAX_CANDIDATES]:
+                        add(item, require_text=False)
+                    return candidates
+            if isinstance(child, list):
+                multi = [item for item in child if _conversation_messages(item)]
+                if len(multi) > 1:
+                    for item in multi[:_MAX_CANDIDATES]:
+                        add(item, require_text=False)
+                    return candidates
+
+        add(value)
     return candidates
 
 
@@ -381,7 +613,7 @@ def _safe_filename(value: str, fallback: str) -> str:
 
 
 def _render_transcript(
-    conversation: dict[str, Any],
+    conversation: Any,
     *,
     title: str,
     archive_name: str,
@@ -431,7 +663,7 @@ def _register_archive_conversation_transcripts(
 
     base = PurePosixPath(member_name.replace("\\", "/")).stem or "conversation"
     seen: set[str] = set()
-    for index, conversation in enumerate(conversations, start=1):
+    for index, conversation in enumerate(conversations[:_MAX_CANDIDATES], start=1):
         title = _conversation_title(conversation, f"Conversation {index}")
         transcript = _render_transcript(
             conversation,
@@ -473,6 +705,10 @@ def _register_archive_conversation_transcripts(
                 },
             )
         except (DuplicateEvidenceError, SherlockValidationError):
+            continue
+        except Exception:
+            # One malformed conversation must not abort the remaining
+            # transcripts of the same export.
             continue
         finally:
             Path(temp.name).unlink(missing_ok=True)

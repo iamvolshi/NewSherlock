@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 
 
 @pytest.fixture
@@ -168,7 +168,8 @@ def test_frontend_is_served_and_mock_warning_removed(client: TestClient) -> None
     root = client.get("/")
     assert root.status_code == 200
     assert '<div id="app">' in root.text
-    script = client.get("/src/app.js")
+    # The authoritative production frontend is served from /public/assets.
+    script = client.get("/public/assets/app.js")
     assert script.status_code == 200
     assert "SHERLOCK" in script.text
     assert "not connected" not in script.text

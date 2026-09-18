@@ -32,11 +32,12 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
 try:
-    from google import genai  # type: ignore[import-untyped]
+    from google import genai
 except ImportError:  # pragma: no cover - exercised by monkeypatch in tests.
     genai = None  # type: ignore[assignment]
 
@@ -244,7 +245,7 @@ def generate_gemini_brief(
     )
 
 
-def build_manifest_summary(manifest) -> str:
+def build_manifest_summary(manifest: Iterable[Any]) -> str:
     """Build a one-line manifest summary for the grounded prompt.
 
     Accepts any iterable of objects with ``evidence_id``, ``available``, and

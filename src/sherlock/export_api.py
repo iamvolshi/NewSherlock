@@ -15,7 +15,7 @@ import re
 import zipfile
 from collections.abc import Callable
 from pathlib import PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import Depends, Header, HTTPException
 from fastapi.responses import Response
@@ -24,6 +24,9 @@ from pydantic import BaseModel
 from sherlock.auth import get_current_user
 from sherlock.investigation import InvestigationContext, find_evidence_in_store
 from sherlock.manifest import build_manifest, validate_manifest
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 
 class FileExportBody(BaseModel):
@@ -221,7 +224,7 @@ def _config_payload() -> dict[str, Any]:
 
 
 def add_export_routes(
-    app: Any,
+    app: "FastAPI",
     require_owned_case: Callable[[str, dict[str, Any]], InvestigationContext],
 ) -> None:
     """Register file explorer/export routes on the SHERLOCK API app.

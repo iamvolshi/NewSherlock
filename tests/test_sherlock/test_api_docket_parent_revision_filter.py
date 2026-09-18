@@ -25,8 +25,8 @@ import pytest
 from erie.docket import FileDocketRepository, create_docket
 from fastapi.testclient import TestClient
 
-from sherlock.auth import get_current_user
 from sherlock.api import create_app
+from sherlock.auth import get_current_user
 
 CONTENT = "The contract was signed on June 4."
 

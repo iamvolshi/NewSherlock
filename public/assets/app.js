@@ -44,6 +44,19 @@ const degradedEnvelope = (detail, state = 'unavailable') => ({
   error: detail
 });
 
+// Every case-scoped request carries the verified Firebase bearer token when a
+// user is signed in. The backend never trusts a client-supplied identity;
+// without a token these endpoints return 401 and the UI asks the user to sign
+// in.
+async function authHeaders(extra = {}) {
+  const headers = { ...extra };
+  try {
+    const user = auth.currentUser;
+    if (user) headers['Authorization'] = `Bearer ${await user.getIdToken()}`;
+  } catch (e) { /* proceed unauthenticated; the backend answers 401 */ }
+  return headers;
+}
+
 async function api(path, opts = {}) {
   const deadlineMs = opts.timeoutMs !== undefined ? opts.timeoutMs : 10000;
   const isAsk = path.endsWith('/ask');
@@ -55,7 +68,7 @@ async function api(path, opts = {}) {
     const r = await fetch(`${API}${path}`, {
       ...opts,
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
+      headers: await authHeaders({ 'Content-Type': 'application/json', ...(opts.headers || {}) })
     });
     let j = {};
     try { j = await r.json(); } catch (e) {}
@@ -154,12 +167,129 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// Fresh landing-page uploads start a new SHERLOCK case: a drop/select re-arms a
+// short window during which any pre-existing active case id (for example one
+// left in localStorage by a previous visit) is discarded before the upload
+// begins, instead of silently appending to it.
+const FRESH_UPLOAD_WINDOW_MS = 8000;
+let freshUploadUntil = 0;
+function markFreshUpload() { freshUploadUntil = Date.now() + FRESH_UPLOAD_WINDOW_MS; }
+function isFreshUploadActive() { return Date.now() < freshUploadUntil; }
+
+// ---- Upload meter (progress surface for the landing intake) ----
+const UPLOAD_STYLE_ID = 'sherlockUploadMeterStyle';
+const UPLOAD_METER_ID = 'sherlockUploadMeter';
+let uploadPulseTimer = null;
+let uploadPulseValue = 0;
+let uploadScrollLocked = false;
+let lastFiles = [];
+
+function ensureUploadStyle() {
+  if (document.getElementById(UPLOAD_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = UPLOAD_STYLE_ID;
+  style.textContent = `
+    .sherlock-upload-meter{margin-top:14px;border:1px solid rgba(217,164,65,.28);background:rgba(5,12,18,.74);border-radius:14px;padding:12px;box-shadow:inset 0 0 0 1px rgba(130,210,255,.06);scroll-margin-top:120px;scroll-margin-bottom:160px}.sherlock-upload-meter[hidden]{display:none}.sherlock-upload-meter__row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase}.sherlock-upload-meter__state{color:#e9a35a}.sherlock-upload-meter__percent{color:rgba(232,245,255,.82)}.sherlock-upload-meter__track{height:8px;overflow:hidden;border-radius:999px;background:rgba(232,245,255,.10)}.sherlock-upload-meter__bar{height:100%;width:0%;border-radius:inherit;background:linear-gradient(90deg,rgba(80,198,255,.55),rgba(233,163,90,.95));transition:width 180ms ease}.sherlock-upload-meter__detail{margin-top:8px;color:rgba(232,245,255,.68);font-size:12px;line-height:1.45}.sherlock-upload-meter.is-failed{border-color:rgba(255,90,90,.5)}.sherlock-upload-meter.is-complete{border-color:rgba(80,198,255,.44)}
+  `;
+  document.head.appendChild(style);
+}
+
+function ensureUploadMeter() {
+  ensureUploadStyle();
+  const dropZone = document.getElementById('dropZone');
+  if (!dropZone) return null;
+  let meter = document.getElementById(UPLOAD_METER_ID);
+  if (!meter) {
+    meter = document.createElement('div');
+    meter.id = UPLOAD_METER_ID;
+    meter.className = 'sherlock-upload-meter';
+    meter.hidden = true;
+    meter.innerHTML = `
+      <div class="sherlock-upload-meter__row">
+        <span class="sherlock-upload-meter__state" data-upload-state>READY</span>
+        <span class="sherlock-upload-meter__percent" data-upload-percent>0%</span>
+      </div>
+      <div class="sherlock-upload-meter__track" aria-hidden="true"><div class="sherlock-upload-meter__bar" data-upload-bar></div></div>
+      <div class="sherlock-upload-meter__detail" data-upload-detail>Drop files to begin.</div>
+    `;
+    dropZone.appendChild(meter);
+  }
+  return meter;
+}
+
+function setUploadMeter(state, percent, detail) {
+  const meter = ensureUploadMeter();
+  if (!meter) return;
+  const safePercent = Math.max(0, Math.min(100, Math.round(Number(percent || 0))));
+  meter.hidden = false;
+  meter.classList.toggle('is-complete', state === 'REGISTERED');
+  meter.classList.toggle('is-failed', state === 'FAILED');
+  meter.querySelector('[data-upload-state]')?.replaceChildren(document.createTextNode(state));
+  meter.querySelector('[data-upload-percent]')?.replaceChildren(document.createTextNode(`${safePercent}%`));
+  const bar = meter.querySelector('[data-upload-bar]');
+  if (bar) bar.style.width = `${safePercent}%`;
+  meter.querySelector('[data-upload-detail]')?.replaceChildren(document.createTextNode(detail || ''));
+}
+
+function scrollToUploadMeter() {
+  if (uploadScrollLocked) return;
+  const meter = ensureUploadMeter();
+  if (!meter) return;
+  uploadScrollLocked = true;
+  requestAnimationFrame(() => meter.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' }));
+}
+
+function fileSummary(files) {
+  const list = Array.from(files || []);
+  if (!list.length) return 'No files selected.';
+  const total = list.reduce((sum, file) => sum + Number(file.size || 0), 0);
+  const names = list.slice(0, 2).map((file) => file.name).join(', ');
+  const extra = list.length > 2 ? ` + ${list.length - 2} more` : '';
+  return `${list.length} file(s) · ${formatBytes(total)} · ${names}${extra}`;
+}
+
+function stopUploadPulse() {
+  if (uploadPulseTimer) clearInterval(uploadPulseTimer);
+  uploadPulseTimer = null;
+}
+
+function startUploadPulse() {
+  stopUploadPulse();
+  uploadScrollLocked = false;
+  uploadPulseValue = 12;
+  const detail = fileSummary(lastFiles);
+  setUploadMeter('UPLOADING', uploadPulseValue, `Sending evidence to SHERLOCK… ${detail}`);
+  scrollToUploadMeter();
+  uploadPulseTimer = setInterval(() => {
+    uploadPulseValue = Math.min(88, uploadPulseValue + Math.max(1, Math.round((90 - uploadPulseValue) * 0.08)));
+    setUploadMeter('UPLOADING', uploadPulseValue, `Sending evidence to SHERLOCK… ${detail}`);
+  }, 400);
+}
+
+function rememberFiles(files, source = 'selected') {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  lastFiles = list;
+  uploadScrollLocked = false;
+  markFreshUpload();
+  setUploadMeter('QUEUED', 4, `${source.toUpperCase()}: ${fileSummary(list)}`);
+  scrollToUploadMeter();
+}
+
 async function handleFiles(files) {
   const incoming = Array.from(files || []);
   if (!incoming.length) return;
   const session = clientSession;
 
   for (const f of incoming) stagedFiles.push(f);
+  if (isFreshUploadActive() && activeCaseId) {
+    // A fresh landing upload never appends to a case left over from an
+    // earlier visit; it starts a new case.
+    activeCaseId = '';
+    localStorage.removeItem('activeCaseId');
+    caseEvidenceCount = 0;
+    caseState = { status: 'idle', id: null, error: null };
+  }
   caseState.status = activeCaseId ? 'ready' : 'pending';
   caseState.id = activeCaseId || null;
   caseState.error = null;
@@ -170,12 +300,20 @@ async function handleFiles(files) {
     if (session !== clientSession || !caseId) return;
     const fd = new FormData();
     for (const f of incoming) fd.append('files', f);
-    const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence`, { method: 'POST', body: fd });
+    startUploadPulse();
+    const response = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence`, {
+      method: 'POST',
+      body: fd,
+      headers: await authHeaders()
+    });
+    stopUploadPulse();
     if (!response.ok) {
+      setUploadMeter('FAILED', 100, `Upload failed with HTTP ${response.status}.`);
       let body = {};
       try { body = await response.json(); } catch (e) {}
       throw new Error(body.error || body.detail || `HTTP ${response.status}`);
     }
+    setUploadMeter('REGISTERED', 100, 'Evidence upload complete. SHERLOCK is ready to build the case manifest.');
     let uploadResult = {};
     try { uploadResult = await response.json(); } catch (e) {}
     if (session !== clientSession) return;
@@ -198,6 +336,8 @@ async function handleFiles(files) {
     ]);
     } catch (err) {
     if (session !== clientSession) return;
+    stopUploadPulse();
+    setUploadMeter('FAILED', 100, `Upload failed: ${err?.message || err}`);
     caseState.status = 'failed';
     // Auth failure stays auth failure — never an evidence or service message.
     caseState.error = err?.status === 401
@@ -219,10 +359,20 @@ function stageTimeline(rows) {
       const div = document.createElement('div');
       div.className = 'timeline-row fade-in';
       const esc = escapeHtml(r.value);
-      const copy = r.label === 'CASE CREATED'
-        ? `<button class="copy-btn" title="Copy case_id" onclick="navigator.clipboard.writeText('${esc}')">⏎</button>`
-        : '';
-      div.innerHTML = `<span>${escapeHtml(r.label)}</span><span>${esc}${copy}</span>`;
+      div.innerHTML = `<span>${escapeHtml(r.label)}</span><span>${esc}</span>`;
+      if (r.label === 'CASE CREATED') {
+        // The case id is stored as element data, never interpolated into an
+        // inline handler: evidence-derived values must not become executable
+        // JavaScript source.
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'copy-btn';
+        copy.title = 'Copy case_id';
+        copy.textContent = '⏎';
+        copy.dataset.copyValue = String(r.value);
+        copy.addEventListener('click', () => navigator.clipboard.writeText(copy.dataset.copyValue || ''));
+        div.lastElementChild?.appendChild(copy);
+      }
       tl.appendChild(div);
     }, i * 180);
   });
@@ -715,6 +865,17 @@ async function fetchCaseFiles(force = false) {
   return payload;
 }
 
+// ---- Export configuration (judging/demo free export vs payment gate) ----
+async function exportConfig() {
+  try {
+    const response = await fetch('/api/config', { cache: 'no-store' });
+    if (!response.ok) return { export_payment_required: false };
+    return await response.json();
+  } catch (error) {
+    return { export_payment_required: false };
+  }
+}
+
 function markdownSection(markdown, heading) {
   const lines = String(markdown || '').split('\n');
   const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
@@ -777,7 +938,7 @@ function clearCommittedExportSelection(caseId = activeCaseId) {
 }
 
 function fileExportUnlocked(caseId) {
-  if (!REPORT_PAYMENT_URL) return false;
+  if (!REPORT_PAYMENT_URL) return true;
   return localStorage.getItem(`sherlock_report_export_unlocked:${caseId}`) === 'paid';
 }
 
@@ -792,6 +953,10 @@ function paywallMessage() {
     return 'Payment window opened. Return here after payment to export.';
   }
   return 'Actual file export is paywalled. Configure REPORT_PAYMENT_URL to enable checkout.';
+}
+
+function pendingExportKey(caseId = activeCaseId) {
+  return `sherlock_pending_export_folder:${caseId || 'none'}`;
 }
 
 function renderReports() {
@@ -885,18 +1050,32 @@ async function exportCommittedFiles() {
     if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">No committed file selection. Use Explorer first.</span>';
     return;
   }
-  if (!fileExportUnlocked(activeCaseId)) {
-    if (panel) panel.innerHTML = `<span class="sherlock-report-panel__lock">${escapeHtml(paywallMessage())}</span>`;
-    return;
-  }
   try {
-    if (panel) panel.textContent = 'EXPORTS: Building ZIP package…';
+    if (panel) panel.textContent = 'EXPORTS: Building export folder…';
+    // Judging/demo mode exports directly; when payment enforcement is on, the
+    // backend /api/config says so and the browser hands off to checkout first.
+    const config = await exportConfig();
+    if (config.export_payment_required === true) {
+      const url = String(config.stripe_export_checkout_url || config.report_payment_url || REPORT_PAYMENT_URL || '');
+      if (!url) {
+        if (panel) panel.innerHTML = '<span class="sherlock-report-panel__lock">Stripe checkout is not configured. Leave payment disabled for judging/demo export.</span>';
+        return;
+      }
+      localStorage.setItem(pendingExportKey(activeCaseId), JSON.stringify({
+        case_id: activeCaseId,
+        selected_evidence_ids: selected,
+        created_at: new Date().toISOString()
+      }));
+      if (panel) panel.textContent = 'EXPORTS: Opening Stripe checkout for this export folder…';
+      window.location.assign(url);
+      return;
+    }
     const response = await fetch(`/api/cases/${encodeURIComponent(activeCaseId)}/exports/files`, {
       method: 'POST',
-      headers: {
+      headers: await authHeaders({
         'Content-Type': 'application/json',
         'X-Sherlock-Export-Unlocked': 'paid'
-      },
+      }),
       body: JSON.stringify({ selected_evidence_ids: selected })
     });
     if (!response.ok) {
@@ -951,6 +1130,18 @@ async function buildExplorer(force = false) {
   } catch (error) {
     if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">EXPLORER failed: ${escapeHtml(error.message || error)}</span>`;
     if (filesPanel) filesPanel.innerHTML = '';
+  }
+}
+
+// A persisted case must be reopened server-side after a page reload so it can
+// serve case-scoped requests; the backend auto-reopens, but keep the explicit
+// compatibility bridge for deployments without it.
+async function openPersistedCase(caseId) {
+  if (!caseId) return;
+  try {
+    await fetch(`/api/cases/${encodeURIComponent(caseId)}/open`, { method: 'POST', headers: await authHeaders() });
+  } catch (error) {
+    // the normal request path will surface the failure
   }
 }
 
@@ -1224,4 +1415,25 @@ function wire() {
   runRecoveryTyping();
 }
 
+// ---- Upload input binding (meter + fresh-upload bookkeeping) ----
+function bindUploadInputs() {
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  if (!dropZone || !fileInput || dropZone.dataset.uploadBound === '1') return;
+  dropZone.dataset.uploadBound = '1';
+  ensureUploadMeter();
+  dropZone.addEventListener('dragenter', () => setUploadMeter('READY', 0, 'Drop files to begin upload.'), true);
+  dropZone.addEventListener('drop', (event) => rememberFiles(event.dataTransfer?.files, 'dropped'), true);
+  fileInput.addEventListener('change', () => rememberFiles(fileInput.files, 'selected'), true);
+}
+
+function boot() {
+  bindUploadInputs();
+  // A case id restored from localStorage must be reopened server-side after a
+  // page reload; the backend auto-reopens, but keep the explicit bridge for
+  // deployments that have not yet picked it up.
+  if (activeCaseId) openPersistedCase(activeCaseId);
+}
+
 wire();
+boot();
