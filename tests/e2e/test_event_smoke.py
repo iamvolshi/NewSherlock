@@ -243,18 +243,19 @@ def test_event_2026_full_chain_live(tmp_path: Path) -> None:
         print(f"report: format={report['format']} len={len(report['content'])} preview={report['content'][:200]!r}")
 
         # 9. Degraded determinism proof — file inspection + 404/400 behavior
-        app_js = (Path(__file__).resolve().parents[2] / "public" / "assets" / "app.js").read_text(encoding="utf-8")
-        assert "AbortController" in app_js, "app.js missing AbortController"
-        assert "circuitBreaker" in app_js, "app.js missing circuitBreaker"
-        assert "degradedEnvelope" in app_js, "app.js missing degradedEnvelope"
-        assert "threshold: 3" in app_js or "threshold:3" in app_js, "breaker threshold 3 missing"
-        assert "cooldownMs: 30000" in app_js or "cooldownMs:30000" in app_js, "breaker cooldown 30000 missing"
-        assert "deadlineMs" in app_js, "deadlineMs missing"
+        # After modularization, hardening lives in session.js.
+        session_js = (Path(__file__).resolve().parents[2] / "public" / "assets" / "session.js").read_text(encoding="utf-8")
+        assert "AbortController" in session_js, "session.js missing AbortController"
+        assert "circuitBreaker" in session_js, "session.js missing circuitBreaker"
+        assert "degradedEnvelope" in session_js, "session.js missing degradedEnvelope"
+        assert "threshold: 3" in session_js or "threshold:3" in session_js, "breaker threshold 3 missing"
+        assert "cooldownMs: 30000" in session_js or "cooldownMs:30000" in session_js, "breaker cooldown 30000 missing"
+        assert "deadlineMs" in session_js, "deadlineMs missing"
         # deadline 10000 is default
-        assert "10000" in app_js, "deadline 10000 missing"
+        assert "10000" in session_js, "deadline 10000 missing"
         # Check that available:false + reason contract is referenced in frontend
-        assert "available: false" in app_js or "available:false" in app_js, "frontend missing available:false handling"
-        print("degraded: app.js hardening intact (AbortController 10s, breaker 3->30s, degradedEnvelope)")
+        assert "available: false" in session_js or "available:false" in session_js, "frontend missing available:false handling"
+        print("degraded: session.js hardening intact (AbortController 10s, breaker 3->30s, degradedEnvelope)")
 
         # Backend degraded: unknown case -> 404, broken docket -> 404/400 are explicit, not fake
         r = client.get("/api/cases/case_does_not_exist_123/dockets")

@@ -43,12 +43,13 @@ def test_single_application_implementation_exists() -> None:
 
 
 def test_app_js_has_degraded_path_hardening() -> None:
-    app_js = (ASSETS / "app.js").read_text(encoding="utf-8")
-    assert "AbortController" in app_js
-    assert "circuitBreaker" in app_js
-    assert "degradedEnvelope" in app_js
-    assert "threshold: 3" in app_js or "threshold:3" in app_js
-    assert "cooldownMs: 30000" in app_js or "cooldownMs:30000" in app_js
+    # After modularization, hardening lives in session.js; app.js imports it.
+    session_js = (ASSETS / "session.js").read_text(encoding="utf-8")
+    assert "AbortController" in session_js
+    assert "circuitBreaker" in session_js
+    assert "degradedEnvelope" in session_js
+    assert "threshold: 3" in session_js or "threshold:3" in session_js
+    assert "cooldownMs: 30000" in session_js or "cooldownMs:30000" in session_js
 
 
 def test_no_inline_event_handlers_in_authoritative_frontend() -> None:
