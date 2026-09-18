@@ -307,6 +307,9 @@ async function handleFiles(files) {
       headers: await authHeaders()
     });
     stopUploadPulse();
+    // A sign-out during the upload invalidates this result: never paint the
+    // stale meter state the sign-out handler just cleared.
+    if (session !== clientSession) return;
     if (!response.ok) {
       setUploadMeter('FAILED', 100, `Upload failed with HTTP ${response.status}.`);
       let body = {};
@@ -1066,7 +1069,6 @@ async function exportCommittedFiles() {
         selected_evidence_ids: selected,
         created_at: new Date().toISOString()
       }));
-      if (panel) panel.textContent = 'EXPORTS: Opening Stripe checkout for this export folder…';
       window.location.assign(url);
       return;
     }
@@ -1130,18 +1132,6 @@ async function buildExplorer(force = false) {
   } catch (error) {
     if (chronosPanel) chronosPanel.innerHTML = `<span class="sherlock-report-panel__lock">EXPLORER failed: ${escapeHtml(error.message || error)}</span>`;
     if (filesPanel) filesPanel.innerHTML = '';
-  }
-}
-
-// A persisted case must be reopened server-side after a page reload so it can
-// serve case-scoped requests; the backend auto-reopens, but keep the explicit
-// compatibility bridge for deployments without it.
-async function openPersistedCase(caseId) {
-  if (!caseId) return;
-  try {
-    await fetch(`/api/cases/${encodeURIComponent(caseId)}/open`, { method: 'POST', headers: await authHeaders() });
-  } catch (error) {
-    // the normal request path will surface the failure
   }
 }
 
@@ -1344,6 +1334,7 @@ function wire() {
     clientSession += 1;
     investigationRun += 1;
     timelineGeneration += 1;
+    stopUploadPulse();
     activeCaseId = '';
     localStorage.removeItem('activeCaseId');
     caseEvidenceCount = 0;
@@ -1421,7 +1412,6 @@ function bindUploadInputs() {
   const fileInput = document.getElementById('fileInput');
   if (!dropZone || !fileInput || dropZone.dataset.uploadBound === '1') return;
   dropZone.dataset.uploadBound = '1';
-  ensureUploadMeter();
   dropZone.addEventListener('dragenter', () => setUploadMeter('READY', 0, 'Drop files to begin upload.'), true);
   dropZone.addEventListener('drop', (event) => rememberFiles(event.dataTransfer?.files, 'dropped'), true);
   fileInput.addEventListener('change', () => rememberFiles(fileInput.files, 'selected'), true);
@@ -1429,10 +1419,6 @@ function bindUploadInputs() {
 
 function boot() {
   bindUploadInputs();
-  // A case id restored from localStorage must be reopened server-side after a
-  // page reload; the backend auto-reopens, but keep the explicit bridge for
-  // deployments that have not yet picked it up.
-  if (activeCaseId) openPersistedCase(activeCaseId);
 }
 
 wire();

@@ -137,3 +137,54 @@ class TestEndToEnd:
         context = close_investigation(context)
         stopped = shutdown(running)
         assert stopped.state.value == "stopped"
+
+
+class TestConversationTranscriptBounds:
+    """Extracted-transcript bounds match the previously deployed behavior.
+
+    Production ran these bounds through the old sitecustomize patch layer;
+    after the migration to sherlock.intake they must hold identically:
+    at most 240 conversations per export become transcripts, and each
+    transcript is truncated at 256KB with an explicit marker.
+    """
+
+    def test_candidate_count_bounded_at_240(self) -> None:
+        from sherlock.intake import _MAX_CANDIDATES, _conversation_candidates
+
+        assert _MAX_CANDIDATES == 240
+        export = [
+            {"title": f"c{n}", "messages": [{"role": "user", "content": f"m{n}"}]}
+            for n in range(300)
+        ]
+        assert len(_conversation_candidates(export)) == 240
+
+    def test_oversized_transcript_truncated_with_marker(self) -> None:
+        from sherlock.intake import (
+            _MAX_TRANSCRIPT_CHARS,
+            _render_transcript,
+        )
+
+        big = "x" * (400 * 1024)
+        transcript = _render_transcript(
+            {"title": "big", "messages": [{"role": "user", "content": big}]},
+            title="big",
+            archive_name="a.zip",
+            member_name="c.json",
+            index=1,
+        )
+        assert len(transcript) <= _MAX_TRANSCRIPT_CHARS + len(
+            "\n\n[Transcript truncated by SHERLOCK intake size guard.]\n"
+        )
+        assert "truncated by SHERLOCK" in transcript
+
+    def test_reasonable_transcript_untruncated(self) -> None:
+        from sherlock.intake import _render_transcript
+
+        transcript = _render_transcript(
+            {"title": "ok", "messages": [{"role": "user", "content": "y" * (200 * 1024)}]},
+            title="ok",
+            archive_name="a.zip",
+            member_name="c.json",
+            index=1,
+        )
+        assert "truncated by SHERLOCK" not in transcript

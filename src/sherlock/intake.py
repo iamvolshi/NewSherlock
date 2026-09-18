@@ -124,11 +124,10 @@ _MESSAGE_LIST_KEYS = (
 )
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 
-# Robust conversation-export normalization (ChatGPT/DeepSeek/custom exports).
-# These constants bound the extraction work so pathological uploads cannot
-# dominate intake: candidate conversations, per-transcript rows and size, and
-# the JSON keys recognized as content, fragments, containers, and metadata.
-_MAX_CANDIDATES = _MAX_ARCHIVE_TRANSCRIPTS
+# Candidate bound and transcript size guard: _MAX_TRANSCRIPT_CHARS is the
+# effective truncation limit (sitecustomize previously tightened it to 256KB,
+# and export_api's archive-header stripping assumes the same contract).
+_MAX_CANDIDATES = min(_MAX_ARCHIVE_TRANSCRIPTS, 240)
 _MAX_ROWS_PER_TRANSCRIPT = 500
 _MAX_TRANSCRIPT_CHARS = min(256 * 1024, _MAX_ARCHIVE_TRANSCRIPT_CHARS)
 _CONTENT_KEYS = (
@@ -640,8 +639,8 @@ def _render_transcript(
         lines.append(content.strip())
         lines.append("")
     rendered = "\n".join(lines).strip() + "\n"
-    if len(rendered) > _MAX_ARCHIVE_TRANSCRIPT_CHARS:
-        rendered = rendered[:_MAX_ARCHIVE_TRANSCRIPT_CHARS].rstrip() + "\n\n[Transcript truncated by SHERLOCK intake size guard.]\n"
+    if len(rendered) > _MAX_TRANSCRIPT_CHARS:
+        rendered = rendered[:_MAX_TRANSCRIPT_CHARS].rstrip() + "\n\n[Transcript truncated by SHERLOCK intake size guard.]\n"
     return rendered
 
 
@@ -731,11 +730,6 @@ def _register_zip_text_entries(
     into one Markdown transcript evidence file per conversation, so file export
     gives users usable transcript files instead of one monolithic JSON blob.
     """
-    if not zipfile.is_zipfile(Path(archive_location)):
-        # ``zipfile.is_zipfile`` accepts file paths, not raw bytes. Fall back to
-        # opening bytes below; this branch intentionally does nothing when the
-        # archive location is not a real local file.
-        pass
     try:
         with zipfile.ZipFile(Path(archive_location)) as zf:
             members = zf.infolist()
