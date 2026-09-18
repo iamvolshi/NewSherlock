@@ -34,8 +34,7 @@ const BOARD_CARDS = [
 
 const HERO = `
 <header class="topbar">
-  <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>
-  <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Workspace</button><span id="user-menu" class="user-menu" hidden></span></div>
+  <div class="brand">SHERLOCK <span class="brand__sub">Find Your Work</span></div>    <div class="actions"><button id="signInGoogleBtn" class="btn-dark">G Sign in with Google</button><button id="openWorkspaceBtn" class="btn-cyan">Workspace</button><span id="user-menu" class="user-menu" hidden></span><span id="userMenuHint" class="user-menu__hint" hidden>Sign in to keep your cases</span></div>
 </header>
 <section class="hero" id="top">
   <div class="hero__left">
@@ -53,6 +52,7 @@ const HERO = `
       </div>
       <button id="startInvestigationBtn" class="btn btn--primary" style="margin: 8px 0">Start Investigation</button>
       <p class="hint"><strong>Upload your files.</strong> SHERLOCK answers only from the evidence you provide.</p>
+      <p class="hint hint--sub">No account needed to try it — sign in only to keep your cases.</p>
       <div id="timeline" data-timeline class="timeline"></div>
     </div>
   </div>
@@ -169,10 +169,11 @@ async function handleFiles(files) {
     stopUploadPulse();
     if (session !== state.clientSession) return;
     if (!response.ok) {
-      setUploadMeter('FAILED', 100, `Upload failed with HTTP ${response.status}.`);
       let body = {};
       try { body = await response.json(); } catch (e) {}
-      throw new Error(body.error || body.detail || `HTTP ${response.status}`);
+      const uploadErr = new Error(body.error || body.detail || `HTTP ${response.status}`);
+      uploadErr.status = response.status;
+      throw uploadErr;
     }
     setUploadMeter('REGISTERED', 100, 'Evidence upload complete. SHERLOCK is ready to build the case manifest.');
     let uploadResult = {};
@@ -198,9 +199,12 @@ async function handleFiles(files) {
   } catch (err) {
     if (session !== state.clientSession) return;
     stopUploadPulse();
-    setUploadMeter('FAILED', 100, `Upload failed: ${err?.message || err}`);
+    const unauthorized = err?.status === 401;
+    setUploadMeter('FAILED', 100, unauthorized
+      ? 'Sign in with Google to register evidence — your files stay staged.'
+      : `Upload failed: ${err?.message || err}`);
     state.caseState.status = 'failed';
-    state.caseState.error = err?.status === 401
+    state.caseState.error = unauthorized
       ? 'Sign in with Google to create and work a case.'
       : (err?.message || 'Case creation failed. Files remain staged locally.');
     renderWorkspaceModalState();
@@ -227,9 +231,17 @@ function stageTimeline(rows) {
         copy.type = 'button';
         copy.className = 'copy-btn';
         copy.title = 'Copy case_id';
+        copy.setAttribute('aria-label', 'Copy case id');
         copy.textContent = '\u23CE';
         copy.dataset.copyValue = String(r.value);
-        copy.addEventListener('click', () => navigator.clipboard.writeText(copy.dataset.copyValue || ''));
+        copy.addEventListener('click', () => {
+          const done = () => { copy.textContent = '\u2713'; copy.title = 'Copied'; setTimeout(() => { copy.textContent = '\u23CE'; copy.title = 'Copy case_id'; }, 1600); };
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(copy.dataset.copyValue || '').then(done).catch(() => {});
+          } else {
+            done();
+          }
+        });
         div.lastElementChild?.appendChild(copy);
       }
       tl.appendChild(div);
@@ -238,6 +250,11 @@ function stageTimeline(rows) {
 }
 
 // ---- Navigation ----
+
+function showTransientHint(el, timer) {
+  if (timer) clearTimeout(timer);
+  return setTimeout(() => { el.hidden = true; }, 2000);
+}
 
 function routeFromHash(options = {}) {
   const raw = window.location.hash || '';
@@ -309,6 +326,21 @@ function wire() {
     fi.addEventListener('change', async () => { if (fi.files.length) await handleFiles(fi.files); });
   }
 
+  const dropHint = document.createElement('div');
+  dropHint.className = 'drop-hint';
+  dropHint.hidden = true;
+  dropHint.textContent = 'Drop anywhere on this panel to add files';
+  document.body.appendChild(dropHint);
+  let dropHintTimer = null;
+  window.addEventListener('dragover', (e) => { e.preventDefault(); }, true);
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (!(e.dataTransfer?.files?.length)) return;
+    if (dz.contains(e.target)) return;
+    dropHint.hidden = false;
+    dropHintTimer = showTransientHint(dropHint, dropHintTimer);
+  });
+
   document.getElementById('startInvestigationBtn')?.addEventListener('click', e => {
     e.preventDefault();
     openInvestigationModal();
@@ -326,13 +358,24 @@ function wire() {
   }
 
   signBtn?.addEventListener('click', async () => {
-    try { await completeGoogleSignIn(); } catch (e) { console.error(e); if (e?.message) alert(e.message); }
+    try { await completeGoogleSignIn(); } catch (e) {
+      console.error(e);
+      if (userMenuHint) { userMenuHint.hidden = false; userMenuHint.textContent = "Sign-in didn't complete — try again"; }
+      if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') return;
+      if (e?.message) alert(e.message);
+    }
   });
 
   wsBtn?.addEventListener('click', async (event) => {
     event.preventDefault();
     if (!auth.currentUser) {
-      try { await completeGoogleSignIn(); } catch (e) { console.error(e); if (e?.message) alert(e.message); return; }
+      try { await completeGoogleSignIn(); } catch (e) {
+        console.error(e);
+        if (userMenuHint) { userMenuHint.hidden = false; userMenuHint.textContent = "Sign-in didn't complete — try again"; }
+        if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') return;
+        if (e?.message) alert(e.message);
+        return;
+      }
     }
     openInvestigationModal();
     if (window.location.hash !== '#workspace=ingestion') history.pushState('', document.title, '#workspace=ingestion');
@@ -350,9 +393,12 @@ function wire() {
         if (userMenu) {
           userMenu.hidden = false;
           userMenu.style.display = 'inline-flex';
+          userMenu.title = 'Signed in — click to sign out';
           userMenu.innerHTML = photoURL
-            ? `<span style="display:inline-flex;align-items:center;gap:8px;"><img src="${photoURL}" alt="${escapeHtml(displayName || 'Account')}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid rgba(217,164,65,0.4);" referrerpolicy="no-referrer" /><span>${escapeHtml(displayName)}</span></span>`
-            : escapeHtml(displayName);
+            ? `<span style="display:inline-flex;align-items:center;gap:8px;"><img src="${photoURL}" alt="${escapeHtml(displayName || 'Account')}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid rgba(217,164,65,0.4);" referrerpolicy="no-referrer" /><span>${escapeHtml(displayName)}</span><span aria-hidden="true" style="font-size:10px;color:var(--text-3);">\u25BE</span></span>`
+            : `${escapeHtml(displayName)}<span aria-hidden="true" style="font-size:10px;color:var(--text-3);margin-left:6px;">\u25BE</span>`;
+          const userMenuHint = document.getElementById('userMenuHint');
+          if (userMenuHint) userMenuHint.hidden = true;
         }
       } else if (userMenu) {
         userMenu.hidden = true;
@@ -386,18 +432,17 @@ function wire() {
 
   const form = document.getElementById('accessForm');
   form?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('accessEmail').value.trim();
-    const recover = document.getElementById('accessRecover').value.trim();
-    const out = document.getElementById('accessResult');
-    if (!EMAIL_RE.test(email)) { out.textContent = 'A working email address is required.'; out.classList.add('is-error'); return; }
+    e.preventDefault();      const email = document.getElementById('accessEmail').value.trim();
+      const recover = document.getElementById('accessRecover').value.trim();
+      const out = document.getElementById('accessResult');
+      if (!EMAIL_RE.test(email)) { out.textContent = 'Enter a valid email address \u2014 for example, you@work.com.'; out.classList.add('is-error'); document.getElementById('accessEmail')?.focus(); return; }
     out.textContent = 'Sending request\u2026'; out.classList.remove('is-error');
     try {
       const r = await fetch('/api/access-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, recover }) });
       const j = await r.json();
-      if (r.ok && j.ok) { out.textContent = `Request received \u00B7 reference ${j.reference}`; out.classList.remove('is-error'); form.reset(); }
-      else { out.textContent = 'Could not send the request. Try again.'; out.classList.add('is-error'); }
-    } catch (err) { out.textContent = 'Could not send the request. Try again.'; out.classList.add('is-error'); }
+      if (r.ok && j.ok) { out.textContent = `Request received \u00B7 reference ${j.reference} \u00B7 we'll reach out with next steps`; out.classList.remove('is-error'); form.reset(); }
+      else { out.textContent = 'Could not send the request. Check your connection and try again.'; out.classList.add('is-error'); }
+    } catch (err) { out.textContent = 'Could not send the request. Check your connection and try again.'; out.classList.add('is-error'); }
   });
 
   const board = document.getElementById('board');

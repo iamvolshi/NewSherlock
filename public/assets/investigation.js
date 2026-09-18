@@ -45,6 +45,11 @@ function lineHTML(stamp, agent, label, message) {
   return `<div class="investigation-modal__line"><span class="investigation-modal__timestamp">${escapeHtml(stamp)}</span> <span class="agent--${escapeHtml(agent)} investigation-modal__agent-label">${escapeHtml(label)}</span><span class="investigation-modal__message">${escapeHtml(message)}</span></div>`;
 }
 
+function formatNameList(names) {
+  const shown = names.slice(0, 3).join(', ');
+  return names.length > 3 ? `${shown} + ${names.length - 3} more` : shown;
+}
+
 function ensureAgentPane() {
   const terminal = getTerminal();
   if (!terminal) return null;
@@ -74,8 +79,13 @@ export function renderWorkspaceModalState() {
   if (!agent) return;
 
   if (!hasCaseEvidence()) {
-    agent.innerHTML = lineHTML('00:00', 'system', 'SYSTEM', 'Add files first to begin reconstruction.') +
-      '<div class="investigation-modal__hint">Use the drop area on the start page, then return to Workspace.</div>' +
+    agent.innerHTML =
+      '<div class="investigation-modal__empty">' +
+      '<div class="investigation-modal__empty-icon" aria-hidden="true">\u2395</div>' +
+      '<h3>No evidence in this case yet</h3>' +
+      '<p>Add documents, email, images, or exports — SHERLOCK reconstructs only from the evidence you provide.</p>' +
+      '</div>' +
+      '<div class="investigation-modal__hint">Drag files onto the drop panel on the start page, or open it in one click below. Return here and the case is ready to work.</div>' +
       '<button id="addFilesBtn" class="btn btn--primary" style="margin-top:12px">Add files</button>';
     document.getElementById('addFilesBtn')?.addEventListener('click', () => {
       closeInvestigationModal();
@@ -88,8 +98,9 @@ export function renderWorkspaceModalState() {
   const evidenceLine = state.stagedFiles.length
     ? `EVIDENCE: ${state.stagedFiles.length} file(s) staged`
     : `EVIDENCE: ${state.caseEvidenceCount} registered in case`;
-  const namesLine = state.stagedFiles.length
-    ? lineHTML('00:00', 'system', 'SYSTEM', `FILES: ${state.stagedFiles.map(f => escapeHtml(f.name)).join(', ')}`)
+  const stagedNames = state.stagedFiles.map(f => f.name);
+  const namesLine = stagedNames.length
+    ? lineHTML('00:00', 'system', 'SYSTEM', `FILES: ${formatNameList(stagedNames)}`)
     : '';
   const manifest = state.caseState.status === 'pending'
     ? 'pending'
@@ -113,11 +124,15 @@ export function openInvestigationModal() {
   if (!modal) {
     document.body.insertAdjacentHTML('beforeend', investigationModalHTML());
     modal = document.getElementById('investigationModal');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'SHERLOCK workspace');
     wireInvestigation(modal);
   }
   modal.style.display = 'flex';
   document.body.style.overflow = 'hidden';
   renderWorkspaceModalState();
+  document.getElementById('closeInvestigationModal')?.focus();
   refreshCaseState().then(() => {
     const stillOpen = document.getElementById('investigationModal')?.style.display === 'flex';
     const sequenceStarted = !document.getElementById('startInvestigationFlowBtn') && hasCaseEvidence();
@@ -162,7 +177,7 @@ async function runInvestigationSequence() {
   const startBtn = document.getElementById('startInvestigationFlowBtn');
   if (startBtn) {
     startBtn.disabled = true;
-    startBtn.style.display = 'none';
+    startBtn.textContent = 'Opening case…';
   }
 
   removeChat();
@@ -174,7 +189,7 @@ async function runInvestigationSequence() {
     if (!alive()) return;
     agent.insertAdjacentHTML('beforeend', lineHTML('00:00', 'system', 'SYSTEM', INVESTIGATION_STEPS[idx].message));
     agent.scrollTop = agent.scrollHeight;
-    if (!reduce) await delay(120);
+    if (!reduce) await delay(idx === INVESTIGATION_STEPS.length - 1 ? 220 : 120);
   }
 
   if (!alive()) return;
