@@ -7,7 +7,9 @@ contracts that matter across every consumer:
 
 1. the dev root page references the authoritative assets (no second app.js);
 2. no user-controlled value can reach an inline JavaScript handler;
-3. the backend serves exactly the authoritative files in production layout.
+3. the backend serves exactly the authoritative files in production layout;
+4. case claims are gated on backend-confirmed evidence, not staged files;
+5. both entry pages pin the same cache-bust versions for every asset.
 """
 
 from __future__ import annotations
@@ -69,6 +71,53 @@ def test_clipboard_copy_uses_data_attribute_not_interpolation() -> None:
     assert "onclick" not in app_js
     assert "dataset.copyValue" in app_js
     assert "navigator.clipboard.writeText(copy.dataset.copyValue" in app_js
+
+
+def test_investigation_sequence_gated_on_registered_evidence() -> None:
+    """Staged files are not evidence: no case fact may be asserted from them.
+
+    Regression: after a failed upload, merely staged files made the workspace
+    modal claim "Evidence registered in the case." The sequence must be gated
+    on backend-confirmed registration (``caseRegistered``), and the staged
+    state must offer a registration CTA instead of running the sequence.
+    """
+    investigation_js = (ASSETS / "investigation.js").read_text(encoding="utf-8")
+    cases_js = (ASSETS / "cases.js").read_text(encoding="utf-8")
+
+    # cases.js must own the registered-evidence gate, anchored on a live case
+    # id AND a backend-confirmed evidence count.
+    assert "export function caseRegistered()" in cases_js
+    assert "state.activeCaseId && state.caseEvidenceCount > 0" in cases_js
+
+    # The investigation sequence is gated on registration, not staging.
+    assert "!caseRegistered()" in investigation_js
+    # The modal branches for staged-but-unregistered files, naming the staged
+    # files and offering sign-in / retry instead of asserting case facts.
+    assert "FILES STAGED" in investigation_js
+    assert "registerEvidenceBtn" in investigation_js
+    assert "sherlock:register-evidence" in investigation_js
+
+
+def test_entry_pages_pin_the_same_asset_versions() -> None:
+    """Both entry pages pin identical cache-bust versions for every asset.
+
+    Regression: a cache-bust that bumped only ``public/index.html`` left the
+    served root page referencing bare URLs, so browsers could pin stale
+    modules indefinitely. Every asset reference on both entry pages must
+    carry a version, and the versions must agree.
+    """
+    asset_re = re.compile(
+        r'(?:src|href)="\./(?:public/)?assets/([a-z0-9-]+\.(?:js|css))(?:\?v=([a-z0-9-]+))?"'
+    )
+    versions: dict[str, set[str | None]] = {}
+    for entry in ("index.html", "public/index.html"):
+        text = (REPO_ROOT / entry).read_text(encoding="utf-8")
+        for asset, version in asset_re.findall(text):
+            versions.setdefault(asset, set()).add(version)
+    assert versions, "no asset references found on the entry pages"
+    for asset, found in versions.items():
+        assert None not in found, f"{asset} is referenced without a cache-bust version"
+        assert len(found) == 1, f"{asset} is pinned at different versions across entry pages: {sorted(found)}"
 
 
 def test_backend_serves_authoritative_frontend_files() -> None:
