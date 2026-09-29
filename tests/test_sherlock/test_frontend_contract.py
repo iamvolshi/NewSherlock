@@ -109,14 +109,18 @@ def test_entry_pages_pin_the_same_asset_versions() -> None:
     asset_re = re.compile(
         r'(?:src|href)="\./(?:public/)?assets/([a-z0-9-]+\.(?:js|css))(?:\?v=([a-z0-9-]+))?"'
     )
-    versions: dict[str, set[str | None]] = {}
+    versions: dict[str, set[str]] = {}
+    unversioned: list[str] = []
     for entry in ("index.html", "public/index.html"):
         text = (REPO_ROOT / entry).read_text(encoding="utf-8")
         for asset, version in asset_re.findall(text):
-            versions.setdefault(asset, set()).add(version)
+            if not version:
+                unversioned.append(f"{entry}: {asset}")
+            else:
+                versions.setdefault(asset, set()).add(version)
     assert versions, "no asset references found on the entry pages"
+    assert not unversioned, f"asset references without a cache-bust version: {unversioned}"
     for asset, found in versions.items():
-        assert None not in found, f"{asset} is referenced without a cache-bust version"
         assert len(found) == 1, f"{asset} is pinned at different versions across entry pages: {sorted(found)}"
 
 
