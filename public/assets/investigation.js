@@ -3,7 +3,7 @@
 
 import { state } from './state.js';
 import { escapeHtml } from './utils.js';
-import { refreshCaseState, hasCaseEvidence } from './cases.js';
+import { refreshCaseState, hasCaseEvidence, caseRegistered } from './cases.js';
 import { ensureChat, removeChat } from './chat.js';
 import { renderExplorer, renderReports, setActiveNav, showNativeWorkspace, showWorkspaceView, hideWorkspaceView } from './explorer.js';
 import { delay } from './utils.js';
@@ -95,6 +95,24 @@ export function renderWorkspaceModalState() {
     return;
   }
 
+  if (!caseRegistered()) {
+    // Files are staged but registration failed or is still running. No fact
+    // about the case can be asserted yet; offer the concrete next step instead.
+    const authRequired = state.caseState.error && /sign in/i.test(state.caseState.error);
+    agent.innerHTML =
+      lineHTML('00:00', 'system', 'SYSTEM', `FILES STAGED: ${formatNameList(state.stagedFiles.map(f => f.name))}`) +
+      (state.caseState.error
+        ? lineHTML('00:00', 'system', 'ERROR', state.caseState.error)
+        : lineHTML('00:00', 'system', 'SYSTEM', 'Registering evidence…')) +
+      `<button id="registerEvidenceBtn" class="btn btn--primary" style="margin-top:12px">${authRequired ? 'Sign in with Google' : 'Retry upload'}</button>`;
+    document.getElementById('registerEvidenceBtn')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      // app.js owns uploads and auth; ask it to register the staged files.
+      window.dispatchEvent(new CustomEvent('sherlock:register-evidence', { detail: { mode: authRequired ? 'sign-in' : 'upload' } }));
+    });
+    return;
+  }
+
   const evidenceLine = state.stagedFiles.length
     ? `EVIDENCE: ${state.stagedFiles.length} file(s) staged`
     : `EVIDENCE: ${state.caseEvidenceCount} registered in case`;
@@ -168,7 +186,7 @@ function wireInvestigation(modal) {
 }
 
 async function runInvestigationSequence() {
-  if (!hasCaseEvidence()) {
+  if (!caseRegistered()) {
     renderWorkspaceModalState();
     return;
   }

@@ -54,6 +54,7 @@ const HERO = `
       <p class="hint"><strong>Upload your files.</strong> SHERLOCK answers only from the evidence you provide.</p>
       <p class="hint hint--sub">No account needed to try it — sign in only to keep your cases.</p>
       <div id="timeline" data-timeline class="timeline"></div>
+      <span id="dropHint" class="drop-hint" hidden>Drop anywhere on this panel to add files</span>
     </div>
   </div>
   <div class="board" id="board" aria-hidden="true">
@@ -143,7 +144,7 @@ async function handleFiles(files) {
   if (!incoming.length) return;
   const session = state.clientSession;
 
-  for (const f of incoming) state.stagedFiles.push(f);
+  for (const f of incoming) if (!state.stagedFiles.includes(f)) state.stagedFiles.push(f);
   if (isFreshUploadActive() && state.activeCaseId) {
     state.activeCaseId = '';
     localStorage.removeItem('activeCaseId');
@@ -326,19 +327,22 @@ function wire() {
     fi.addEventListener('change', async () => { if (fi.files.length) await handleFiles(fi.files); });
   }
 
-  const dropHint = document.createElement('div');
-  dropHint.className = 'drop-hint';
-  dropHint.hidden = true;
-  dropHint.textContent = 'Drop anywhere on this panel to add files';
-  document.body.appendChild(dropHint);
+  const dropHint = document.getElementById('dropHint');
   let dropHintTimer = null;
   window.addEventListener('dragover', (e) => { e.preventDefault(); }, true);
   window.addEventListener('drop', (e) => {
     e.preventDefault();
     if (!(e.dataTransfer?.files?.length)) return;
-    if (dz.contains(e.target)) return;
-    dropHint.hidden = false;
-    dropHintTimer = showTransientHint(dropHint, dropHintTimer);
+    if (!(e.target instanceof Node) || dz.contains(e.target)) return;
+    if (dropHint) { dropHint.hidden = false; dropHintTimer = showTransientHint(dropHint, dropHintTimer); }
+  });
+
+  // The investigation modal asks app.js to register staged evidence (upload or
+  // sign-in); this keeps upload and auth ownership here instead of importing
+  // this module from investigation.js.
+  window.addEventListener('sherlock:register-evidence', (e) => {
+    if (e.detail?.mode === 'sign-in') { document.getElementById('signInGoogleBtn')?.click(); return; }
+    if (state.stagedFiles.length) handleFiles(state.stagedFiles);
   });
 
   document.getElementById('startInvestigationBtn')?.addEventListener('click', e => {
@@ -357,25 +361,22 @@ function wire() {
     try { await ensureCase(); } catch (e) { console.error(e); }
   }
 
+  function handleSignInError(e) {
+    console.error(e);
+    const hint = document.getElementById('userMenuHint');
+    if (hint) { hint.hidden = false; hint.textContent = "Sign-in didn't complete — try again"; }
+    if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') return;
+    if (e?.message) alert(e.message);
+  }
+
   signBtn?.addEventListener('click', async () => {
-    try { await completeGoogleSignIn(); } catch (e) {
-      console.error(e);
-      if (userMenuHint) { userMenuHint.hidden = false; userMenuHint.textContent = "Sign-in didn't complete — try again"; }
-      if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') return;
-      if (e?.message) alert(e.message);
-    }
+    try { await completeGoogleSignIn(); } catch (e) { handleSignInError(e); }
   });
 
   wsBtn?.addEventListener('click', async (event) => {
     event.preventDefault();
     if (!auth.currentUser) {
-      try { await completeGoogleSignIn(); } catch (e) {
-        console.error(e);
-        if (userMenuHint) { userMenuHint.hidden = false; userMenuHint.textContent = "Sign-in didn't complete — try again"; }
-        if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') return;
-        if (e?.message) alert(e.message);
-        return;
-      }
+      try { await completeGoogleSignIn(); } catch (e) { handleSignInError(e); return; }
     }
     openInvestigationModal();
     if (window.location.hash !== '#workspace=ingestion') history.pushState('', document.title, '#workspace=ingestion');
@@ -399,6 +400,12 @@ function wire() {
             : `${escapeHtml(displayName)}<span aria-hidden="true" style="font-size:10px;color:var(--text-3);margin-left:6px;">\u25BE</span>`;
           const userMenuHint = document.getElementById('userMenuHint');
           if (userMenuHint) userMenuHint.hidden = true;
+        }
+        // A sign-in made from the modal's register-evidence CTA completes the
+        // interrupted upload instead of leaving the case stuck in failed.
+        if (state.caseState.status === 'failed' && state.stagedFiles.length && /sign in/i.test(state.caseState.error || '')) {
+          state.caseState = { status: 'pending', id: null, error: null };
+          handleFiles(state.stagedFiles);
         }
       } else if (userMenu) {
         userMenu.hidden = true;
@@ -432,10 +439,11 @@ function wire() {
 
   const form = document.getElementById('accessForm');
   form?.addEventListener('submit', async (e) => {
-    e.preventDefault();      const email = document.getElementById('accessEmail').value.trim();
-      const recover = document.getElementById('accessRecover').value.trim();
-      const out = document.getElementById('accessResult');
-      if (!EMAIL_RE.test(email)) { out.textContent = 'Enter a valid email address \u2014 for example, you@work.com.'; out.classList.add('is-error'); document.getElementById('accessEmail')?.focus(); return; }
+    e.preventDefault();
+    const email = document.getElementById('accessEmail').value.trim();
+    const recover = document.getElementById('accessRecover').value.trim();
+    const out = document.getElementById('accessResult');
+    if (!EMAIL_RE.test(email)) { out.textContent = 'Enter a valid email address \u2014 for example, you@work.com.'; out.classList.add('is-error'); document.getElementById('accessEmail')?.focus(); return; }
     out.textContent = 'Sending request\u2026'; out.classList.remove('is-error');
     try {
       const r = await fetch('/api/access-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, recover }) });

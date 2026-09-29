@@ -72,3 +72,10 @@ export async function refreshCaseState() {
 export function hasCaseEvidence() {
   return state.stagedFiles.length > 0 || state.caseEvidenceCount > 0;
 }
+
+// The backend has confirmed registered evidence in a live case. Staged files
+// are not evidence: no fact about the case may be asserted until registration
+// succeeded, so the investigation sequence is gated on this, not on staging.
+export function caseRegistered() {
+  return Boolean(state.activeCaseId && state.caseEvidenceCount > 0);
+}

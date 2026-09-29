@@ -253,14 +253,6 @@ p{margin:0 0 1em}
   color:var(--text-2);font-size:16px;
 }
 .investigation-modal__close:hover{border-color:var(--amber);color:var(--amber)}
-.investigation-modal__close{
-  position:absolute;top:14px;right:14px;z-index:5;
-  width:32px;height:32px;border-radius:999px;
-  border:1px solid var(--line);background:rgba(14,14,18,0.8);
-  display:flex;align-items:center;justify-content:center;
-  color:var(--text-2);cursor:pointer;font-size:16px;
-}
-.investigation-modal__close:hover{border-color:var(--amber);color:var(--amber)}
 .investigation-modal__ambient{
   position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse at 50% 45%,rgba(196,154,108,0.07) 0%,rgba(233,163,90,0.03) 30%,transparent 70%);
@@ -443,9 +435,6 @@ textarea:focus-visible,label:focus-visible,[tabindex]:focus-visible{
 .sherlock-chat__msg--pending{color:#6AA1B8;font-style:italic}
 .sherlock-input-row .btn[disabled]{opacity:.6;cursor:not-allowed}
 .sherlock-input[disabled]{opacity:.6}
-
-/* Upload meter: announced state changes */
-.sherlock-upload-meter{transition:border-color .2s ease}
 
 @media (max-width:880px){
   .user-menu__hint{display:none}
