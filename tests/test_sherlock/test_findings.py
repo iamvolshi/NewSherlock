@@ -7,6 +7,8 @@ while preserving the separation between evidence and conclusions.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from erie.evidence import canonical_id
 
@@ -31,12 +33,12 @@ from sherlock import (
     validate_investigation_context,
 )
 from sherlock.identity import canonical_finding_id
-from sherlock.investigation import inspect_investigation
+from sherlock.investigation import InvestigationContext, inspect_investigation
 from sherlock.models import FindingStatus, TimelineEventType
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -44,14 +46,14 @@ def context():
     shutdown(binding)
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> tuple[InvestigationContext, str]:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     ), canonical_id(content)
 
 
 class TestCreate:
-    def test_creates_finding(self, context) -> None:
+    def test_creates_finding(self, context: InvestigationContext) -> None:
         updated = create_finding(context, "The account was altered.")
         finding_id = canonical_finding_id(
             "The account was altered.", context.workspace.workspace_id
@@ -59,25 +61,25 @@ class TestCreate:
         assert list_findings(updated) == (finding_id,)
         assert get_finding(updated, finding_id).status == FindingStatus.DRAFT
 
-    def test_duplicate_statement_rejected(self, context) -> None:
+    def test_duplicate_statement_rejected(self, context: InvestigationContext) -> None:
         created = create_finding(context, "Duplicate statement.")
         with pytest.raises(SherlockValidationError, match="already exists"):
             create_finding(created, "Duplicate statement.")
 
-    def test_blank_statement_rejected(self, context) -> None:
+    def test_blank_statement_rejected(self, context: InvestigationContext) -> None:
         with pytest.raises(SherlockValidationError, match="statement"):
             create_finding(context, "   ")
 
 
 class TestUpdate:
-    def test_update_keeps_identity(self, context) -> None:
+    def test_update_keeps_identity(self, context: InvestigationContext) -> None:
         created = create_finding(context, "Original statement.")
         finding_id = list_findings(created)[0]
         updated = update_finding_statement(created, finding_id, "Revised statement.")
         assert list_findings(updated) == (finding_id,)
         assert get_finding(updated, finding_id).statement == "Revised statement."
 
-    def test_update_to_duplicate_rejected(self, context) -> None:
+    def test_update_to_duplicate_rejected(self, context: InvestigationContext) -> None:
         created = create_finding(create_finding(context, "A"), "B")
         a_id = canonical_finding_id("A", context.workspace.workspace_id)
         with pytest.raises(SherlockValidationError, match="already exists"):
@@ -85,20 +87,20 @@ class TestUpdate:
 
 
 class TestEvidence:
-    def test_attach_evidence(self, context) -> None:
+    def test_attach_evidence(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         registered, evidence_id = _register(created, "doc A")
         attached = attach_evidence_to_finding(registered, finding_id, evidence_id)
         assert evidence_id in get_finding(attached, finding_id).evidence_ids
 
-    def test_attach_requires_evidence_in_workspace(self, context) -> None:
+    def test_attach_requires_evidence_in_workspace(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         with pytest.raises(SherlockValidationError, match="not in the workspace"):
             attach_evidence_to_finding(created, finding_id, canonical_id("not stored"))
 
-    def test_attach_duplicate_is_idempotent(self, context) -> None:
+    def test_attach_duplicate_is_idempotent(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         registered, evidence_id = _register(created, "doc A")
@@ -106,7 +108,7 @@ class TestEvidence:
         twice = attach_evidence_to_finding(once, finding_id, evidence_id)
         assert get_finding(twice, finding_id).evidence_ids == (evidence_id,)
 
-    def test_detach_evidence(self, context) -> None:
+    def test_detach_evidence(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         registered, evidence_id = _register(created, "doc A")
@@ -116,7 +118,7 @@ class TestEvidence:
 
 
 class TestSources:
-    def test_attach_source(self, context) -> None:
+    def test_attach_source(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         with_source = create_source(created, "Email")
@@ -124,7 +126,7 @@ class TestSources:
         attached = attach_source_to_finding(with_source, finding_id, source_id)
         assert source_id in get_finding(attached, finding_id).source_ids
 
-    def test_attach_unknown_source_rejected(self, context) -> None:
+    def test_attach_unknown_source_rejected(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         with pytest.raises(SherlockValidationError, match="not in the workspace"):
@@ -134,13 +136,13 @@ class TestSources:
 
 
 class TestLifecycle:
-    def test_close_finding(self, context) -> None:
+    def test_close_finding(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         closed = close_finding(created, finding_id)
         assert get_finding(closed, finding_id).status == FindingStatus.CLOSED
 
-    def test_active_transition_via_lifecycle(self, context) -> None:
+    def test_active_transition_via_lifecycle(self, context: InvestigationContext) -> None:
         from sherlock.lifecycle import change_finding_status
 
         created = create_finding(context, "The account was altered.")
@@ -159,7 +161,7 @@ class TestLifecycle:
 
 
 class TestTimeline:
-    def test_finding_events_recorded(self, context) -> None:
+    def test_finding_events_recorded(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         registered, evidence_id = _register(created, "doc A")
@@ -172,7 +174,7 @@ class TestTimeline:
 
 
 class TestValidation:
-    def test_finding_evidence_missing_from_store(self, context) -> None:
+    def test_finding_evidence_missing_from_store(self, context: InvestigationContext) -> None:
         from sherlock.models import SherlockFinding, SherlockWorkspace
 
         finding_id = canonical_finding_id(
@@ -207,7 +209,7 @@ class TestValidation:
         codes = {issue.code for issue in result.issues}
         assert "finding_evidence_missing_from_store" in codes
 
-    def test_valid_finding_validates(self, context) -> None:
+    def test_valid_finding_validates(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         registered, evidence_id = _register(created, "doc A")
@@ -216,12 +218,12 @@ class TestValidation:
 
 
 class TestInspection:
-    def test_inspect_finding(self, context) -> None:
+    def test_inspect_finding(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         finding_id = list_findings(created)[0]
         assert "draft" in inspect_finding(created, finding_id)
 
-    def test_investigation_inspection_reports_findings(self, context) -> None:
+    def test_investigation_inspection_reports_findings(self, context: InvestigationContext) -> None:
         created = create_finding(context, "The account was altered.")
         assert "1 finding(s)" in inspect_investigation(created)
 

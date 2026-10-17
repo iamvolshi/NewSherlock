@@ -7,6 +7,8 @@ become higher-level conclusions built upon Claims.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from erie.evidence import canonical_id
 
@@ -36,12 +38,12 @@ from sherlock import (
     validate_investigation_context,
 )
 from sherlock.identity import canonical_claim_id
-from sherlock.investigation import inspect_investigation
+from sherlock.investigation import InvestigationContext, inspect_investigation
 from sherlock.models import ClaimStatus, TimelineEventType
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -49,25 +51,25 @@ def context():
     shutdown(binding)
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> tuple[InvestigationContext, str]:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     ), canonical_id(content)
 
 
 class TestCreate:
-    def test_creates_claim(self, context) -> None:
+    def test_creates_claim(self, context: InvestigationContext) -> None:
         updated = create_claim(context, "The transfer occurred.")
         claim_id = canonical_claim_id("The transfer occurred.", context.workspace.workspace_id)
         assert list_claims(updated) == (claim_id,)
         assert get_claim(updated, claim_id).status == ClaimStatus.DRAFT
 
-    def test_duplicate_statement_rejected(self, context) -> None:
+    def test_duplicate_statement_rejected(self, context: InvestigationContext) -> None:
         created = create_claim(context, "Duplicate.")
         with pytest.raises(SherlockValidationError, match="already exists"):
             create_claim(created, "Duplicate.")
 
-    def test_update_keeps_identity(self, context) -> None:
+    def test_update_keeps_identity(self, context: InvestigationContext) -> None:
         created = create_claim(context, "Original.")
         claim_id = list_claims(created)[0]
         updated = update_claim(created, claim_id, "Revised.")
@@ -76,20 +78,20 @@ class TestCreate:
 
 
 class TestEvidence:
-    def test_attach_evidence(self, context) -> None:
+    def test_attach_evidence(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         registered, evidence_id = _register(created, "doc A")
         attached = attach_evidence_to_claim(registered, claim_id, evidence_id)
         assert evidence_id in get_claim(attached, claim_id).evidence_ids
 
-    def test_attach_requires_evidence_in_workspace(self, context) -> None:
+    def test_attach_requires_evidence_in_workspace(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         with pytest.raises(SherlockValidationError, match="not in the workspace"):
             attach_evidence_to_claim(created, claim_id, canonical_id("not stored"))
 
-    def test_detach_evidence(self, context) -> None:
+    def test_detach_evidence(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         registered, evidence_id = _register(created, "doc A")
@@ -99,7 +101,7 @@ class TestEvidence:
 
 
 class TestSources:
-    def test_attach_source(self, context) -> None:
+    def test_attach_source(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         with_source = create_source(created, "Email")
@@ -109,7 +111,7 @@ class TestSources:
 
 
 class TestFindingRelationships:
-    def test_attach_claim_to_finding(self, context) -> None:
+    def test_attach_claim_to_finding(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         with_finding = create_finding(created, "The account was altered.")
@@ -117,7 +119,7 @@ class TestFindingRelationships:
         attached = attach_claim_to_finding(with_finding, finding_id, claim_id)
         assert claim_id in get_finding(attached, finding_id).claim_ids
 
-    def test_detach_claim_from_finding(self, context) -> None:
+    def test_detach_claim_from_finding(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         with_finding = create_finding(created, "The account was altered.")
@@ -128,7 +130,7 @@ class TestFindingRelationships:
 
 
 class TestLifecycle:
-    def test_close_claim(self, context) -> None:
+    def test_close_claim(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         closed = close_claim(created, claim_id)
@@ -136,7 +138,7 @@ class TestLifecycle:
 
 
 class TestTimeline:
-    def test_claim_events_recorded(self, context) -> None:
+    def test_claim_events_recorded(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         with_finding = create_finding(created, "The account was altered.")
@@ -150,7 +152,7 @@ class TestTimeline:
 
 
 class TestValidation:
-    def test_finding_references_unknown_claim(self, context) -> None:
+    def test_finding_references_unknown_claim(self, context: InvestigationContext) -> None:
         from sherlock.models import SherlockFinding, SherlockWorkspace
 
         finding_id = canonical_claim_id("F", context.workspace.workspace_id)
@@ -182,7 +184,7 @@ class TestValidation:
         codes = {issue.code for issue in result.issues}
         assert "finding_claim_not_in_workspace" in codes
 
-    def test_valid_claim_validates(self, context) -> None:
+    def test_valid_claim_validates(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         registered, evidence_id = _register(created, "doc A")
@@ -191,12 +193,12 @@ class TestValidation:
 
 
 class TestInspection:
-    def test_inspect_claim(self, context) -> None:
+    def test_inspect_claim(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         claim_id = list_claims(created)[0]
         assert "draft" in inspect_claim(created, claim_id)
 
-    def test_investigation_inspection_reports_claims(self, context) -> None:
+    def test_investigation_inspection_reports_claims(self, context: InvestigationContext) -> None:
         created = create_claim(context, "The transfer occurred.")
         assert "1 claim(s)" in inspect_investigation(created)
 

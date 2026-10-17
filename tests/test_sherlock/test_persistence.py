@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
+from typing import Any
 
 import pytest
 from erie.evidence import canonical_id
@@ -40,6 +42,7 @@ from sherlock import (
     start,
 )
 from sherlock.exceptions import SherlockValidationError as SVE
+from sherlock.investigation import InvestigationContext
 from sherlock.persistence import load, save
 from sherlock.repository import (
     FileSherlockRepository,
@@ -47,7 +50,7 @@ from sherlock.repository import (
 )
 
 
-def _non_trivial_context(binding, evidence_store_path=None):
+def _non_trivial_context(binding: Any, evidence_store_path: str | None = None) -> InvestigationContext:
     """Build a non-trivial investigation context (1 source, 2 evidence, claim, finding, relationship, collection)."""
     context = open_investigation(binding, "default", "case-001")
     context = create_source(context, "Email")
@@ -70,30 +73,30 @@ def _non_trivial_context(binding, evidence_store_path=None):
     return context
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> tuple[InvestigationContext, str]:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     ), canonical_id(content)
 
 
 class TestRepository:
-    def test_write_and_read(self, tmp_path) -> None:
+    def test_write_and_read(self, tmp_path: Path) -> None:
         repo = FileSherlockRepository(tmp_path / "repo.json")
         application = start("sherlock").application
         repo.upsert_application(application)
         assert repo.get_application(application.application_id) == application
 
-    def test_unknown_application(self, tmp_path) -> None:
+    def test_unknown_application(self, tmp_path: Path) -> None:
         repo = FileSherlockRepository(tmp_path / "repo.json")
         assert repo.get_application("sherlock_" + "a" * 16) is None
 
-    def test_list_applications(self, tmp_path) -> None:
+    def test_list_applications(self, tmp_path: Path) -> None:
         repo = FileSherlockRepository(tmp_path / "repo.json")
         application = start("sherlock").application
         repo.upsert_application(application)
         assert repo.list_applications() == (application,)
 
-    def test_deterministic_file(self, tmp_path) -> None:
+    def test_deterministic_file(self, tmp_path: Path) -> None:
         path_a = tmp_path / "a.json"
         path_b = tmp_path / "b.json"
         application = start("sherlock").application
@@ -101,7 +104,7 @@ class TestRepository:
         FileSherlockRepository(path_b).upsert_application(application)
         assert path_a.read_text(encoding="utf-8") == path_b.read_text(encoding="utf-8")
 
-    def test_unsupported_schema_version(self, tmp_path) -> None:
+    def test_unsupported_schema_version(self, tmp_path: Path) -> None:
         path = tmp_path / "repo.json"
         path.write_text(
             json.dumps(
@@ -112,13 +115,13 @@ class TestRepository:
         with pytest.raises(SherlockRepositoryError, match="schema version"):
             FileSherlockRepository(path)
 
-    def test_malformed_rejection(self, tmp_path) -> None:
+    def test_malformed_rejection(self, tmp_path: Path) -> None:
         path = tmp_path / "repo.json"
         path.write_text("not json", encoding="utf-8")
         with pytest.raises(SherlockRepositoryError, match="malformed"):
             FileSherlockRepository(path)
 
-    def test_invalid_enum_rejection(self, tmp_path) -> None:
+    def test_invalid_enum_rejection(self, tmp_path: Path) -> None:
         path = tmp_path / "repo.json"
         binding = start("sherlock")
         context = open_investigation(binding, "default", "case-001")
@@ -137,14 +140,14 @@ class TestRepository:
 
 
 class TestSaveLoad:
-    def _setup(self, tmp_path):
+    def _setup(self, tmp_path: Path) -> tuple[Any, InvestigationContext, Path]:
         repo_path = tmp_path / "repo.json"
         store_path = str(tmp_path / "store.json")
         binding = start("sherlock", evidence_store_path=store_path)
         context = _non_trivial_context(binding)
         return binding, context, repo_path
 
-    def test_complete_round_trip(self, tmp_path) -> None:
+    def test_complete_round_trip(self, tmp_path: Path) -> None:
         binding, context, repo_path = self._setup(tmp_path)
         save(context, FileSherlockRepository(repo_path))
 
@@ -171,7 +174,7 @@ class TestSaveLoad:
         shutdown(fresh_binding)
         shutdown(binding)
 
-    def test_evidence_recovered_from_durable_erie_store(self, tmp_path) -> None:
+    def test_evidence_recovered_from_durable_erie_store(self, tmp_path: Path) -> None:
         binding, context, repo_path = self._setup(tmp_path)
         save(context, FileSherlockRepository(repo_path))
 
@@ -191,7 +194,7 @@ class TestSaveLoad:
         shutdown(fresh_binding)
         shutdown(binding)
 
-    def test_evidence_count_preserved(self, tmp_path) -> None:
+    def test_evidence_count_preserved(self, tmp_path: Path) -> None:
         binding, context, repo_path = self._setup(tmp_path)
         save(context, FileSherlockRepository(repo_path))
         fresh_binding = start("sherlock", evidence_store_path=str(tmp_path / "store.json"))
@@ -206,7 +209,7 @@ class TestSaveLoad:
         shutdown(fresh_binding)
         shutdown(binding)
 
-    def test_missing_erie_evidence_rejected(self, tmp_path) -> None:
+    def test_missing_erie_evidence_rejected(self, tmp_path: Path) -> None:
         binding, context, repo_path = self._setup(tmp_path)
         save(context, FileSherlockRepository(repo_path))
 
@@ -223,7 +226,7 @@ class TestSaveLoad:
         shutdown(fresh_binding)
         shutdown(binding)
 
-    def test_unknown_workspace_rejected(self, tmp_path) -> None:
+    def test_unknown_workspace_rejected(self, tmp_path: Path) -> None:
         binding, context, repo_path = self._setup(tmp_path)
         save(context, FileSherlockRepository(repo_path))
         fresh_binding = start("sherlock", evidence_store_path=str(tmp_path / "store.json"))
@@ -238,7 +241,7 @@ class TestSaveLoad:
         shutdown(fresh_binding)
         shutdown(binding)
 
-    def test_save_does_not_add_timeline_events(self, tmp_path) -> None:
+    def test_save_does_not_add_timeline_events(self, tmp_path: Path) -> None:
         binding, context, repo_path = self._setup(tmp_path)
         before = len(list_events(context))
         save(context, FileSherlockRepository(repo_path))
@@ -246,7 +249,7 @@ class TestSaveLoad:
 
 
 class TestProcessBoundary:
-    def test_genuine_process_boundary_round_trip(self, tmp_path) -> None:
+    def test_genuine_process_boundary_round_trip(self, tmp_path: Path) -> None:
         repo_path = str(tmp_path / "repo.json")
         store_path = str(tmp_path / "store.json")
 

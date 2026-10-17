@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from erie.api.retrieval import Retriever
@@ -29,17 +31,18 @@ from sherlock import (
     shutdown,
     start,
 )
+from sherlock.investigation import InvestigationContext
 from sherlock.retrieval import RetrievalResultView, retrieve
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> InvestigationContext:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     )
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -53,13 +56,13 @@ class TestBinding:
         assert binding.retriever is not None
         shutdown(binding)
 
-    def test_retriever_available_in_context(self, context) -> None:
+    def test_retriever_available_in_context(self, context: InvestigationContext) -> None:
         assert context.retriever is not None
         assert isinstance(context.retriever, Retriever)
 
 
 class TestQuery:
-    def test_one_matching_result(self, context) -> None:
+    def test_one_matching_result(self, context: InvestigationContext) -> None:
         context = _register(context, "signed employment contract")
         view = retrieve(context, "contract")
         assert isinstance(view, RetrievalResultView)
@@ -67,28 +70,28 @@ class TestQuery:
         assert len(view.evidence_ids) == 1
         assert view.evidence_ids[0].startswith("canonical_")
 
-    def test_multiple_results(self, context) -> None:
+    def test_multiple_results(self, context: InvestigationContext) -> None:
         context = _register(context, "first contract clause")
         context = _register(context, "second contract clause")
         view = retrieve(context, "contract")
         assert view.result_count == 2
         assert len(view.evidence_ids) == 2
 
-    def test_zero_result_query(self, context) -> None:
+    def test_zero_result_query(self, context: InvestigationContext) -> None:
         context = _register(context, "signed employment contract")
         view = retrieve(context, "aircraft")
         assert view.result_count == 0
         assert view.evidence_ids == ()
 
-    def test_empty_query_rejected(self, context) -> None:
+    def test_empty_query_rejected(self, context: InvestigationContext) -> None:
         with pytest.raises(SherlockValidationError, match="query"):
             retrieve(context, "   ")
 
-    def test_invalid_limit_rejected(self, context) -> None:
+    def test_invalid_limit_rejected(self, context: InvestigationContext) -> None:
         with pytest.raises(SherlockValidationError, match="limit"):
             retrieve(context, "contract", limit=0)
 
-    def test_limit_handled_through_erie(self, context) -> None:
+    def test_limit_handled_through_erie(self, context: InvestigationContext) -> None:
         context = _register(context, "first contract clause")
         context = _register(context, "second contract clause")
         view = retrieve(context, "contract", limit=1)
@@ -111,7 +114,7 @@ class TestScoping:
         close_investigation(context_b)
         shutdown(binding)
 
-    def test_no_investigation_mutation(self, context) -> None:
+    def test_no_investigation_mutation(self, context: InvestigationContext) -> None:
         context = _register(context, "contract clause")
         evidence_before = evidence_count(context)
         sources_before = len(list_sources(context))
@@ -127,7 +130,7 @@ class TestScoping:
 
 
 class TestStores:
-    def test_retrieval_with_file_store(self, tmp_path) -> None:
+    def test_retrieval_with_file_store(self, tmp_path: Path) -> None:
         binding = start("sherlock", evidence_store_path=str(tmp_path / "store.json"))
         context = open_investigation(binding, "default", "case-001")
         context = _register(context, "contract from file store")
@@ -136,11 +139,11 @@ class TestStores:
         close_investigation(context)
         shutdown(binding)
 
-    def test_erie_failure_propagation(self, context) -> None:
+    def test_erie_failure_propagation(self, context: InvestigationContext) -> None:
         from sherlock.investigation import _workspace_by_id
 
-        class _BrokenRetriever(Retriever):
-            def retrieve(self, request):
+        class _BrokenRetriever:
+            def retrieve(self, request: object) -> object:
                 raise RuntimeError("retrieval exploded")
 
         workspace = _workspace_by_id(context.application, context.workspace.workspace_id)
@@ -158,7 +161,7 @@ class TestStores:
 
 
 class TestDurableRestart:
-    def test_retrieval_across_process_boundary(self, tmp_path) -> None:
+    def test_retrieval_across_process_boundary(self, tmp_path: Path) -> None:
         repo_path = str(tmp_path / "repo.json")
         store_path = str(tmp_path / "store.json")
 
@@ -214,7 +217,8 @@ class TestDurableRestart:
         assert "retrieved canonical_" in reader_result.stdout
 
 
-def _content_for(context, evidence_id: str) -> str:
+def _content_for(context: InvestigationContext, evidence_id: str) -> str:
     from sherlock import retrieve_evidence
 
-    return retrieve_evidence(context, evidence_id).content
+    content: str = retrieve_evidence(context, evidence_id).content
+    return content

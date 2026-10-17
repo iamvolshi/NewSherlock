@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from erie.evidence import canonical_id
@@ -36,6 +38,7 @@ from sherlock import (
     shutdown,
     start,
 )
+from sherlock.investigation import InvestigationContext
 from sherlock.reasoning import reason
 from sherlock.report import (
     CaseReport,
@@ -45,7 +48,7 @@ from sherlock.report import (
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -53,7 +56,7 @@ def context():
     shutdown(binding)
 
 
-def _non_trivial(context):
+def _non_trivial(context: InvestigationContext) -> InvestigationContext:
     context = create_source(context, "Email")
     source_id = list_sources(context)[0]
     context = register_investigator_evidence(
@@ -77,7 +80,7 @@ def _non_trivial(context):
 
 
 class TestConstruction:
-    def test_builds_report(self, context) -> None:
+    def test_builds_report(self, context: InvestigationContext) -> None:
         report = build_report(_non_trivial(context))
         assert isinstance(report, CaseReport)
         assert report.investigation.investigation_id == context.investigation.canonical_id
@@ -90,32 +93,32 @@ class TestConstruction:
         assert len(report.collections) == 1
         assert len(report.timeline) > 0
 
-    def test_deterministic(self, context) -> None:
+    def test_deterministic(self, context: InvestigationContext) -> None:
         case = _non_trivial(context)
         first = build_report(case)
         second = build_report(case)
         assert first == second
         assert render_report(first) == render_report(second)
 
-    def test_timeline_sequence_preserved(self, context) -> None:
+    def test_timeline_sequence_preserved(self, context: InvestigationContext) -> None:
         case = _non_trivial(context)
         report = build_report(case)
         sequences = [event.sequence for event in report.timeline]
         assert sequences == list(range(1, len(sequences) + 1))
 
-    def test_evidence_references_are_canonical(self, context) -> None:
+    def test_evidence_references_are_canonical(self, context: InvestigationContext) -> None:
         case = _non_trivial(context)
         report = build_report(case)
         assert all(ref.startswith("canonical_") for ref in report.evidence.evidence_ids)
 
 
 class TestSections:
-    def test_investigation_section(self, context) -> None:
+    def test_investigation_section(self, context: InvestigationContext) -> None:
         report = build_report(_non_trivial(context))
         assert report.investigation.application_id == context.application.application_id
         assert report.investigation.session_id == context.session.session_id
 
-    def test_source_membership_projection(self, context) -> None:
+    def test_source_membership_projection(self, context: InvestigationContext) -> None:
         case = _non_trivial(context)
         report = build_report(case)
         evidence_id = case.workspace.evidence_ids[0]
@@ -126,7 +129,7 @@ class TestSections:
 
 
 class TestIntegrity:
-    def test_missing_erie_evidence_rejected(self, context) -> None:
+    def test_missing_erie_evidence_rejected(self, context: InvestigationContext) -> None:
         from sherlock.models import SherlockWorkspace
 
         case = _non_trivial(context)
@@ -155,13 +158,13 @@ class TestIntegrity:
 
 
 class TestReadOnly:
-    def test_no_investigation_mutation(self, context) -> None:
+    def test_no_investigation_mutation(self, context: InvestigationContext) -> None:
         case = _non_trivial(context)
         events_before = len(list_events(case))
         build_report(case)
         assert len(list_events(case)) == events_before
 
-    def test_no_reasoning_result_injection(self, context) -> None:
+    def test_no_reasoning_result_injection(self, context: InvestigationContext) -> None:
         case = _non_trivial(context)
         before = build_report(case)
         reason(case, "contract")
@@ -170,7 +173,7 @@ class TestReadOnly:
 
 
 class TestRendering:
-    def test_markdown_render(self, context) -> None:
+    def test_markdown_render(self, context: InvestigationContext) -> None:
         text = render_report(build_report(_non_trivial(context)))
         assert text.startswith("# Case Report")
         for section in (
@@ -186,7 +189,7 @@ class TestRendering:
         ):
             assert section in text
 
-    def test_no_synthetic_specialist_or_temporal_claims(self, context) -> None:
+    def test_no_synthetic_specialist_or_temporal_claims(self, context: InvestigationContext) -> None:
         """Reports contain no fabricated execution ledger, no TEMPUS frame, and
         no CHRONOS chronology — none of these are real recorded work."""
         text = render_report(build_report(_non_trivial(context)))
@@ -202,11 +205,11 @@ class TestRendering:
         ):
             assert fabrication not in text
 
-    def test_application_history_labeled_as_such(self, context) -> None:
+    def test_application_history_labeled_as_such(self, context: InvestigationContext) -> None:
         text = render_report(build_report(_non_trivial(context)))
         assert "Application history only" in text
 
-    def test_date_mentions_are_mentions_not_events(self, context) -> None:
+    def test_date_mentions_are_mentions_not_events(self, context: InvestigationContext) -> None:
         # Register evidence containing a date-like string. The report may
         # list it as a mention, but must not promote it to an event or
         # chronology entry.
@@ -226,7 +229,7 @@ class TestRendering:
 
 
 class TestDurableRestart:
-    def test_report_rebuild_across_process_boundary(self, tmp_path) -> None:
+    def test_report_rebuild_across_process_boundary(self, tmp_path: Path) -> None:
         repo_path = str(tmp_path / "repo.json")
         store_path = str(tmp_path / "store.json")
 

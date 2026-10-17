@@ -8,6 +8,8 @@ reasoning.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
 from sherlock import (
@@ -23,13 +25,13 @@ from sherlock import (
     start,
     validate_timeline,
 )
-from sherlock.investigation import inspect_investigation
+from sherlock.investigation import InvestigationContext, inspect_investigation
 from sherlock.models import TimelineEvent, TimelineEventType
 from sherlock.timeline import inspect_timeline
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -37,37 +39,37 @@ def context():
     shutdown(binding)
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> InvestigationContext:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     )
 
 
-def _last(context) -> TimelineEvent:
+def _last(context: InvestigationContext) -> TimelineEvent:
     return list_events(context)[-1]
 
 
 class TestOpenClose:
-    def test_open_appends_opened_event(self, context) -> None:
+    def test_open_appends_opened_event(self, context: InvestigationContext) -> None:
         assert len(list_events(context)) == 1
         event = _last(context)
         assert event.event_type == TimelineEventType.INVESTIGATION_OPENED
         assert event.sequence == 1
         assert event.event_id.startswith("timeline_event_")
 
-    def test_close_appends_closed_event(self, context) -> None:
+    def test_close_appends_closed_event(self, context: InvestigationContext) -> None:
         closed = close_investigation(context)
         assert _last(closed).event_type == TimelineEventType.INVESTIGATION_CLOSED
 
 
 class TestSourceEvents:
-    def test_source_created(self, context) -> None:
+    def test_source_created(self, context: InvestigationContext) -> None:
         updated = create_source(context, "Email")
         event = _last(updated)
         assert event.event_type == TimelineEventType.SOURCE_CREATED
         assert event.source_id in {s.source_id for s in updated.workspace.sources}
 
-    def test_source_renamed(self, context) -> None:
+    def test_source_renamed(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = _last(created).source_id
         renamed = rename_source(created, source_id, "Correspondence")
@@ -77,13 +79,13 @@ class TestSourceEvents:
 
 
 class TestEvidenceEvents:
-    def test_evidence_registered(self, context) -> None:
+    def test_evidence_registered(self, context: InvestigationContext) -> None:
         updated = _register(context, "doc A")
         event = _last(updated)
         assert event.event_type == TimelineEventType.EVIDENCE_REGISTERED
         assert event.evidence_id in updated.workspace.evidence_ids
 
-    def test_evidence_attached(self, context) -> None:
+    def test_evidence_attached(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         registered = _register(created, "doc A")
         evidence_id = registered.workspace.evidence_ids[-1]
@@ -94,7 +96,7 @@ class TestEvidenceEvents:
         assert event.source_id == source_id
         assert event.evidence_id == evidence_id
 
-    def test_evidence_detached(self, context) -> None:
+    def test_evidence_detached(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         registered = _register(created, "doc A")
         evidence_id = registered.workspace.evidence_ids[-1]
@@ -105,28 +107,28 @@ class TestEvidenceEvents:
 
 
 class TestOrdering:
-    def test_sequences_are_monotonic(self, context) -> None:
+    def test_sequences_are_monotonic(self, context: InvestigationContext) -> None:
         updated = create_source(context, "Email")
         updated = _register(updated, "doc A")
         updated = create_source(updated, "Slack")
         events = list_events(updated)
         assert [e.sequence for e in events] == list(range(1, len(events) + 1))
 
-    def test_event_ids_are_deterministic_and_unique(self, context) -> None:
+    def test_event_ids_are_deterministic_and_unique(self, context: InvestigationContext) -> None:
         updated = _register(context, "doc A")
         updated = _register(updated, "doc B")
         events = list_events(updated)
         assert all(e.event_id.startswith("timeline_event_") for e in events)
         assert len({e.event_id for e in events}) == len(events)
 
-    def test_timeline_validates(self, context) -> None:
+    def test_timeline_validates(self, context: InvestigationContext) -> None:
         updated = create_source(context, "Email")
         updated = _register(updated, "doc A")
         assert validate_timeline(updated).valid
 
 
 class TestValidation:
-    def test_duplicate_sequence_rejected(self, context) -> None:
+    def test_duplicate_sequence_rejected(self, context: InvestigationContext) -> None:
         broken = _with_timeline(
             context,
             (
@@ -139,7 +141,7 @@ class TestValidation:
         codes = {issue.code for issue in result.issues}
         assert "duplicate_sequence" in codes
 
-    def test_non_monotonic_sequence_rejected(self, context) -> None:
+    def test_non_monotonic_sequence_rejected(self, context: InvestigationContext) -> None:
         broken = _with_timeline(
             context,
             (
@@ -152,7 +154,7 @@ class TestValidation:
         codes = {issue.code for issue in result.issues}
         assert "non_monotonic_sequence" in codes
 
-    def test_invalid_evidence_reference_rejected(self, context) -> None:
+    def test_invalid_evidence_reference_rejected(self, context: InvestigationContext) -> None:
         broken = _with_timeline(
             context,
             (
@@ -168,10 +170,10 @@ class TestValidation:
 
 
 class TestInspection:
-    def test_inspect_timeline(self, context) -> None:
+    def test_inspect_timeline(self, context: InvestigationContext) -> None:
         assert "investigation timeline holds 1 event(s)" in inspect_timeline(context)
 
-    def test_investigation_inspection_reports_timeline(self, context) -> None:
+    def test_investigation_inspection_reports_timeline(self, context: InvestigationContext) -> None:
         assert "timeline event(s)" in inspect_investigation(context)
 
 
@@ -200,7 +202,7 @@ class TestEndToEnd:
 
 
 def _event(
-    context,
+    context: InvestigationContext,
     sequence: int,
     event_type: TimelineEventType,
     *,
@@ -215,7 +217,9 @@ def _event(
     )
 
 
-def _with_timeline(context, events: tuple[TimelineEvent, ...]):
+def _with_timeline(
+    context: InvestigationContext, events: tuple[TimelineEvent, ...]
+) -> InvestigationContext:
     from sherlock.models import SherlockWorkspace
 
     workspace = SherlockWorkspace(
