@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -37,7 +38,7 @@ def _health(client: TestClient) -> None:
 def _create_case(client: TestClient) -> str:
     r = client.post("/api/cases", json={"name": "event-2026-rc1"})
     assert r.status_code == 200, r.text
-    case_id = r.json()["case_id"]
+    case_id = str(r.json()["case_id"])
     assert case_id, "case_id empty"
     print(f"case_id: {case_id}")
     return case_id
@@ -73,7 +74,7 @@ def _ingest_seed(client: TestClient, case_id: str) -> list[str]:
     return evidence_ids
 
 
-def _ask(client: TestClient, case_id: str, question: str) -> dict:
+def _ask(client: TestClient, case_id: str, question: str) -> dict[str, Any]:
     r = client.post(f"/api/cases/{case_id}/ask", json={"question": question})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -91,7 +92,7 @@ def _ask(client: TestClient, case_id: str, question: str) -> dict:
     else:
         assert "reason" in prov, "unavailable provenance missing reason"
         print(f"ask (unavailable): {question[:60]!r} -> reason={prov.get('reason')}")
-    return body
+    return dict(body)
 
 
 def test_event_2026_full_chain_live(tmp_path: Path) -> None:
@@ -128,8 +129,8 @@ def test_event_2026_full_chain_live(tmp_path: Path) -> None:
             "custody",
             "spec v1",
         ]
-        dockets: list[dict] = []
-        last_custody: dict | None = None
+        dockets: list[dict[str, Any]] = []
+        last_custody: dict[str, Any] | None = None
         for q in questions:
             body = _ask(client, case_id, q)
             prov = body["provenance"]

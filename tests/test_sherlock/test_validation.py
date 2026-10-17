@@ -258,6 +258,7 @@ class TestApplicationValidation:
 
     def test_profile_id_mismatch(self) -> None:
         application = make_application()
+        assert application.profile is not None
         profile = replace(application.profile, profile_id="profile_wrong")
         result = validate_sherlock_application(replace(application, profile=profile))
         assert any(i.code == "profile_id_mismatch" for i in result.issues)
@@ -281,6 +282,7 @@ class TestApplicationValidation:
 
     def test_profile_id_reproducible(self) -> None:
         application = make_application()
+        assert application.profile is not None
         assert application.profile.profile_id == canonical_profile_id(
             application.application_id
         )

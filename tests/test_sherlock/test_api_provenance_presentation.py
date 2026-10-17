@@ -9,6 +9,7 @@ underlying provenance payload and evidence store stay untouched.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from sherlock.auth import get_current_user
 
 
 @pytest.fixture
-def client(tmp_path: Path):
+def client(tmp_path: Path) -> Iterator[TestClient]:
     app = create_app(case_store=tmp_path)
     # Tests act as one verified user (ownership gate satisfied by dependency override;
     # Firebase verification does not run offline).

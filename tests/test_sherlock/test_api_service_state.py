@@ -8,7 +8,9 @@ axes must never be conflated in either direction.
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +21,7 @@ from sherlock.exceptions import ReasoningUnavailableError
 
 
 @pytest.fixture
-def client(tmp_path: Path):
+def client(tmp_path: Path) -> Generator[TestClient, None, None]:
     app = create_app(case_store=tmp_path)
     # Tests act as one verified user (ownership gate satisfied by dependency override;
     # Firebase verification does not run offline).
@@ -32,7 +34,9 @@ def client(tmp_path: Path):
 
 @pytest.fixture
 def case_id(client: TestClient) -> str:
-    return client.post("/api/cases", json={"name": "Contract Case"}).json()["case_id"]
+    body = client.post("/api/cases", json={"name": "Contract Case"}).json()
+    case = str(body["case_id"])
+    return case
 
 
 def _upload(client: TestClient, case_id: str, name: str, content: str) -> None:
@@ -75,7 +79,7 @@ class TestServiceFailure:
     ) -> None:
         _upload(client, case_id, "note.txt", "The contract was signed on June 4.")
 
-        def _broken(*args, **kwargs):
+        def _broken(*args: object, **kwargs: object) -> NoReturn:
             raise ReasoningUnavailableError("ERIE reasoning failed: exploded")
 
         monkeypatch.setattr("sherlock.api.reason", _broken)
@@ -96,7 +100,7 @@ class TestServiceFailure:
     ) -> None:
         _upload(client, case_id, "note.txt", "The contract was signed on June 4.")
 
-        def _broken_retrieve(*args, **kwargs):
+        def _broken_retrieve(*args: object, **kwargs: object) -> NoReturn:
             raise ReasoningUnavailableError("ERIE retrieval failed: exploded")
 
         # reason() calls the retrieval service through sherlock.reasoning's

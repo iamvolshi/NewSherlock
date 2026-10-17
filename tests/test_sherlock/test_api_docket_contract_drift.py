@@ -107,6 +107,7 @@ def route_for(app: object, path: str) -> APIRoute:
         for route in app.routes  # type: ignore[attr-defined]
         if isinstance(route, APIRoute)
         and route.path == path
+        and route.methods is not None
         and "GET" in route.methods
     ]
     assert len(matches) == 1

@@ -9,6 +9,7 @@ fields.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, NoReturn
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -21,7 +22,7 @@ USER_A = {"uid": "uid-user-a", "email": "a@example.com", "name": "User A"}
 USER_B = {"uid": "uid-user-b", "email": "b@example.com", "name": "User B"}
 
 
-def _app(tmp_path: Path):
+def _app(tmp_path: Path) -> Any:
     app = create_app(case_store=tmp_path)
     # Tests substitute the verified-identity dependency; Firebase's verifier
     # cannot run offline. The override injects exactly the decoded-token shape
@@ -30,12 +31,12 @@ def _app(tmp_path: Path):
     return app
 
 
-def _as_user(app, user: dict) -> None:
+def _as_user(app: Any, user: dict[str, str]) -> None:
     app.dependency_overrides[get_current_user] = lambda: dict(user)
 
 
-def _as_anonymous(app) -> None:
-    def _deny():
+def _as_anonymous(app: Any) -> None:
+    def _deny() -> NoReturn:
         raise HTTPException(status_code=401, detail="authentication required")
 
     app.dependency_overrides[get_current_user] = _deny
@@ -44,7 +45,7 @@ def _as_anonymous(app) -> None:
 def _create_case(client: TestClient, name: str = "Owned Case") -> str:
     response = client.post("/api/cases", json={"name": name})
     assert response.status_code == 200, response.text
-    return response.json()["case_id"]
+    return str(response.json()["case_id"])
 
 
 def _upload(client: TestClient, case_id: str, name: str, content: str) -> None:
@@ -81,14 +82,14 @@ class TestCreation:
                 json={"name": "Hijack", "owner_id": USER_B["uid"]},
             )
             assert response.status_code == 200
-            case_id = response.json()["case_id"]
+            case_id = str(response.json()["case_id"])
         meta = CaseLibrary(tmp_path).get_meta(case_id)
         assert meta is not None
         assert meta.owner_id == USER_A["uid"]
 
 
 class TestCrossUserDenied:
-    def _setup_owned_case(self, tmp_path: Path) -> tuple:
+    def _setup_owned_case(self, tmp_path: Path) -> tuple[Any, str]:
         app = _app(tmp_path)
         with TestClient(app) as client:
             case_id = _create_case(client)
@@ -217,5 +218,5 @@ class TestSemanticContractPreserved:
         assert body.get("service_state") != "ok"
 
 
-def library_cases(root: Path) -> list:
+def library_cases(root: Path) -> list[str]:
     return [meta.case_id for meta in CaseLibrary(root).list_cases()]

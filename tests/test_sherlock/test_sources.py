@@ -6,6 +6,8 @@ owned Evidence Sources while ERIE remains the authoritative owner of evidence.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from erie.evidence import canonical_id
 
@@ -26,10 +28,11 @@ from sherlock import (
     validate_investigation_context,
 )
 from sherlock.identity import canonical_source_id
+from sherlock.investigation import InvestigationContext
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -37,46 +40,46 @@ def context():
     shutdown(binding)
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> tuple[InvestigationContext, str]:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     ), canonical_id(content)
 
 
 class TestCreate:
-    def test_creates_source(self, context) -> None:
+    def test_creates_source(self, context: InvestigationContext) -> None:
         updated = create_source(context, "Email")
         assert list_sources(updated) == (canonical_source_id("Email", context.workspace.workspace_id),)
         assert updated.workspace.active_source_id == canonical_source_id(
             "Email", context.workspace.workspace_id
         )
 
-    def test_deterministic_identity(self, context) -> None:
+    def test_deterministic_identity(self, context: InvestigationContext) -> None:
         first = create_source(context, "Email")
         second = create_source(context, "Email")
         assert get_source(first, list_sources(first)[0]).source_id == get_source(
             second, list_sources(second)[0]
         ).source_id
 
-    def test_duplicate_name_rejected(self, context) -> None:
+    def test_duplicate_name_rejected(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         with pytest.raises(SherlockValidationError, match="already exists"):
             create_source(created, "Email")
 
-    def test_blank_name_rejected(self, context) -> None:
+    def test_blank_name_rejected(self, context: InvestigationContext) -> None:
         with pytest.raises(SherlockValidationError, match="non-empty name"):
             create_source(context, "   ")
 
 
 class TestRename:
-    def test_rename_keeps_identity(self, context) -> None:
+    def test_rename_keeps_identity(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = list_sources(created)[0]
         renamed = rename_source(created, source_id, "Correspondence")
         assert list_sources(renamed) == (source_id,)
         assert get_source(renamed, source_id).source_name == "Correspondence"
 
-    def test_rename_to_existing_rejected(self, context) -> None:
+    def test_rename_to_existing_rejected(self, context: InvestigationContext) -> None:
         created = create_source(create_source(context, "Email"), "Slack")
         email_id = canonical_source_id("Email", context.workspace.workspace_id)
         with pytest.raises(SherlockValidationError, match="already exists"):
@@ -84,20 +87,20 @@ class TestRename:
 
 
 class TestAttachDetach:
-    def test_attach_evidence_to_source(self, context) -> None:
+    def test_attach_evidence_to_source(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = list_sources(created)[0]
         registered, evidence_id = _register(created, "an email")
         updated = attach_evidence_to_source(registered, source_id, evidence_id)
         assert evidence_id in get_source(updated, source_id).evidence_ids
 
-    def test_attach_requires_registered_evidence(self, context) -> None:
+    def test_attach_requires_registered_evidence(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = list_sources(created)[0]
         with pytest.raises(SherlockValidationError, match="not registered"):
             attach_evidence_to_source(created, source_id, canonical_id("not stored"))
 
-    def test_attach_duplicate_is_idempotent(self, context) -> None:
+    def test_attach_duplicate_is_idempotent(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = list_sources(created)[0]
         registered, evidence_id = _register(created, "an email")
@@ -105,7 +108,7 @@ class TestAttachDetach:
         twice = attach_evidence_to_source(once, source_id, evidence_id)
         assert get_source(twice, source_id).evidence_ids == (evidence_id,)
 
-    def test_detach_evidence_from_source(self, context) -> None:
+    def test_detach_evidence_from_source(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = list_sources(created)[0]
         registered, evidence_id = _register(created, "an email")
@@ -115,14 +118,14 @@ class TestAttachDetach:
 
 
 class TestInspect:
-    def test_inspect_source_reports_evidence(self, context) -> None:
+    def test_inspect_source_reports_evidence(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         source_id = list_sources(created)[0]
         registered, evidence_id = _register(created, "an email")
         updated = attach_evidence_to_source(registered, source_id, evidence_id)
         assert evidence_id in inspect_source(updated, source_id)
 
-    def test_inspect_investigation_reports_sources(self, context) -> None:
+    def test_inspect_investigation_reports_sources(self, context: InvestigationContext) -> None:
         from sherlock.investigation import inspect_investigation
 
         updated = create_source(context, "Email")
@@ -130,7 +133,7 @@ class TestInspect:
 
 
 class TestValidationFailures:
-    def test_source_evidence_missing_from_store(self, context) -> None:
+    def test_source_evidence_missing_from_store(self, context: InvestigationContext) -> None:
         from sherlock.models import SherlockSource, SherlockWorkspace
 
         source_id = canonical_source_id("Email", context.workspace.workspace_id)

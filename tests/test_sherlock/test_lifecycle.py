@@ -251,6 +251,7 @@ class TestUpdateProfile:
 
     def test_profile_id_preserved(self) -> None:
         application = _application()
+        assert application.profile is not None
         updated = update_profile(application, supported_capabilities=("capability_1",))
         assert updated.profile is not None
         assert updated.profile.profile_id == application.profile.profile_id

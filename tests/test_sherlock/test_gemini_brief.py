@@ -10,6 +10,7 @@ These cover exactly four behaviors and nothing more:
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -124,7 +125,7 @@ def test_prompt_uses_supplied_report_and_manifest_facts_only() -> None:
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> TestClient:
+def client(tmp_path: Path) -> Generator[TestClient, None, None]:
     app = create_app(case_store=tmp_path)
     # Tests act as one verified user (ownership gate satisfied by dependency override;
     # Firebase verification does not run offline).

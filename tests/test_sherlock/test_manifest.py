@@ -7,6 +7,8 @@ an investigation, without duplicating ERIE evidence semantics.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from erie.evidence import canonical_id
 
@@ -25,11 +27,11 @@ from sherlock import (
     validate_manifest,
 )
 from sherlock.exceptions import DuplicateEvidenceError
-from sherlock.investigation import inspect_investigation
+from sherlock.investigation import InvestigationContext, inspect_investigation
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -37,13 +39,13 @@ def context():
     shutdown(binding)
 
 
-def _register(context, content: str):
+def _register(context: InvestigationContext, content: str) -> tuple[InvestigationContext, str]:
     return register_investigator_evidence(
         context, content=content, source_type="test", location=content
     ), canonical_id(content)
 
 
-def _attach(context, source_name: str, evidence_id: str):
+def _attach(context: InvestigationContext, source_name: str, evidence_id: str) -> InvestigationContext:
     source_id = next(
         s.source_id for s in context.workspace.sources if s.source_name == source_name
     )
@@ -51,13 +53,13 @@ def _attach(context, source_name: str, evidence_id: str):
 
 
 class TestBuild:
-    def test_empty_manifest(self, context) -> None:
+    def test_empty_manifest(self, context: InvestigationContext) -> None:
         manifest = build_manifest(context)
         assert manifest.evidence_count == 0
         assert manifest.integrity is True
         assert manifest.entries == ()
 
-    def test_reflects_registered_evidence(self, context) -> None:
+    def test_reflects_registered_evidence(self, context: InvestigationContext) -> None:
         updated, evidence_id = _register(context, "doc A")
         manifest = build_manifest(updated)
         assert manifest.evidence_count == 1
@@ -67,7 +69,7 @@ class TestBuild:
         assert entry.available is True
         assert manifest.integrity is True
 
-    def test_multiple_evidence(self, context) -> None:
+    def test_multiple_evidence(self, context: InvestigationContext) -> None:
         updated, first = _register(context, "doc A")
         updated, second = _register(updated, "doc B")
         manifest = build_manifest(updated)
@@ -76,7 +78,7 @@ class TestBuild:
 
 
 class TestSources:
-    def test_manifest_reports_source_membership(self, context) -> None:
+    def test_manifest_reports_source_membership(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         registered, evidence_id = _register(created, "doc A")
         updated = _attach(registered, "Email", evidence_id)
@@ -85,7 +87,7 @@ class TestSources:
         assert len(entry.source_ids) == 1
         assert entry.source_ids[0] in list_sources(updated)
 
-    def test_shared_evidence_across_sources(self, context) -> None:
+    def test_shared_evidence_across_sources(self, context: InvestigationContext) -> None:
         created = create_source(create_source(context, "Email"), "Slack")
         registered, evidence_id = _register(created, "doc A")
         updated = _attach(_attach(registered, "Email", evidence_id), "Slack", evidence_id)
@@ -100,7 +102,7 @@ class TestSources:
 
 
 class TestIntegrity:
-    def test_workspace_reference_missing_from_store(self, context) -> None:
+    def test_workspace_reference_missing_from_store(self, context: InvestigationContext) -> None:
         from sherlock.models import SherlockWorkspace
 
         missing = canonical_id("never stored")
@@ -125,7 +127,7 @@ class TestIntegrity:
         codes = {issue.code for issue in result.issues}
         assert "workspace_reference_missing_from_store" in codes
 
-    def test_orphaned_source_reference(self, context) -> None:
+    def test_orphaned_source_reference(self, context: InvestigationContext) -> None:
         from sherlock.models import SherlockSource, SherlockWorkspace
 
         source_id = "evidence_source_" + "a" * 16
@@ -157,24 +159,24 @@ class TestIntegrity:
         assert "source_reference_missing_from_workspace" in codes
         assert "source_reference_missing_from_store" in codes
 
-    def test_valid_inventory_validates(self, context) -> None:
+    def test_valid_inventory_validates(self, context: InvestigationContext) -> None:
         created = create_source(context, "Email")
         registered, evidence_id = _register(created, "doc A")
         updated = _attach(registered, "Email", evidence_id)
         assert validate_manifest(updated).valid
 
-    def test_duplicate_registration_surfaced(self, context) -> None:
+    def test_duplicate_registration_surfaced(self, context: InvestigationContext) -> None:
         registered, _ = _register(context, "doc A")
         with pytest.raises(DuplicateEvidenceError, match="already registered"):
             _register(registered, "doc A")
 
 
 class TestInspection:
-    def test_inspect_manifest(self, context) -> None:
+    def test_inspect_manifest(self, context: InvestigationContext) -> None:
         updated, _ = _register(context, "doc A")
         assert "1 evidence reference(s)" in inspect_manifest(updated)
 
-    def test_investigation_inspection_reports_manifest(self, context) -> None:
+    def test_investigation_inspection_reports_manifest(self, context: InvestigationContext) -> None:
         updated, _ = _register(context, "doc A")
         assert "manifest entry/ies" in inspect_investigation(updated)
 

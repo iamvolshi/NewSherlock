@@ -9,6 +9,8 @@ without parsing or interpreting the file.
 from __future__ import annotations
 
 import base64
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from erie.evidence import canonical_id
@@ -29,10 +31,11 @@ from sherlock import (
     validate_investigation_context,
 )
 from sherlock.exceptions import DuplicateEvidenceError
+from sherlock.investigation import InvestigationContext
 
 
 @pytest.fixture
-def context():
+def context() -> Iterator[InvestigationContext]:
     binding = start("sherlock")
     context = open_investigation(binding, "default", "case-001")
     yield context
@@ -40,21 +43,21 @@ def context():
     shutdown(binding)
 
 
-def _write(tmp_path, name: str, data: bytes):
+def _write(tmp_path: Path, name: str, data: bytes) -> str:
     path = tmp_path / name
     path.write_bytes(data)
     return str(path)
 
 
 class TestTextFile:
-    def test_registers_text_file(self, context, tmp_path) -> None:
+    def test_registers_text_file(self, context: InvestigationContext, tmp_path: Path) -> None:
         path = _write(tmp_path, "note.txt", "hello investigator".encode("utf-8"))
         updated = register_file(context, path)
         assert evidence_count(updated) == 1
         evidence_id = list_evidence(updated)[0]
         assert retrieve_evidence(updated, evidence_id).content == "hello investigator"
 
-    def test_identity_is_content_based(self, context, tmp_path) -> None:
+    def test_identity_is_content_based(self, context: InvestigationContext, tmp_path: Path) -> None:
         first = _write(tmp_path, "a.txt", "same bytes".encode("utf-8"))
         second = _write(tmp_path, "b.txt", "same bytes".encode("utf-8"))
         updated = register_file(context, first)
@@ -66,7 +69,7 @@ class TestTextFile:
 
 
 class TestBinaryFile:
-    def test_registers_binary_file_losslessly(self, context, tmp_path) -> None:
+    def test_registers_binary_file_losslessly(self, context: InvestigationContext, tmp_path: Path) -> None:
         raw = bytes(range(256))  # not valid UTF-8
         path = _write(tmp_path, "blob.bin", raw)
         updated = register_file(context, path)
@@ -77,7 +80,7 @@ class TestBinaryFile:
         recovered = base64.b64decode(evidence.content.encode("ascii"))
         assert recovered == raw
 
-    def test_binary_identity_deterministic(self, context, tmp_path) -> None:
+    def test_binary_identity_deterministic(self, context: InvestigationContext, tmp_path: Path) -> None:
         path = _write(tmp_path, "blob.bin", bytes(range(256)))
         first = register_file(context, path)
         second = register_file(context, path)
@@ -87,14 +90,14 @@ class TestBinaryFile:
 
 
 class TestCanonicalIdentity:
-    def test_identity_supplied_by_erie(self, context, tmp_path) -> None:
+    def test_identity_supplied_by_erie(self, context: InvestigationContext, tmp_path: Path) -> None:
         path = _write(tmp_path, "doc.txt", "some text".encode("utf-8"))
         updated = register_file(context, path)
         assert list_evidence(updated) == (canonical_id("some text"),)
 
 
 class TestSourceAssociation:
-    def test_attaches_to_specified_source(self, context, tmp_path) -> None:
+    def test_attaches_to_specified_source(self, context: InvestigationContext, tmp_path: Path) -> None:
         with_source = create_source(context, "Documents")
         source_id = get_source(with_source, list_sources(with_source)[0]).source_id
         path = _write(tmp_path, "doc.txt", "filed".encode("utf-8"))
@@ -103,29 +106,29 @@ class TestSourceAssociation:
         assert evidence_id in get_source(updated, source_id).evidence_ids
         assert validate_investigation_context(updated).valid
 
-    def test_unknown_source_rejected(self, context, tmp_path) -> None:
+    def test_unknown_source_rejected(self, context: InvestigationContext, tmp_path: Path) -> None:
         path = _write(tmp_path, "doc.txt", "filed".encode("utf-8"))
         with pytest.raises(SherlockValidationError, match="not in the workspace"):
             register_file(context, path, source_id="evidence_source_0000000000000000")
 
 
 class TestFailure:
-    def test_nonexistent_path(self, context) -> None:
+    def test_nonexistent_path(self, context: InvestigationContext) -> None:
         with pytest.raises(SherlockValidationError, match="does not exist"):
             register_file(context, "no/such/file.txt")
 
-    def test_directory_rejected(self, context, tmp_path) -> None:
+    def test_directory_rejected(self, context: InvestigationContext, tmp_path: Path) -> None:
         with pytest.raises(SherlockValidationError, match="not a file"):
             register_file(context, str(tmp_path))
 
-    def test_empty_file_rejected(self, context, tmp_path) -> None:
+    def test_empty_file_rejected(self, context: InvestigationContext, tmp_path: Path) -> None:
         path = _write(tmp_path, "empty.txt", b"")
         with pytest.raises(SherlockValidationError, match="empty"):
             register_file(context, path)
 
 
 class TestEndToEnd:
-    def test_full_flow(self, tmp_path) -> None:
+    def test_full_flow(self, tmp_path: Path) -> None:
         running = start("sherlock")
         context = open_investigation(running, "default", "case-001")
         context = create_source(context, "Documents")

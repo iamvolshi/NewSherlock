@@ -15,6 +15,7 @@ reasoning, no retrieval, no custody, no Docket creation.
 from __future__ import annotations
 
 import json
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,7 @@ CONTENT = "The contract was signed on June 4."
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> TestClient:
+def client(tmp_path: Path) -> Generator[TestClient, None, None]:
     app = create_app(case_store=tmp_path)
     # Tests act as one verified user (ownership gate satisfied by dependency override;
     # Firebase verification does not run offline).
@@ -42,7 +43,9 @@ def client(tmp_path: Path) -> TestClient:
 
 @pytest.fixture
 def case_id(client: TestClient) -> str:
-    return client.post("/api/cases", json={"name": "Reference Case"}).json()["case_id"]
+    body = client.post("/api/cases", json={"name": "Reference Case"}).json()
+    case = str(body["case_id"])
+    return case
 
 
 def _upload(client: TestClient, case_id: str) -> None:
@@ -56,7 +59,7 @@ def _upload(client: TestClient, case_id: str) -> None:
 def _ask(client: TestClient, case_id: str, question: str) -> dict[str, Any]:
     response = client.post(f"/api/cases/{case_id}/ask", json={"question": question})
     assert response.status_code == 200, response.text
-    return response.json()
+    return dict(response.json())
 
 
 def _index(
