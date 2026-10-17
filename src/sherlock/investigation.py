@@ -73,6 +73,8 @@ from sherlock.validation import (
 
 __all__ = [
     "InvestigationContext",
+    "rebuild_context",
+    "require_context",
     "open_investigation",
     "inspect_investigation",
     "close_investigation",
@@ -131,6 +133,43 @@ def _workspace_by_id(
             return workspace
     raise SherlockValidationError(
         f"workspace {workspace_id!r} is not in the application."
+    )
+
+
+def require_context(
+    context: InvestigationContext | None, action: str
+) -> InvestigationContext:
+    """Return ``context``, raising when it is None.
+
+    ``action`` is the verb phrase used in the error, e.g.
+    ``"create a claim on"`` produces
+    ``"Cannot create a claim on a None context."`` Every service module
+    funnels its None-context guard through here so the messages stay
+    uniform without being repeated in a dozen places.
+    """
+    if context is None:
+        raise SherlockValidationError(f"Cannot {action} a None context.")
+    return context
+
+
+def rebuild_context(
+    context: InvestigationContext, application: SherlockApplication
+) -> InvestigationContext:
+    """Return ``context`` with its application and workspace rebuilt.
+
+    Used after a lifecycle mutation produces a new ``application``: the
+    ERIE-backed handles (investigation, session, store, retriever,
+    reasoning engine) are carried over untouched.
+    """
+    workspace = _workspace_by_id(application, context.workspace.workspace_id)
+    return InvestigationContext(
+        application=application,
+        workspace=workspace,
+        investigation=context.investigation,
+        session=context.session,
+        evidence_store=context.evidence_store,
+        retriever=context.retriever,
+        reasoning_engine=context.reasoning_engine,
     )
 
 
@@ -426,8 +465,7 @@ def close_investigation(
     investigation identities are preserved. Idempotent on an already-closed
     context.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot close a None investigation context.")
+    context = require_context(context, "close")
     if context.session.state == SessionState.COMPLETED:
         return context
 
@@ -464,8 +502,7 @@ def close_investigation(
 
 def inspect_investigation(context: InvestigationContext | None) -> str:
     """Return a concise one-line status summary of an investigation context."""
-    if context is None:
-        raise SherlockValidationError("Cannot inspect a None investigation context.")
+    context = require_context(context, "inspect")
 
     from sherlock.manifest import build_manifest
 

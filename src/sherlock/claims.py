@@ -20,8 +20,9 @@ from sherlock.identity import (
 )
 from sherlock.investigation import (
     InvestigationContext,
-    _workspace_by_id,
     find_evidence_in_store,
+    rebuild_context,
+    require_context,
 )
 from sherlock.lifecycle import (
     add_claim as _add_claim,
@@ -49,7 +50,6 @@ from sherlock.lifecycle import (
 )
 from sherlock.models import (
     ClaimStatus,
-    SherlockApplication,
     SherlockClaim,
     TimelineEventType,
 )
@@ -68,26 +68,10 @@ __all__ = [
 ]
 
 
-def _rebuilt_context(
-    context: InvestigationContext, application: SherlockApplication
-) -> InvestigationContext:
-    workspace = _workspace_by_id(application, context.workspace.workspace_id)
-    return InvestigationContext(
-        application=application,
-        workspace=workspace,
-        investigation=context.investigation,
-        session=context.session,
-        evidence_store=context.evidence_store,
-        retriever=context.retriever,
-        reasoning_engine=context.reasoning_engine,
-    )
-
-
 def _find_claim(
     context: InvestigationContext | None, claim_id: str
 ) -> SherlockClaim:
-    if context is None:
-        raise SherlockValidationError("Cannot inspect a None context.")
+    context = require_context(context, "inspect")
     for claim in context.workspace.claims:
         if claim.claim_id == claim_id:
             return claim
@@ -102,8 +86,7 @@ def create_claim(
     metadata: dict[str, Any] | None = None,
 ) -> InvestigationContext:
     """Create a new investigator claim in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot create a claim on a None context.")
+    context = require_context(context, "create a claim on")
     if not statement or not str(statement).strip():
         raise SherlockValidationError("A claim requires a non-empty statement.")
 
@@ -127,7 +110,7 @@ def create_claim(
         investigation_id=context.investigation.canonical_id,
         claim_id=claim_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def update_claim(
@@ -136,8 +119,7 @@ def update_claim(
     new_statement: str,
 ) -> InvestigationContext:
     """Update a claim's statement, keeping its immutable identity."""
-    if context is None:
-        raise SherlockValidationError("Cannot update a claim on a None context.")
+    context = require_context(context, "update a claim on")
 
     application = _update_claim_statement(
         context.application,
@@ -152,7 +134,7 @@ def update_claim(
         investigation_id=context.investigation.canonical_id,
         claim_id=claim_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def attach_evidence_to_claim(
@@ -165,8 +147,7 @@ def attach_evidence_to_claim(
     The evidence must exist in the workspace and in the ERIE EvidenceStore.
     Idempotent for an already-attached reference.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot attach evidence on a None context.")
+    context = require_context(context, "attach evidence on")
 
     if evidence_id not in context.workspace.evidence_ids:
         raise SherlockValidationError(
@@ -192,7 +173,7 @@ def attach_evidence_to_claim(
         claim_id=claim_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def detach_evidence_from_claim(
@@ -201,8 +182,7 @@ def detach_evidence_from_claim(
     evidence_id: str,
 ) -> InvestigationContext:
     """Detach evidence from a claim. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot detach evidence on a None context.")
+    context = require_context(context, "detach evidence on")
 
     application = _detach_claim_evidence(
         context.application,
@@ -218,7 +198,7 @@ def detach_evidence_from_claim(
         claim_id=claim_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def attach_source_to_claim(
@@ -227,8 +207,7 @@ def attach_source_to_claim(
     source_id: str,
 ) -> InvestigationContext:
     """Attach an existing Sherlock Evidence Source to a claim. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot attach a source on a None context.")
+    context = require_context(context, "attach a source on")
 
     application = _attach_claim_source(
         context.application,
@@ -244,7 +223,7 @@ def attach_source_to_claim(
         claim_id=claim_id,
         source_id=source_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def detach_source_from_claim(
@@ -253,8 +232,7 @@ def detach_source_from_claim(
     source_id: str,
 ) -> InvestigationContext:
     """Detach a source from a claim. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot detach a source on a None context.")
+    context = require_context(context, "detach a source on")
 
     application = _detach_claim_source(
         context.application,
@@ -270,7 +248,7 @@ def detach_source_from_claim(
         claim_id=claim_id,
         source_id=source_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def close_claim(
@@ -278,8 +256,7 @@ def close_claim(
     claim_id: str,
 ) -> InvestigationContext:
     """Close a claim (transition to the closed status)."""
-    if context is None:
-        raise SherlockValidationError("Cannot close a claim on a None context.")
+    context = require_context(context, "close a claim on")
 
     application = _change_claim_status(
         context.application,
@@ -294,7 +271,7 @@ def close_claim(
         investigation_id=context.investigation.canonical_id,
         claim_id=claim_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def get_claim(context: InvestigationContext | None, claim_id: str) -> SherlockClaim:
@@ -304,8 +281,7 @@ def get_claim(context: InvestigationContext | None, claim_id: str) -> SherlockCl
 
 def list_claims(context: InvestigationContext | None) -> tuple[str, ...]:
     """Return the ordered claim identities in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot list claims of a None context.")
+    context = require_context(context, "list claims of")
     return tuple(claim.claim_id for claim in context.workspace.claims)
 
 

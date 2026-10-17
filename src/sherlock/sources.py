@@ -20,8 +20,9 @@ from sherlock.identity import (
 )
 from sherlock.investigation import (
     InvestigationContext,
-    _workspace_by_id,
     find_evidence_in_store,
+    rebuild_context,
+    require_context,
 )
 from sherlock.lifecycle import (
     add_source as _add_source,
@@ -38,7 +39,7 @@ from sherlock.lifecycle import (
 from sherlock.lifecycle import (
     rename_source as _rename_source,
 )
-from sherlock.models import SherlockApplication, SherlockSource, TimelineEventType
+from sherlock.models import SherlockSource, TimelineEventType
 
 __all__ = [
     "create_source",
@@ -51,26 +52,10 @@ __all__ = [
 ]
 
 
-def _rebuilt_context(
-    context: InvestigationContext, application: SherlockApplication
-) -> InvestigationContext:
-    workspace = _workspace_by_id(application, context.workspace.workspace_id)
-    return InvestigationContext(
-        application=application,
-        workspace=workspace,
-        investigation=context.investigation,
-        session=context.session,
-        evidence_store=context.evidence_store,
-        retriever=context.retriever,
-        reasoning_engine=context.reasoning_engine,
-    )
-
-
 def _find_source(
     context: InvestigationContext | None, source_id: str
 ) -> SherlockSource:
-    if context is None:
-        raise SherlockValidationError("Cannot inspect a None context.")
+    context = require_context(context, "inspect")
     for source in context.workspace.sources:
         if source.source_id == source_id:
             return source
@@ -91,8 +76,7 @@ def create_source(
 
     Raises :class:`SherlockValidationError` for a blank or duplicate name.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot create a source on a None context.")
+    context = require_context(context, "create a source on")
     if not source_name or not str(source_name).strip():
         raise SherlockValidationError("A source requires a non-empty name.")
 
@@ -116,7 +100,7 @@ def create_source(
         investigation_id=context.investigation.canonical_id,
         source_id=source.source_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def rename_source(
@@ -125,8 +109,7 @@ def rename_source(
     new_name: str,
 ) -> InvestigationContext:
     """Rename an evidence source, keeping its immutable identity."""
-    if context is None:
-        raise SherlockValidationError("Cannot rename a source on a None context.")
+    context = require_context(context, "rename a source on")
 
     application = _rename_source(
         context.application,
@@ -141,7 +124,7 @@ def rename_source(
         investigation_id=context.investigation.canonical_id,
         source_id=source_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def attach_evidence_to_source(
@@ -157,8 +140,7 @@ def attach_evidence_to_source(
     Raises :class:`SherlockValidationError` when the evidence is not in the store
     or the identity is invalid.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot attach evidence on a None context.")
+    context = require_context(context, "attach evidence on")
 
     if find_evidence_in_store(context.evidence_store, evidence_id) is None:
         raise SherlockValidationError(
@@ -180,7 +162,7 @@ def attach_evidence_to_source(
         source_id=source_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def detach_evidence_from_source(
@@ -189,8 +171,7 @@ def detach_evidence_from_source(
     evidence_id: str,
 ) -> InvestigationContext:
     """Detach a canonical evidence identity from a source. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot detach evidence on a None context.")
+    context = require_context(context, "detach evidence on")
 
     application = _detach_source_evidence(
         context.application,
@@ -206,13 +187,12 @@ def detach_evidence_from_source(
         source_id=source_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def list_sources(context: InvestigationContext | None) -> tuple[str, ...]:
     """Return the ordered source identities in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot list sources of a None context.")
+    context = require_context(context, "list sources of")
     return tuple(source.source_id for source in context.workspace.sources)
 
 

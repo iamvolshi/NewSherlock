@@ -31,6 +31,7 @@ from sherlock.exceptions import (
 from sherlock.investigation import (
     InvestigationContext,
     find_evidence_in_store,
+    require_context,
     validate_investigation_context,
 )
 from sherlock.provenance import (
@@ -119,8 +120,7 @@ def reason(
     :class:`ReasoningUnavailableError` when the ERIE service cannot
     complete (engine failure, unbound engine, or an ungrounded result).
     """
-    if context is None:
-        raise SherlockValidationError("Cannot reason on a None context.")
+    context = require_context(context, "reason on")
     if context.reasoning_engine is None:
         raise ReasoningUnavailableError(
             "No ERIE ReasoningEngine is available."

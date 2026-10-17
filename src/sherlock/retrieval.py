@@ -24,6 +24,7 @@ from sherlock.exceptions import (
 from sherlock.investigation import (
     InvestigationContext,
     evidence_canonical_id,
+    require_context,
 )
 from sherlock.manifest import (
     build_manifest,
@@ -67,8 +68,7 @@ def retrieve(
     unavailable or fails — a service state, never an evidence-support
     statement.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot retrieve on a None context.")
+    context = require_context(context, "retrieve on")
     if context.retriever is None:
         raise ReasoningUnavailableError("No ERIE Retriever is available.")
     if not query or not str(query).strip():
@@ -82,7 +82,7 @@ def retrieve(
     except Exception as exc:
         raise ReasoningUnavailableError(
             f"ERIE retrieval failed: {exc}"
-        ) from None
+        ) from exc
 
     manifest_ids = {
         entry.evidence_id for entry in build_manifest(context).entries

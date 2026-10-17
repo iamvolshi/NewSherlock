@@ -17,6 +17,7 @@ transport layer.
 from __future__ import annotations
 
 import datetime
+import hmac
 import logging
 import mimetypes
 import os
@@ -448,7 +449,7 @@ def create_app(
     def list_access_requests(x_admin_token: str = Header(default="")) -> JSONResponse:
         if not _ADMIN_TOKEN:
             raise HTTPException(status_code=404, detail="Not configured.")
-        if x_admin_token != _ADMIN_TOKEN:
+        if not hmac.compare_digest(x_admin_token, _ADMIN_TOKEN):
             raise HTTPException(status_code=401, detail="Invalid admin token.")
         with sqlite3.connect(_ACCESS_DB_PATH) as conn:
             conn.row_factory = sqlite3.Row

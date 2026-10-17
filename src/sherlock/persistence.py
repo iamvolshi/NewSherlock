@@ -19,18 +19,20 @@ from erie.api.retrieval import Retriever
 from erie.investigation import (
     create_investigation as _create_investigation,
 )
+from erie.investigation.models import Investigation
 from erie.session import (
     change_state as _session_change_state,
 )
 from erie.session import (
     create_session as _create_session,
 )
-from erie.session.models import SessionState
+from erie.session.models import Session, SessionState
 
 from sherlock.contracts import SherlockRepository
 from sherlock.exceptions import SherlockValidationError
 from sherlock.investigation import (
     InvestigationContext,
+    require_context,
     validate_investigation_context,
 )
 from sherlock.manifest import (
@@ -75,8 +77,7 @@ def save(
     Raises :class:`SherlockValidationError` when the context is invalid and
     :class:`SherlockRepositoryError` when persistence fails.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot save a None investigation context.")
+    context = require_context(context, "save")
 
     for label, result in (
         ("investigation context", validate_investigation_context(context)),
@@ -181,7 +182,7 @@ def _select_workspace(
     )
 
 
-def _recover_investigation(recovery: dict[str, object]) -> Any:
+def _recover_investigation(recovery: dict[str, object]) -> Investigation:
     investigation_name = recovery.get("investigation_name")
     expected_canonical = recovery.get("investigation_canonical_id")
     if not isinstance(investigation_name, str) or not investigation_name:
@@ -204,9 +205,9 @@ def _recover_investigation(recovery: dict[str, object]) -> Any:
 
 def _recover_session(
     recovery: dict[str, object],
-    investigation: Any,
+    investigation: Investigation,
     workspace: SherlockWorkspace,
-) -> Any:
+) -> Session:
     expected_session_id = recovery.get("session_id")
     if not isinstance(expected_session_id, str) or not expected_session_id:
         raise SherlockRepositoryError(

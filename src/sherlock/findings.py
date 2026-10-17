@@ -18,8 +18,9 @@ from sherlock.identity import (
 )
 from sherlock.investigation import (
     InvestigationContext,
-    _workspace_by_id,
     find_evidence_in_store,
+    rebuild_context,
+    require_context,
 )
 from sherlock.lifecycle import (
     add_finding as _add_finding,
@@ -53,7 +54,6 @@ from sherlock.lifecycle import (
 )
 from sherlock.models import (
     FindingStatus,
-    SherlockApplication,
     SherlockFinding,
     TimelineEventType,
 )
@@ -74,26 +74,10 @@ __all__ = [
 ]
 
 
-def _rebuilt_context(
-    context: InvestigationContext, application: SherlockApplication
-) -> InvestigationContext:
-    workspace = _workspace_by_id(application, context.workspace.workspace_id)
-    return InvestigationContext(
-        application=application,
-        workspace=workspace,
-        investigation=context.investigation,
-        session=context.session,
-        evidence_store=context.evidence_store,
-        retriever=context.retriever,
-        reasoning_engine=context.reasoning_engine,
-    )
-
-
 def _find_finding(
     context: InvestigationContext | None, finding_id: str
 ) -> SherlockFinding:
-    if context is None:
-        raise SherlockValidationError("Cannot inspect a None context.")
+    context = require_context(context, "inspect")
     for finding in context.workspace.findings:
         if finding.finding_id == finding_id:
             return finding
@@ -108,8 +92,7 @@ def create_finding(
     metadata: dict[str, Any] | None = None,
 ) -> InvestigationContext:
     """Create a new investigator finding in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot create a finding on a None context.")
+    context = require_context(context, "create a finding on")
     if not statement or not str(statement).strip():
         raise SherlockValidationError("A finding requires a non-empty statement.")
 
@@ -133,7 +116,7 @@ def create_finding(
         investigation_id=context.investigation.canonical_id,
         finding_id=finding_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def update_finding_statement(
@@ -142,8 +125,7 @@ def update_finding_statement(
     new_statement: str,
 ) -> InvestigationContext:
     """Update a finding's statement, keeping its immutable identity."""
-    if context is None:
-        raise SherlockValidationError("Cannot update a finding on a None context.")
+    context = require_context(context, "update a finding on")
 
     application = _update_finding_statement(
         context.application,
@@ -158,7 +140,7 @@ def update_finding_statement(
         investigation_id=context.investigation.canonical_id,
         finding_id=finding_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def attach_evidence_to_finding(
@@ -171,8 +153,7 @@ def attach_evidence_to_finding(
     The evidence must exist in the workspace and in the ERIE EvidenceStore.
     Idempotent for an already-attached reference.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot attach evidence on a None context.")
+    context = require_context(context, "attach evidence on")
 
     if evidence_id not in context.workspace.evidence_ids:
         raise SherlockValidationError(
@@ -198,7 +179,7 @@ def attach_evidence_to_finding(
         finding_id=finding_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def detach_evidence_from_finding(
@@ -207,8 +188,7 @@ def detach_evidence_from_finding(
     evidence_id: str,
 ) -> InvestigationContext:
     """Detach evidence from a finding. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot detach evidence on a None context.")
+    context = require_context(context, "detach evidence on")
 
     application = _detach_finding_evidence(
         context.application,
@@ -224,7 +204,7 @@ def detach_evidence_from_finding(
         finding_id=finding_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def attach_source_to_finding(
@@ -233,8 +213,7 @@ def attach_source_to_finding(
     source_id: str,
 ) -> InvestigationContext:
     """Attach an existing Sherlock Evidence Source to a finding. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot attach a source on a None context.")
+    context = require_context(context, "attach a source on")
 
     application = _attach_finding_source(
         context.application,
@@ -250,7 +229,7 @@ def attach_source_to_finding(
         finding_id=finding_id,
         source_id=source_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def detach_source_from_finding(
@@ -259,8 +238,7 @@ def detach_source_from_finding(
     source_id: str,
 ) -> InvestigationContext:
     """Detach a source from a finding. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot detach a source on a None context.")
+    context = require_context(context, "detach a source on")
 
     application = _detach_finding_source(
         context.application,
@@ -276,7 +254,7 @@ def detach_source_from_finding(
         finding_id=finding_id,
         source_id=source_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def attach_claim_to_finding(
@@ -288,8 +266,7 @@ def attach_claim_to_finding(
 
     Idempotent for an already-attached claim.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot attach a claim on a None context.")
+    context = require_context(context, "attach a claim on")
 
     application = _attach_claim_to_finding(
         context.application,
@@ -305,7 +282,7 @@ def attach_claim_to_finding(
         finding_id=finding_id,
         claim_id=claim_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def detach_claim_from_finding(
@@ -314,8 +291,7 @@ def detach_claim_from_finding(
     claim_id: str,
 ) -> InvestigationContext:
     """Detach a claim from a finding. Idempotent."""
-    if context is None:
-        raise SherlockValidationError("Cannot detach a claim on a None context.")
+    context = require_context(context, "detach a claim on")
 
     application = _detach_claim_from_finding(
         context.application,
@@ -331,7 +307,7 @@ def detach_claim_from_finding(
         finding_id=finding_id,
         claim_id=claim_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def close_finding(
@@ -339,8 +315,7 @@ def close_finding(
     finding_id: str,
 ) -> InvestigationContext:
     """Close a finding (transition to the closed status)."""
-    if context is None:
-        raise SherlockValidationError("Cannot close a finding on a None context.")
+    context = require_context(context, "close a finding on")
 
     application = _change_finding_status(
         context.application,
@@ -355,7 +330,7 @@ def close_finding(
         investigation_id=context.investigation.canonical_id,
         finding_id=finding_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def get_finding(context: InvestigationContext | None, finding_id: str) -> SherlockFinding:
@@ -365,8 +340,7 @@ def get_finding(context: InvestigationContext | None, finding_id: str) -> Sherlo
 
 def list_findings(context: InvestigationContext | None) -> tuple[str, ...]:
     """Return the ordered finding identities in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot list findings of a None context.")
+    context = require_context(context, "list findings of")
     return tuple(finding.finding_id for finding in context.workspace.findings)
 
 

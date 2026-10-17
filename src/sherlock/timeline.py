@@ -12,8 +12,7 @@ investigator's case history and timeline construction.
 
 from __future__ import annotations
 
-from sherlock.exceptions import SherlockValidationError
-from sherlock.investigation import InvestigationContext
+from sherlock.investigation import InvestigationContext, require_context
 from sherlock.models import TimelineEvent
 from sherlock.validation import (
     ValidationResult,
@@ -29,8 +28,7 @@ __all__ = [
 
 def list_events(context: InvestigationContext | None) -> tuple[TimelineEvent, ...]:
     """Return the ordered timeline events of an investigation context."""
-    if context is None:
-        raise SherlockValidationError("Cannot list events of a None context.")
+    context = require_context(context, "list events of")
     return context.workspace.timeline_events
 
 
@@ -68,8 +66,7 @@ def validate_timeline(context: InvestigationContext | None) -> ValidationResult:
 
 def inspect_timeline(context: InvestigationContext | None) -> str:
     """Return a concise one-line status summary of the investigation timeline."""
-    if context is None:
-        raise SherlockValidationError("Cannot inspect a None context.")
+    context = require_context(context, "inspect")
     events = context.workspace.timeline_events
     if not events:
         return "the investigation timeline is empty."

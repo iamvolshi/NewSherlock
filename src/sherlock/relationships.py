@@ -17,8 +17,9 @@ from sherlock.identity import (
 )
 from sherlock.investigation import (
     InvestigationContext,
-    _workspace_by_id,
     find_evidence_in_store,
+    rebuild_context,
+    require_context,
 )
 from sherlock.lifecycle import (
     add_relationship as _add_relationship,
@@ -37,7 +38,6 @@ from sherlock.models import (
     RelationshipEndpointKind,
     RelationshipStatus,
     RelationshipType,
-    SherlockApplication,
     SherlockRelationship,
     TimelineEventType,
 )
@@ -50,21 +50,6 @@ __all__ = [
     "list_relationships",
     "inspect_relationship",
 ]
-
-
-def _rebuilt_context(
-    context: InvestigationContext, application: SherlockApplication
-) -> InvestigationContext:
-    workspace = _workspace_by_id(application, context.workspace.workspace_id)
-    return InvestigationContext(
-        application=application,
-        workspace=workspace,
-        investigation=context.investigation,
-        session=context.session,
-        evidence_store=context.evidence_store,
-        retriever=context.retriever,
-        reasoning_engine=context.reasoning_engine,
-    )
 
 
 def _coerce_kind(value: RelationshipEndpointKind | str) -> RelationshipEndpointKind:
@@ -127,8 +112,7 @@ def create_relationship(
     Raises :class:`SherlockValidationError` for invalid types, unresolved
     endpoints, or self-referential relationships.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot create a relationship on a None context.")
+    context = require_context(context, "create a relationship on")
 
     relationship_type_value = _coerce_type(relationship_type)
     source = RelationshipEndpoint(
@@ -182,7 +166,7 @@ def create_relationship(
         investigation_id=context.investigation.canonical_id,
         relationship_id=relationship_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def update_relationship_notes(
@@ -191,8 +175,7 @@ def update_relationship_notes(
     new_notes: str,
 ) -> InvestigationContext:
     """Update a relationship's investigator notes."""
-    if context is None:
-        raise SherlockValidationError("Cannot update a relationship on a None context.")
+    context = require_context(context, "update a relationship on")
 
     application = _update_relationship_notes(
         context.application,
@@ -207,7 +190,7 @@ def update_relationship_notes(
         investigation_id=context.investigation.canonical_id,
         relationship_id=relationship_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def close_relationship(
@@ -215,8 +198,7 @@ def close_relationship(
     relationship_id: str,
 ) -> InvestigationContext:
     """Close a relationship (transition to the closed status)."""
-    if context is None:
-        raise SherlockValidationError("Cannot close a relationship on a None context.")
+    context = require_context(context, "close a relationship on")
 
     application = _change_relationship_status(
         context.application,
@@ -231,15 +213,14 @@ def close_relationship(
         investigation_id=context.investigation.canonical_id,
         relationship_id=relationship_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def get_relationship(
     context: InvestigationContext | None, relationship_id: str
 ) -> SherlockRelationship:
     """Return the :class:`SherlockRelationship` for a relationship identity."""
-    if context is None:
-        raise SherlockValidationError("Cannot get a relationship on a None context.")
+    context = require_context(context, "get a relationship on")
     for relationship in context.workspace.relationships:
         if relationship.relationship_id == relationship_id:
             return relationship
@@ -250,8 +231,7 @@ def get_relationship(
 
 def list_relationships(context: InvestigationContext | None) -> tuple[str, ...]:
     """Return the ordered relationship identities in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot list relationships of a None context.")
+    context = require_context(context, "list relationships of")
     return tuple(
         relationship.relationship_id for relationship in context.workspace.relationships
     )

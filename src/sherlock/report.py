@@ -28,6 +28,7 @@ from sherlock.exceptions import SherlockValidationError
 from sherlock.investigation import (
     InvestigationContext,
     find_evidence_in_store,
+    require_context,
     validate_investigation_context,
 )
 from sherlock.manifest import (
@@ -176,8 +177,7 @@ def build_report(context: InvestigationContext | None) -> CaseReport:
     Raises :class:`SherlockValidationError` when the investigation state is
     invalid or referenced ERIE evidence is unavailable.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot build a report for a None context.")
+    context = require_context(context, "build a report for")
 
     for label, result in (
         ("investigation context", validate_investigation_context(context)),

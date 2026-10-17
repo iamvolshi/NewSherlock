@@ -40,7 +40,8 @@ from sherlock.exceptions import (
 )
 from sherlock.investigation import (
     InvestigationContext,
-    _workspace_by_id,
+    rebuild_context,
+    require_context,
 )
 from sherlock.lifecycle import (
     add_evidence_reference as _add_evidence_reference,
@@ -51,7 +52,7 @@ from sherlock.lifecycle import (
 from sherlock.lifecycle import (
     attach_source_evidence as _attach_source_evidence,
 )
-from sherlock.models import SherlockApplication, TimelineEventType
+from sherlock.models import TimelineEventType
 
 __all__ = ["register_file"]
 
@@ -205,21 +206,6 @@ _MESSAGE_HINT_KEYS = {
     "create_time",
     "timestamp",
 }
-
-
-def _rebuilt_context(
-    context: InvestigationContext, application: SherlockApplication
-) -> InvestigationContext:
-    workspace = _workspace_by_id(application, context.workspace.workspace_id)
-    return InvestigationContext(
-        application=application,
-        workspace=workspace,
-        investigation=context.investigation,
-        session=context.session,
-        evidence_store=context.evidence_store,
-        retriever=context.retriever,
-        reasoning_engine=context.reasoning_engine,
-    )
 
 
 def _encode_content(raw: bytes) -> tuple[str, str]:
@@ -824,8 +810,7 @@ def register_file(
     unknown-source failures, and :class:`DuplicateEvidenceError` for a file
     already registered in the workspace.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot register a file on a None context.")
+    context = require_context(context, "register a file on")
     if not path or not str(path).strip():
         raise SherlockValidationError("A file path is required.")
 
@@ -908,7 +893,7 @@ def register_file(
         source_id=source_id or "",
         evidence_id=evidence_id,
     )
-    rebuilt = _rebuilt_context(context, application)
+    rebuilt = rebuild_context(context, application)
 
     archive_metadata = metadata or {}
     if (

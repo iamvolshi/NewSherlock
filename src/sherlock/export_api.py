@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -193,22 +193,23 @@ def _case_files(context: InvestigationContext) -> list[dict[str, Any]]:
     return rows
 
 
-def _require_paid_export(unlock_header: str) -> None:
+def _require_paid_export() -> None:
     """Gate folder export only when production payment enforcement is enabled.
 
-    Hackathon/judging mode must be free and directly testable. Payment can be
-    re-enabled later by setting SHERLOCK_EXPORT_PAYMENT_REQUIRED=true with a
-    configured Stripe checkout URL.
+    Hackathon/judging mode must be free and directly testable. When payment
+    enforcement is enabled, this fails closed: there is no client-supplied
+    header that can unlock a download (the previous ``"paid"`` header check
+    was trivially bypassable by anyone who can set a header). Real
+    enforcement requires server-side Stripe entitlement verification, which
+    is not wired yet — so enabling the flag denies exports with 402 until
+    that verification exists, rather than pretending a header is payment.
     """
     if not _EXPORT_PAYMENT_REQUIRED:
         return
-    if not _REPORT_PAYMENT_URL:
-        raise HTTPException(
-            status_code=402,
-            detail="File export requires payment configuration before download.",
-        )
-    if unlock_header != "paid":
-        raise HTTPException(status_code=402, detail="File export requires payment unlock.")
+    raise HTTPException(
+        status_code=402,
+        detail="File export requires payment verification, which is not configured.",
+    )
 
 
 def _config_payload() -> dict[str, Any]:
@@ -259,10 +260,9 @@ def add_export_routes(
     def export_case_files(
         case_id: str,
         body: FileExportBody,
-        x_sherlock_export_unlocked: str = Header(default=""),
         user: dict[str, Any] = Depends(get_current_user),
     ) -> Response:
-        _require_paid_export(x_sherlock_export_unlocked)
+        _require_paid_export()
         context = require_owned_case(case_id, user)
         selected = tuple(dict.fromkeys(body.selected_evidence_ids or ()))
         if not selected:

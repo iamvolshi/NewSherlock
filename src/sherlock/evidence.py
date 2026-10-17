@@ -34,9 +34,10 @@ from sherlock.exceptions import (
 )
 from sherlock.investigation import (
     InvestigationContext,
-    _workspace_by_id,
     evidence_canonical_id,
     find_evidence_in_store,
+    rebuild_context,
+    require_context,
 )
 from sherlock.lifecycle import (
     add_evidence_reference as _add_evidence_reference,
@@ -47,7 +48,7 @@ from sherlock.lifecycle import (
 from sherlock.lifecycle import (
     remove_evidence_reference as _remove_evidence_reference,
 )
-from sherlock.models import SherlockApplication, TimelineEventType
+from sherlock.models import TimelineEventType
 
 __all__ = [
     "register_investigator_evidence",
@@ -60,22 +61,6 @@ __all__ = [
 ]
 
 _EPOCH = datetime(1970, 1, 1)
-
-
-def _rebuilt_context(
-    context: InvestigationContext, application: SherlockApplication
-) -> InvestigationContext:
-    """Return ``context`` with its application and workspace rebuilt."""
-    workspace = _workspace_by_id(application, context.workspace.workspace_id)
-    return InvestigationContext(
-        application=application,
-        workspace=workspace,
-        investigation=context.investigation,
-        session=context.session,
-        evidence_store=context.evidence_store,
-        retriever=context.retriever,
-        reasoning_engine=context.reasoning_engine,
-    )
 
 
 def register_investigator_evidence(
@@ -100,8 +85,7 @@ def register_investigator_evidence(
     Raises :class:`DuplicateEvidenceError` when identical content is already
     referenced, and :class:`SherlockValidationError` for invalid inputs.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot register evidence on a None context.")
+    context = require_context(context, "register evidence on")
     if not content or not str(content).strip():
         raise SherlockValidationError("Investigator evidence requires non-empty content.")
     if not source_type or not str(source_type).strip():
@@ -145,7 +129,7 @@ def register_investigator_evidence(
         investigation_id=context.investigation.canonical_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def register_evidence(
@@ -160,8 +144,7 @@ def register_evidence(
     Raises :class:`DuplicateEvidenceError` when the canonical identity is
     already referenced in the workspace.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot register evidence on a None context.")
+    context = require_context(context, "register evidence on")
 
     evidence_id = evidence_canonical_id(evidence)
     if evidence_id in context.workspace.evidence_ids:
@@ -183,7 +166,7 @@ def register_evidence(
         investigation_id=context.investigation.canonical_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def retrieve_evidence(
@@ -196,8 +179,7 @@ def retrieve_evidence(
 
     Raises :class:`UnknownEvidenceError` when no stored evidence matches.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot retrieve evidence from a None context.")
+    context = require_context(context, "retrieve evidence from")
 
     evidence = find_evidence_in_store(context.evidence_store, evidence_id)
     if evidence is None:
@@ -209,8 +191,7 @@ def retrieve_evidence(
 
 def list_evidence(context: InvestigationContext | None) -> tuple[str, ...]:
     """Return the canonical ERIE evidence references in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot list evidence of a None context.")
+    context = require_context(context, "list evidence of")
     return context.workspace.evidence_ids
 
 
@@ -224,21 +205,19 @@ def remove_evidence(
     record (evidence is durable and never destroyed). Idempotent for an absent
     reference.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot remove evidence from a None context.")
+    context = require_context(context, "remove evidence from")
 
     application = _remove_evidence_reference(
         context.application,
         workspace_id=context.workspace.workspace_id,
         evidence_id=evidence_id,
     )
-    return _rebuilt_context(context, application)
+    return rebuild_context(context, application)
 
 
 def evidence_count(context: InvestigationContext | None) -> int:
     """Return the number of evidence references in the context's workspace."""
-    if context is None:
-        raise SherlockValidationError("Cannot count evidence of a None context.")
+    context = require_context(context, "count evidence of")
     return len(context.workspace.evidence_ids)
 
 
@@ -249,8 +228,7 @@ def inspect_evidence(context: InvestigationContext | None) -> str:
     record count (the store's authoritative view), without exposing storage
     internals.
     """
-    if context is None:
-        raise SherlockValidationError("Cannot inspect evidence of a None context.")
+    context = require_context(context, "inspect evidence of")
     references = context.workspace.evidence_ids
     store_count = len(context.evidence_store.find("").items)
     if not references:

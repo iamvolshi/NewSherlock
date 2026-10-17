@@ -12,10 +12,10 @@ remains the owner of every evidence object.
 
 from __future__ import annotations
 
-from sherlock.exceptions import SherlockValidationError
 from sherlock.investigation import (
     InvestigationContext,
-    find_evidence_in_store,
+    evidence_canonical_id,
+    require_context,
 )
 from sherlock.models import EvidenceManifest, ManifestEntry
 from sherlock.validation import (
@@ -31,14 +31,26 @@ __all__ = [
 ]
 
 
-def _is_in_store(context: InvestigationContext, evidence_id: str) -> bool:
-    return find_evidence_in_store(context.evidence_store, evidence_id) is not None
+def _store_ids(context: InvestigationContext) -> set[str]:
+    """Return the canonical identities of everything in the ERIE store.
+
+    A single pass over the store. Callers resolve every membership check
+    against this set instead of re-scanning the store once per evidence id
+    (which made manifest builds quadratic in the size of the case).
+    """
+    return {
+        evidence_canonical_id(evidence)
+        for evidence in context.evidence_store.find("")
+    }
+
+
+def _is_in_store(store_ids: set[str], evidence_id: str) -> bool:
+    return evidence_id in store_ids
 
 
 def build_manifest(context: InvestigationContext | None) -> EvidenceManifest:
     """Build the complete evidence manifest for an investigation context."""
-    if context is None:
-        raise SherlockValidationError("Cannot build a manifest for a None context.")
+    context = require_context(context, "build a manifest for")
 
     workspace_ids = set(context.workspace.evidence_ids)
     source_ids_by_evidence: dict[str, set[str]] = {}
@@ -48,13 +60,14 @@ def build_manifest(context: InvestigationContext | None) -> EvidenceManifest:
             source_ids_by_evidence.setdefault(evidence_id, set()).add(source.source_id)
             all_ids.add(evidence_id)
 
+    store_ids = _store_ids(context)
     entries: list[ManifestEntry] = []
     for evidence_id in sorted(all_ids):
         entries.append(
             ManifestEntry(
                 evidence_id=evidence_id,
                 source_ids=tuple(sorted(source_ids_by_evidence.get(evidence_id, ()))),
-                available=_is_in_store(context, evidence_id),
+                available=_is_in_store(store_ids, evidence_id),
                 registered=evidence_id in workspace_ids,
             )
         )
@@ -98,8 +111,9 @@ def validate_manifest(context: InvestigationContext | None) -> ValidationResult:
             )
         )
 
+    available_by_id = {entry.evidence_id: entry.available for entry in manifest.entries}
     for evidence_id in workspace_ids:
-        if not _is_in_store(context, evidence_id):
+        if not available_by_id.get(evidence_id, False):
             issues.append(
                 ValidationIssue(
                     "workspace_reference_missing_from_store",
@@ -118,7 +132,7 @@ def validate_manifest(context: InvestigationContext | None) -> ValidationResult:
                         f"{evidence_id!r} that is not registered in the workspace.",
                     )
                 )
-            if not _is_in_store(context, evidence_id):
+            if not available_by_id.get(evidence_id, False):
                 issues.append(
                     ValidationIssue(
                         "source_reference_missing_from_store",
