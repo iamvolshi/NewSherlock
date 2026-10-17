@@ -70,7 +70,7 @@ def test_readiness_endpoint_returns_ship_gate(client: TestClient) -> None:
     assert checks["erie_bound"]["ok"] is True
     assert checks["case_store"]["ok"] is True
     assert checks["export_config"]["ok"] is True
-    assert checks["export_config"]["mode"] == "judging_demo_free_export"
+    assert checks["export_config"]["mode"] == "free_export"
     assert checks["routes"]["ok"] is True
     routes = checks["routes"]["required"]
     assert routes["/api/cases/{case_id}/evidence"]["ok"] is True

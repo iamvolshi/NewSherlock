@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 import io
 import mimetypes
-import os
 import re
 import zipfile
 from collections.abc import Callable
@@ -34,18 +33,6 @@ class FileExportBody(BaseModel):
 
 
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
-_REPORT_PAYMENT_URL = (
-    os.environ.get("STRIPE_EXPORT_CHECKOUT_URL")
-    or os.environ.get("SHERLOCK_STRIPE_EXPORT_URL")
-    or os.environ.get("REPORT_PAYMENT_URL")
-    or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL")
-    or ""
-)
-_EXPORT_PAYMENT_REQUIRED = str(
-    os.environ.get("SHERLOCK_EXPORT_PAYMENT_REQUIRED")
-    or os.environ.get("REQUIRE_EXPORT_PAYMENT")
-    or ""
-).strip().lower() in {"1", "true", "yes", "on", "required"}
 _ARCHIVE_EVIDENCE_HEADER = "SHERLOCK extracted archive evidence"
 _CONVERSATION_CONTAINER_NAMES = {
     "conversation.json",
@@ -193,34 +180,20 @@ def _case_files(context: InvestigationContext) -> list[dict[str, Any]]:
     return rows
 
 
-def _require_paid_export() -> None:
-    """Gate folder export only when production payment enforcement is enabled.
-
-    Hackathon/judging mode must be free and directly testable. When payment
-    enforcement is enabled, this fails closed: there is no client-supplied
-    header that can unlock a download (the previous ``"paid"`` header check
-    was trivially bypassable by anyone who can set a header). Real
-    enforcement requires server-side Stripe entitlement verification, which
-    is not wired yet — so enabling the flag denies exports with 402 until
-    that verification exists, rather than pretending a header is payment.
-    """
-    if not _EXPORT_PAYMENT_REQUIRED:
-        return
-    raise HTTPException(
-        status_code=402,
-        detail="File export requires payment verification, which is not configured.",
-    )
-
-
 def _config_payload() -> dict[str, Any]:
-    configured = bool(_REPORT_PAYMENT_URL)
+    """Export configuration: file export ships free to case owners.
+
+    The field names are kept stable because the frontend Explorer reads
+    them (``export_payment_required: false`` takes the direct-download
+    path). There is no payment flag anymore by product decision.
+    """
     return {
-        "payment_provider": "stripe" if _EXPORT_PAYMENT_REQUIRED else "",
-        "export_payment_required": _EXPORT_PAYMENT_REQUIRED,
-        "export_payment_configured": configured,
-        "payment_mode": "stripe" if _EXPORT_PAYMENT_REQUIRED else "judging_demo_free_export",
-        "stripe_export_checkout_url": _REPORT_PAYMENT_URL if _EXPORT_PAYMENT_REQUIRED else "",
-        "report_payment_url": _REPORT_PAYMENT_URL if _EXPORT_PAYMENT_REQUIRED else "",
+        "payment_provider": "",
+        "export_payment_required": False,
+        "export_payment_configured": False,
+        "payment_mode": "free_export",
+        "stripe_export_checkout_url": "",
+        "report_payment_url": "",
     }
 
 
@@ -262,7 +235,6 @@ def add_export_routes(
         body: FileExportBody,
         user: dict[str, Any] = Depends(get_current_user),
     ) -> Response:
-        _require_paid_export()
         context = require_owned_case(case_id, user)
         selected = tuple(dict.fromkeys(body.selected_evidence_ids or ()))
         if not selected:

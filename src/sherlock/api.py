@@ -392,23 +392,6 @@ def create_app(
             return False, str(exc)
         return True, "ok"
 
-    def _export_payment_required() -> bool:
-        value = (
-            os.environ.get("SHERLOCK_EXPORT_PAYMENT_REQUIRED")
-            or os.environ.get("REQUIRE_EXPORT_PAYMENT")
-            or ""
-        )
-        return value.strip().lower() in {"1", "true", "yes", "on", "required"}
-
-    def _export_payment_url() -> str:
-        return (
-            os.environ.get("STRIPE_EXPORT_CHECKOUT_URL")
-            or os.environ.get("SHERLOCK_STRIPE_EXPORT_URL")
-            or os.environ.get("REPORT_PAYMENT_URL")
-            or os.environ.get("SHERLOCK_REPORT_PAYMENT_URL")
-            or ""
-        )
-
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         bound = state.binding is not None and is_running(state.binding)
@@ -907,9 +890,6 @@ def create_app(
         }
         routes_ok = all(route["ok"] for route in routes.values())
 
-        payment_required = _export_payment_required()
-        payment_url = _export_payment_url()
-        export_ok = (not payment_required) or bool(payment_url)
         gemini_configured = gemini_available()
         gemini_model = get_gemini_model()
         checks = {
@@ -923,10 +903,10 @@ def create_app(
                 "detail": store_detail,
             },
             "export_config": {
-                "ok": export_ok,
-                "payment_required": payment_required,
-                "payment_configured": bool(payment_url),
-                "mode": "stripe" if payment_required else "judging_demo_free_export",
+                "ok": True,
+                "payment_required": False,
+                "payment_configured": False,
+                "mode": "free_export",
             },
             "routes": {"ok": routes_ok, "required": routes},
             "gemini": {
