@@ -325,6 +325,17 @@ claims, findings, relationships, collections, reasoning output, or report
 state. Its only state is temporary UI state (selected drawer, search text,
 open/closed drawers).
 
+## Development Gates
+
+No hosted CI (cost). Before pushing, run the gates locally:
+
+```
+python tools/gates.py
+```
+
+This runs `ruff check src tests`, strict `mypy src/sherlock tests`, and
+the full test suite, stopping at the first failure.
+
 ## Repository Layout
 
 ```
