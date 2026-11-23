@@ -325,6 +325,26 @@ claims, findings, relationships, collections, reasoning output, or report
 state. Its only state is temporary UI state (selected drawer, search text,
 open/closed drawers).
 
+## KATIE Write Bridge (TRIFACTA)
+
+After `register_file` registers a file as canonical ERIE evidence, Sherlock
+can also mirror it into the TRIFACTA K-record (`src/sherlock/katie_writer.py`):
+one KATIE account per ingested source file (`acct-sherlock-<slug>`), with the
+file's source name, ERIE evidence id, and content written as fields at
+authority 2 (machine-ingested). The bridge is off unless configured:
+
+```
+TRIFACTA_API_URL=https://trifacta-api.onrender.com   # default when unset
+TRIFACTA_API_KEY=<key>                               # sent as X-API-Key
+GOOGLE_ID_TOKEN=<token>                              # optional, sent as Bearer
+TRIFACTA_ACCOUNT_PREFIX=<prefix>                     # optional, prepended to account ids
+```
+
+The bridge runs only when the URL and (`TRIFACTA_API_KEY` or
+`GOOGLE_ID_TOKEN`) are set. Unset them to disable it; Sherlock then behaves
+exactly as before, with no API calls. A failed KATIE write is reported in the
+result object and can never break or roll back the ERIE registration.
+
 ## Development Gates
 
 No hosted CI (cost). Before pushing, run the gates locally:

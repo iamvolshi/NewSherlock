@@ -43,6 +43,7 @@ from sherlock.investigation import (
     rebuild_context,
     require_context,
 )
+from sherlock.katie_writer import write_intake_record
 from sherlock.lifecycle import (
     add_evidence_reference as _add_evidence_reference,
 )
@@ -907,4 +908,51 @@ def register_file(
             archive_name=source_location or file_path.name,
             archive_location=str(file_path),
         )
+    _maybe_write_katie_record(
+        file_path=file_path,
+        evidence_id=evidence_id,
+        content=content,
+        content_encoding=content_encoding,
+        content_length=len(raw),
+        display_name=str(file_metadata.get("location") or file_path),
+        media_type=file_metadata.get("media_type"),
+        metadata=metadata,
+    )
     return rebuilt
+
+
+def _maybe_write_katie_record(
+    *,
+    file_path: Path,
+    evidence_id: str,
+    content: str,
+    content_encoding: str,
+    content_length: int,
+    display_name: str,
+    media_type: str | None,
+    metadata: dict[str, Any] | None,
+) -> None:
+    """Best-effort KATIE mirror of this intake. Never raises.
+
+    The bridge is gated by its own config (no-op when unconfigured), and any
+    failure here must not disturb the ERIE registration that already landed.
+    Archive entries and transcripts share the top-level archive's account so
+    one ingested file becomes one KATIE account with one update per piece.
+    """
+    try:
+        top_name = ""
+        if metadata:
+            archive_name = metadata.get("archive_filename")
+            if isinstance(archive_name, str) and archive_name.strip():
+                top_name = archive_name.strip()
+        write_intake_record(
+            filename=top_name or file_path.name,
+            evidence_id=evidence_id,
+            content=content,
+            content_encoding=content_encoding,
+            content_length=content_length,
+            display_name=display_name,
+            media_type=media_type if isinstance(media_type, str) else None,
+        )
+    except Exception:  # noqa: BLE001 - the mirror must never break intake
+        return
