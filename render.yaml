@@ -1,19 +1,21 @@
 # Render blueprint: Sherlock search service. Routes: /api/search/* (see docs/sherlock-search-contract.md).
+# Owner steps: docs/render-hosting.md. Free plan: no disk, so the corpus is reloaded on every boot.
 services:
   - type: web
     name: sherlock-search
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile.search
     healthCheckPath: /api/search/health
     autoDeploy: false
-    disk:
-      name: sherlock-cases
-      mountPath: /app/.sherlock
-      sizeGB: 1
     envVars:
-      - key: SHERLOCK_SEARCH_API_KEY
-        sync: false          # set in the Render dashboard; callers send it as X-API-Key
       - key: SHERLOCK_SEARCH_CORS_ORIGINS
-        sync: false          # comma list of app origins; unset = *
-      - key: SHERLOCK_SEARCH_CORPUS_DIR
-        value: /app/corpus
+        sync: false          # the app's origin(s), comma list. Unset = no origin allowed.
+      - key: SHERLOCK_SEARCH_API_KEY
+        sync: false          # optional; callers send X-API-Key. Leave unset while the app is a browser client.
+      - key: NIM_API_KEY
+        sync: false          # optional; enables NVIDIA rerank. Set in the Render dashboard only.
+      - key: SHERLOCK_CORPUS_URL
+        value: https://raw.githubusercontent.com/iamvolshi/kiroween-trifecta/data/frankenstein-inputs/frankenstein.txt
+      - key: SHERLOCK_K_RECORD_URL
+        value: https://raw.githubusercontent.com/iamvolshi/kiroween-trifecta/data/frankenstein-inputs/k_record.json

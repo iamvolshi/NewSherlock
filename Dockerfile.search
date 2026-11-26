@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.4
 # Search-service image (no frontend). ERIE is a private wheel: put
-# erie-1.0.2-*.whl in .build/wheels/ first (see cloudbuild.yaml prefetch-erie).
+# erie-1.0.2-*.whl in .build/wheels/ first (see docs/render-hosting.md).
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -14,5 +14,5 @@ RUN pip install --no-cache-dir --find-links ./.build/wheels -e .
 ENV PORT=8090
 EXPOSE 8090
 
-# Cases are written to /app/.sherlock; mount a Render disk there to keep them.
-CMD ["sh", "-c", "python -m sherlock serve --host 0.0.0.0 --port ${PORT:-8090}"]
+# Cases live in /app/.sherlock (ephemeral on the free plan); the corpus reloads on boot (sherlock.render_app).
+CMD ["sh", "-c", "uvicorn sherlock.render_app:app --host 0.0.0.0 --port ${PORT:-8090}"]
