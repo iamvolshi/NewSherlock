@@ -1,4 +1,4 @@
-﻿# Sherlock search service on Render
+# Sherlock search service on Render
 
 Service: `sherlock.render_app:app` (uvicorn, `0.0.0.0:$PORT`). Routes: `docs/sherlock-search-contract.md`.
 Health: `GET /api/search/health`. Boot status: `GET /api/search/boot-status` (`loading` | `ready` | `failed` | `skipped`).
@@ -24,8 +24,8 @@ service stays up and `boot-status` shows the error.
    On a machine with access:
    `python -m pip download erie==1.0.2 --no-deps --index-url https://us-central1-python.pkg.dev/erie-fire/erie-packages/simple/ -d .build/wheels`
    Commit `.build/wheels/erie-1.0.2-*.whl` on branch `feat/sherlock-render`. Only do this if the repo is private
-   (`CenturionOversight/NewSherlock` is proprietary; I could not read its visibility).
-2. Render dashboard: **New > Blueprint**, pick repo `CenturionOversight/NewSherlock`, branch `feat/sherlock-render`,
+   (`iamvolshi/NewSherlock` is PRIVATE, verified with gh; keep it private).
+2. Render dashboard: **New > Blueprint**, pick repo `iamvolshi/NewSherlock`, branch `feat/sherlock-render`,
    file `render.yaml`. Render may need the GitHub app installed on that repo.
 3. When asked for secrets: set `SHERLOCK_SEARCH_CORS_ORIGINS` to the app's origin. Add `NIM_API_KEY` if you want rerank.
 4. Deploy. Watch for `GET /api/search/boot-status` to say `ready`.
