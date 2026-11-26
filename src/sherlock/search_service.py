@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from sherlock import search_index as ix
 from sherlock import search_record as rec
+from sherlock import search_rerank as rr
 from sherlock.binding import SherlockBinding
 from sherlock.exceptions import SherlockError
 from sherlock.intake import register_file
@@ -37,7 +38,9 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 STAGES = ("overview", "nouns", "graph")
 MAX_BATCH = 200
 MAX_TEXT_BYTES = 20 * 1024 * 1024
-FOUND_AT = 0.5  # share of question terms the best passage must contain
+FOUND_AT = 0.5  # below this share of question terms the best hit is flagged low confidence
+CANDIDATES = 30  # first-stage hits handed to the reranker
+ANSWER_MIN, ANSWER_MAX = 3, 5  # hits returned: at least 3, up to 5 if the reranker rates them close
 
 
 class CreateBody(BaseModel):
@@ -49,6 +52,8 @@ class LoadBody(BaseModel):
     text: str | None = None
     filename: str | None = None
     path: str | None = None
+    k_record: dict[str, Any] | list[Any] | None = None
+    k_record_path: str | None = None
     questions: list[str | dict[str, Any]] | None = None
 
 
@@ -142,6 +147,7 @@ def add_search_routes(
             "stages": stages,
             "ready": all(stages.values()),
             "entry_count": meta.get("entry_count", 0),
+            "k_entry_count": meta.get("k_entry_count", 0),
             "word_count": meta.get("word_count", 0),
             "erie_evidence_ids": meta.get("erie_evidence_ids", []),
         }
@@ -188,22 +194,43 @@ def add_search_routes(
         q = (q or "").strip()
         if not q:
             raise HTTPException(status_code=422, detail="question is empty")
-        hits = ix.search(entries, q, limit=3)
-        conf = ix.confidence(hits[0][1], q) if hits else 0.0
-        if not hits or conf < FOUND_AT:
+        pool = entries + (store.read(case_id, "kentries") or [])
+        hits = ix.search(pool, q, limit=CANDIDATES)  # first stage: model-free
+        if not hits:
+            # Nothing in the corpus shares a term with the question.
             return {"question": q, "state": "not_found", "text": "", "status": "NO_SUPPORT",
-                    "confidence": conf, "provenance": []}
+                    "confidence": 0.0, "low_confidence": False, "ranked_by": "none",
+                    "rerank": {"used": False, "model": None, "error": None}, "provenance": []}
+        ranked, info = rr.rerank(q, [e for _, e in hits])
+        by_kid = {id(e): s for s, e in hits}
+        if info["used"]:
+            best = ranked[0][0]
+            keep = [r for i, r in enumerate(ranked)
+                    if i < ANSWER_MIN or (i < ANSWER_MAX and best - r[0] <= rr.KEEP_MARGIN)]
+            low = best < rr.LOW_LOGIT
+        else:
+            keep = ranked[:ANSWER_MIN]
+            low = ix.confidence(keep[0][1], q) < FOUND_AT
+        conf = ix.confidence(keep[0][1], q)
         prov = []
-        for score, e in hits:
-            v = view(e, meta)
-            prov.append({
-                "source": e["source"], "content": f"kid:{e['kid']}", "excerpt": e["excerpt"],
-                "kid": e["kid"], "authority": e["authority"], "section": e["section"],
-                "evidence_id": v["evidence_id"], "score": score,
-            })
-        text = " ".join(f"[KID {p['kid']}, {p['section']}] {p['excerpt']}" for p in prov)
-        return {"question": q, "state": "found", "text": text, "status": "SUPPORTED",
-                "confidence": conf, "provenance": prov}
+        for logit, e in keep:
+            v = view(e, meta) if e.get("kind") != "k_entry" else {"evidence_id": ""}
+            label = e.get("kid_label") or str(e["kid"])
+            p = {
+                "source": e["source"], "content": f"kid:{label}", "excerpt": e["excerpt"],
+                "kid": e["kid"], "kid_label": label, "kind": "k_entry" if e.get("kind") == "k_entry" else "passage",
+                "authority": e["authority"], "section": e["section"],
+                "evidence_id": v["evidence_id"], "score": by_kid[id(e)],
+            }
+            if logit is not None:
+                p["rerank_score"] = round(logit, 4)
+            prov.append(p)
+        text = " ".join(f"[KID {p['kid_label']}, {p['section']}] {p['excerpt']}" for p in prov)
+        return {"question": q, "state": "found", "text": text,
+                "status": "WEAK_SUPPORT" if low else "SUPPORTED",
+                "confidence": conf, "low_confidence": low,
+                "ranked_by": "rerank" if info["used"] else "erie", "rerank": info,
+                "provenance": prov}
 
     dep = [Depends(auth)]
     base = "/api/search"
@@ -258,6 +285,25 @@ def add_search_routes(
         if len(text.encode("utf-8")) > MAX_TEXT_BYTES:
             raise HTTPException(status_code=413, detail="corpus too large")
         text = text.replace("\r\n", "\n")
+        k_raw = body.k_record
+        if k_raw is None and body.k_record_path:
+            corpus = os.environ.get("SHERLOCK_SEARCH_CORPUS_DIR", "")
+            if not corpus:
+                raise HTTPException(status_code=403, detail="SHERLOCK_SEARCH_CORPUS_DIR is not set")
+            root = Path(corpus).resolve()
+            kt = (root / body.k_record_path).resolve()
+            if root != kt and root not in kt.parents:
+                raise HTTPException(status_code=403, detail="path is outside the corpus directory")
+            if not kt.is_file():
+                raise HTTPException(status_code=404, detail="k_record file not found")
+            try:
+                k_raw = json.loads(kt.read_text(encoding="utf-8-sig"))
+            except ValueError:
+                raise HTTPException(status_code=422, detail="k_record file is not JSON") from None
+        try:
+            kentries = ix.build_k_entries(k_raw) if k_raw is not None else []
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"k_record: {exc}") from None
         with store.lock:
             store.drop_derived(case_id)
             # Intake: register the file as canonical ERIE evidence.
@@ -269,13 +315,18 @@ def add_search_routes(
                     ctx = register_file(ctx, str(p), source_location=filename)
                 except SherlockError as exc:
                     raise HTTPException(status_code=422, detail=f"intake failed: {exc}") from None
-            entries = ix.build_entries(text, filename)
+            # The raw file is the ERIE evidence; the index sees it without the Gutenberg licence.
+            clean, base = ix.strip_gutenberg(text)
+            entries = ix.build_entries(clean, filename)
+            for e in entries:
+                e["offset"] += base
             if not entries:
                 raise HTTPException(status_code=422, detail="no passages found")
             meta.update(
                 source=filename,
                 erie_evidence_ids=sorted(ctx.workspace.evidence_ids),
                 entry_count=len(entries),
+                k_entry_count=len(kentries),
                 word_count=sum(e["words"] for e in entries),
                 loaded_ms=int(time.time() * 1000),
                 questions=[
@@ -285,6 +336,7 @@ def add_search_routes(
                 ],
             )
             store.write(case_id, "entries", entries)
+            store.write(case_id, "kentries", kentries)
             store.write(case_id, "meta", meta)
             for s in STAGES:  # fixed order
                 run_stage(case_id, meta, s)

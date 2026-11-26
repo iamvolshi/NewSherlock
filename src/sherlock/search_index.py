@@ -19,11 +19,13 @@ from typing import Any
 __all__ = [
     "AUTHORITY_SOURCE",
     "build_entries",
+    "build_k_entries",
     "build_graph",
     "build_nouns",
     "build_overview",
     "confidence",
     "search",
+    "strip_gutenberg",
     "tokens",
 ]
 
@@ -111,6 +113,68 @@ def _split_long(para: str, limit: int) -> list[str]:
     if cur:
         chunks.append(" ".join(cur))
     return chunks
+
+
+_G_START = re.compile(r"^\s*\*\*\* ?START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", re.MULTILINE)
+_G_END = re.compile(
+    r"^\s*(?:End of (?:the )?Project Gutenberg|\*\*\* ?END OF (?:THE|THIS) PROJECT GUTENBERG)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def strip_gutenberg(text: str) -> tuple[str, int]:
+    """Cut the Project Gutenberg licence header and footer.
+
+    Returns (clean text, char offset of the clean text inside ``text``) so
+    passage offsets still point into the original file. Text with no markers
+    comes back unchanged.
+    """
+    start = 0
+    m = _G_START.search(text)
+    if m:
+        start = m.end()
+    e = _G_END.search(text, start)
+    return text[start : e.start() if e else len(text)], start
+
+
+def build_k_entries(raw: Any) -> list[dict[str, Any]]:
+    """Index rows from a K-record: ``{"entries": [...]}`` or a bare list.
+
+    Each K entry has ``kid`` ("K-0001"), ``authority``, ``what``, ``why``,
+    ``quote``, ``when``, ``source`` (the book section). Raises ValueError on a
+    row that lacks a kid or authority, so a bad file fails loudly.
+    """
+    rows = raw.get("entries") if isinstance(raw, dict) else raw
+    if not isinstance(rows, list):
+        raise ValueError("k_record must be a list of entries or {'entries': [...]}")
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            raise ValueError("k_record entry is not an object")
+        label = str(r.get("kid", "")).strip()
+        digits = re.sub(r"\D", "", label)
+        if not digits or not isinstance(r.get("authority"), int):
+            raise ValueError(f"k_record entry needs kid and integer authority: {label or 'missing kid'}")
+        what, why, quote = (str(r.get(k) or "").strip() for k in ("what", "why", "quote"))
+        full = " ".join(x for x in (what, why, quote) if x)
+        if not full:
+            continue
+        section = str(r.get("source") or "K-record")
+        out.append(
+            {
+                "kid": int(digits),
+                "kid_label": label,
+                "kind": "k_entry",
+                "subject": section,
+                "authority": r["authority"],
+                "source": "k_record",
+                "section": section,
+                "words": len(full.split()),
+                "excerpt": _clip(what + (f' Quote: "{quote}"' if quote else "")),
+                "_full": full,
+            }
+        )
+    return out
 
 
 def build_entries(text: str, source: str) -> list[dict[str, Any]]:

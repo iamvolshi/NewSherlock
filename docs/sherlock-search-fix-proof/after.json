@@ -1,0 +1,66 @@
+{
+ "label": "after",
+ "entry_count": 1088,
+ "queries": [
+  {
+   "query": "Project Gutenberg license donation",
+   "top3": [
+    {
+     "kid": 81,
+     "section": "Letter 4",
+     "excerpt": "Yet, although unhappy, he is not so utterly occupied by his own misery but that he interests himself deeply in the projects of others. He ha"
+    },
+    {
+     "kid": 38,
+     "section": "Letter 2",
+     "excerpt": "I have often attributed my attachment to, my passionate enthusiasm for, the dangerous mysteries of ocean to that production of the most imag"
+    },
+    {
+     "kid": 598,
+     "section": "Chapter 15",
+     "excerpt": "\"The winter advanced, and an entire revolution of the seasons had taken place since I awoke into life. My attention at this time was solely "
+    }
+   ]
+  },
+  {
+   "query": "How does Mary Shelley use Walton's letters as a frame?",
+   "top3": [
+    {
+     "kid": 5,
+     "section": "Front matter",
+     "excerpt": "Mary Wollstonecraft (Godwin) Shelley"
+    },
+    {
+     "kid": 909,
+     "section": "Chapter 22",
+     "excerpt": "In about a week after the arrival of Elizabeth's letter we returned to Geneva. The sweet girl welcomed me with warm affection, yet tears wer"
+    },
+    {
+     "kid": 907,
+     "section": "Chapter 22",
+     "excerpt": "In this state of mind I wrote to Elizabeth. My letter was calm and affectionate. \"I fear, my beloved girl,\" I said, \"little happiness remain"
+    }
+   ]
+  },
+  {
+   "query": "donation Foundation tax deductible",
+   "top3": [
+    {
+     "kid": 198,
+     "section": "Chapter 4",
+     "excerpt": "I prepared myself for a multitude of reverses; my operations might be incessantly baffled, and at last my work be imperfect, yet when I cons"
+    },
+    {
+     "kid": 144,
+     "section": "Chapter 2",
+     "excerpt": "All that had so long engaged my attention suddenly grew despicable. By one of those caprices of the mind which we are perhaps most subject t"
+    },
+    {
+     "kid": 175,
+     "section": "Chapter 3",
+     "excerpt": "His manners in private were even more mild and attractive than in public, for there was a certain dignity in his mien during his lecture whi"
+    }
+   ]
+  }
+ ]
+}

@@ -56,12 +56,13 @@ def chat_turn(message: str, ask: dict[str, Any]) -> dict[str, Any]:
     """ChatTurn from an ask result: retrieval only, no model, no persona."""
     reply, links = "", []
     for p in ask["provenance"]:
-        tag = f"[KID {p['kid']}, {p['section']}]"
+        label = p.get("kid_label") or str(p["kid"])
+        tag = f"[KID {label}, {p['section']}]"
         if reply:
             reply += " "
         links.append(
             {"start": len(reply.encode("utf-16-le")) // 2, "end": (len(reply.encode("utf-16-le")) + len(tag.encode("utf-16-le"))) // 2,
-             "kid": p["kid"], "subject": p["section"], "entry_id": f"e-{p['kid']}"}
+             "kid": p["kid"], "subject": p["section"], "entry_id": f"k-{p['kid']}" if p.get("kind") == "k_entry" else f"e-{p['kid']}"}
         )
         reply += f"{tag} {p['excerpt']}"
     return {

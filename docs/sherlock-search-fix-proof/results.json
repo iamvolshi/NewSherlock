@@ -1,0 +1,2341 @@
+{
+ "case_status": {
+  "case_id": "frankenstein",
+  "name": "frankenstein",
+  "stages": {
+   "load": true,
+   "overview": true,
+   "nouns": true,
+   "graph": true
+  },
+  "ready": true,
+  "entry_count": 1088,
+  "k_entry_count": 334,
+  "word_count": 74912,
+  "erie_evidence_ids": [
+   "canonical_d16932b2bfefc798"
+  ]
+ },
+ "rerank_key_present": true,
+ "results": [
+  {
+   "id": "q01",
+   "question": "Why does the creature plant William's locket in Justine Moritz's pocket instead of simply leaving after killing William?",
+   "key_facts": [
+    "the creature wants revenge on Victor by hurting those Victor loves",
+    "the locket is planted as evidence that convicts Justine",
+    "an innocent person is executed for the creature's crime"
+   ],
+   "expected": "The creature wants revenge on Victor by destroying the people Victor loves, and framing Justine turns Victor's own household and the law against an innocent. The planted locket is the evidence that convicts her, so Victor watches an innocent servant he cares for be executed for a crime the creature committed.",
+   "ask": {
+    "question": "Why does the creature plant William's locket in Justine Moritz's pocket instead of simply leaving after killing William?",
+    "state": "found",
+    "text": "[KID K-0117, Chapter 7] Justine Moritz is accused and on trial for William's murder. Quote: \"No one did at first; but several circumstances came out, that have almost forced conviction upon us; and her own behaviour has been so confused, as to add to the evidence of facts a weight that, I fear, leaves no hope for doubt. But she will be tried today, and you will then hear all.\" [KID K-0232, Chapter 16] The creature murders a young boy, William Frankenstein, after the boy screams upon seeing his form and threatens to call his father, M. Frankenstein. Quote: \"Frankenstein! you belong then to my enemy--to him towards whom I have sworn eternal revenge; you shall be my first victim.\" [KID K-0118, Chapter 7] Victor sees the creature near the murder scene and is convinced it killed William. Quote: \"A flash of lightning illuminated the object, and discovered its shape plainly to me; its gigantic stature, and the deformity of its aspect more hideous than belongs to humanity, instantly informed me that it was the wretch, the filthy daemon, to whom I had given life.\" [KID 336, Chapter 7] He then related that, the morning on which the murder of poor William had been discovered, Justine had been taken ill, and confined to her bed for several days. During this interval, one of the servants, happening to examine the apparel she had worn on the night of the murder, had discovered in her pocket the picture of my mother, which had been judged to be the temptation of the murderer. The servant instantly showed it to one of the others, who, without saying a word to any of the family, went to a magistrate; and, upon their deposition, Justine was apprehended. [KID K-0116, Chapter 7] Elizabeth feels guilty about William's death because he wore her miniature portrait. Quote: \"She told me, that that same evening William had teased her to let him wear a very valuable miniature that she possessed of your mother. This picture is gone, and was doubtless the temptation which urged the murderer to the deed.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.33,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0117",
+      "excerpt": "Justine Moritz is accused and on trial for William's murder. Quote: \"No one did at first; but several circumstances came out, that have almost forced conviction upon us; and her own behaviour has been so confused, as to add to the evidence of facts a weight that, I fear, leaves no hope for doubt. But she will be tried today, and you will then hear all.\"",
+      "kid": 117,
+      "kid_label": "K-0117",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 16.8711,
+      "rerank_score": -2.7142
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0232",
+      "excerpt": "The creature murders a young boy, William Frankenstein, after the boy screams upon seeing his form and threatens to call his father, M. Frankenstein. Quote: \"Frankenstein! you belong then to my enemy--to him towards whom I have sworn eternal revenge; you shall be my first victim.\"",
+      "kid": 232,
+      "kid_label": "K-0232",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 11.7066,
+      "rerank_score": -2.7298
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0118",
+      "excerpt": "Victor sees the creature near the murder scene and is convinced it killed William. Quote: \"A flash of lightning illuminated the object, and discovered its shape plainly to me; its gigantic stature, and the deformity of its aspect more hideous than belongs to humanity, instantly informed me that it was the wretch, the filthy daemon, to whom I had given life.\"",
+      "kid": 118,
+      "kid_label": "K-0118",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 10.7231,
+      "rerank_score": -2.8807
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:336",
+      "excerpt": "He then related that, the morning on which the murder of poor William had been discovered, Justine had been taken ill, and confined to her bed for several days. During this interval, one of the servants, happening to examine the apparel she had worn on the night of the murder, had discovered in her pocket the picture of my mother, which had been judged to be the temptation of the murderer. The servant instantly showed it to one of the others, who, without saying a word to any of the family, went to a magistrate; and, upon their deposition, Justine was apprehended.",
+      "kid": 336,
+      "kid_label": "336",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 7",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 12.0756,
+      "rerank_score": -2.9047
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0116",
+      "excerpt": "Elizabeth feels guilty about William's death because he wore her miniature portrait. Quote: \"She told me, that that same evening William had teased her to let him wear a very valuable miniature that she possessed of your mother. This picture is gone, and was doubtless the temptation which urged the murderer to the deed.\"",
+      "kid": 116,
+      "kid_label": "K-0116",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 13.0014,
+      "rerank_score": -2.9134
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q02",
+   "question": "What does the creature learn from watching the De Lacey family that changes how he approaches Victor?",
+   "key_facts": [
+    "he learns language and human affection from the De Laceys",
+    "Felix beats and drives him off when he approaches them",
+    "he concludes humans will never accept him and turns to demanding a companion from Victor"
+   ],
+   "expected": "From the De Laceys he learns language, human affection and kindness, and also that humans judge him by his appearance: when he finally approaches the blind old man kindly and then Felix returns, Felix beats him and drives him off. That teaches him humans will never accept him, so he stops seeking human acceptance and turns to demanding a companion from Victor instead.",
+   "ask": {
+    "question": "What does the creature learn from watching the De Lacey family that changes how he approaches Victor?",
+    "state": "found",
+    "text": "[KID K-0228, Chapter 16] The creature resolves to return to the cottage to win over the old De Lacey first, hoping the family will then accept him. Quote: \"I ought to have familiarized the old De Lacey to me, and by degrees to have discovered myself to the rest of his family, when they should have been prepared for my approach.\" [KID K-0223, Chapter 15] The creature decides to approach the old De Lacey alone when his children are away, hoping the blind man cannot judge his countenance. Quote: \"I had sagacity enough to discover that the unnatural hideousness of my person was the chief object of horror with those who had formerly beheld me.\" [KID K-0227, Chapter 16] The creature declares everlasting war against the species and especially against his creator after being spurned by the De Lacey family. Quote: \"I declared everlasting war against the species, and more than all, against him who had formed me and sent me forth to this insupportable misery.\" [KID 630, Chapter 16] \"The pleasant sunshine and the pure air of day restored me to some degree of tranquillity; and when I considered what had passed at the cottage, I could not help believing that I had been too hasty in my conclusions. I had certainly acted imprudently. It was apparent that my conversation had interested the father in my behalf, and I was a fool in having exposed my person to the horror of his children. I ought to have familiarized the old De Lacey to me, and by degrees to have discovered myself to the rest of his family, when they should have been prepared for my approach. [KID K-0230, Chapter 16] The creature resolves to travel to Geneva to seek his creator, Victor Frankenstein, for pity and redress. Quote: \"I learned from your papers that you were my father, my creator; and to whom could I apply with more fitness than to him who had given me life?\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.56,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0228",
+      "excerpt": "The creature resolves to return to the cottage to win over the old De Lacey first, hoping the family will then accept him. Quote: \"I ought to have familiarized the old De Lacey to me, and by degrees to have discovered myself to the rest of his family, when they should have been prepared for my approach.\"",
+      "kid": 228,
+      "kid_label": "K-0228",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 21.8025,
+      "rerank_score": -2.1569
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0223",
+      "excerpt": "The creature decides to approach the old De Lacey alone when his children are away, hoping the blind man cannot judge his countenance. Quote: \"I had sagacity enough to discover that the unnatural hideousness of my person was the chief object of horror with those who had formerly beheld me.\"",
+      "kid": 223,
+      "kid_label": "K-0223",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 13.6568,
+      "rerank_score": -2.3366
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0227",
+      "excerpt": "The creature declares everlasting war against the species and especially against his creator after being spurned by the De Lacey family. Quote: \"I declared everlasting war against the species, and more than all, against him who had formed me and sent me forth to this insupportable misery.\"",
+      "kid": 227,
+      "kid_label": "K-0227",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 18.1278,
+      "rerank_score": -2.5827
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:630",
+      "excerpt": "\"The pleasant sunshine and the pure air of day restored me to some degree of tranquillity; and when I considered what had passed at the cottage, I could not help believing that I had been too hasty in my conclusions. I had certainly acted imprudently. It was apparent that my conversation had interested the father in my behalf, and I was a fool in having exposed my person to the horror of his children. I ought to have familiarized the old De Lacey to me, and by degrees to have discovered myself to the rest of his family, when they should have been prepared for my approach.",
+      "kid": 630,
+      "kid_label": "630",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 16",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 14.0706,
+      "rerank_score": -2.6221
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0230",
+      "excerpt": "The creature resolves to travel to Geneva to seek his creator, Victor Frankenstein, for pity and redress. Quote: \"I learned from your papers that you were my father, my creator; and to whom could I apply with more fitness than to him who had given me life?\"",
+      "kid": 230,
+      "kid_label": "K-0230",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 10.5184,
+      "rerank_score": -2.6272
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q03",
+   "question": "Why does Victor destroy the female creature after he has already built most of her?",
+   "key_facts": [
+    "he fears the pair could have children and spread a race of devils",
+    "he fears the female may be more evil or refuse the creature",
+    "the fear outweighs his promise to the creature"
+   ],
+   "expected": "Victor fears the female may be more evil than the male, that she may refuse him, and that the two could have children and spread a race of devils over the earth. He also realises the creature may use her to threaten or torment mankind. The fear of what the pair could become outweighs his promise.",
+   "ask": {
+    "question": "Why does Victor destroy the female creature after he has already built most of her?",
+    "state": "found",
+    "text": "[KID K-0271, Chapter 20] Victor destroys the half-finished female creature in a fit of moral revulsion. Quote: \"trembling with passion, tore to pieces the thing on which I was engaged\" [KID K-0239, Chapter 17] Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\" [KID K-0235, Chapter 17] The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\" [KID K-0270, Chapter 20] The monster demands Victor create a female companion, threatening vengeance if he refuses. Quote: \"You have destroyed the work which you began; what is it that you intend? Do you dare to break your promise?\" [KID K-0234, Chapter 16] The creature resolves to demand that Victor create a female companion for him, threatening to destroy Victor's life if he refuses. Quote: \"My companion must be of the same species and have the same defects. This being you must create.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.67,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0271",
+      "excerpt": "Victor destroys the half-finished female creature in a fit of moral revulsion. Quote: \"trembling with passion, tore to pieces the thing on which I was engaged\"",
+      "kid": 271,
+      "kid_label": "K-0271",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 20",
+      "evidence_id": "",
+      "score": 16.2453,
+      "rerank_score": -1.8843
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0239",
+      "excerpt": "Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\"",
+      "kid": 239,
+      "kid_label": "K-0239",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 11.9019,
+      "rerank_score": -2.4449
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0235",
+      "excerpt": "The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\"",
+      "kid": 235,
+      "kid_label": "K-0235",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 12.2406,
+      "rerank_score": -2.5025
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0270",
+      "excerpt": "The monster demands Victor create a female companion, threatening vengeance if he refuses. Quote: \"You have destroyed the work which you began; what is it that you intend? Do you dare to break your promise?\"",
+      "kid": 270,
+      "kid_label": "K-0270",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 20",
+      "evidence_id": "",
+      "score": 12.6259,
+      "rerank_score": -2.5134
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0234",
+      "excerpt": "The creature resolves to demand that Victor create a female companion for him, threatening to destroy Victor's life if he refuses. Quote: \"My companion must be of the same species and have the same defects. This being you must create.\"",
+      "kid": 234,
+      "kid_label": "K-0234",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 14.111,
+      "rerank_score": -2.5635
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    true
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q04",
+   "question": "In what ways does Walton's situation mirror Victor's, and why does that matter to the story?",
+   "key_facts": [
+    "Walton is ambitious, isolated and seeking glory like Victor",
+    "Victor tells his story to Walton as a warning",
+    "Walton turns back where Victor could not stop"
+   ],
+   "expected": "Walton, like Victor, is an ambitious young man pursuing a grand and dangerous goal in isolation, seeking glory and knowledge, and lacking a friend. Victor tells Walton his story as a warning, and Walton is the one who hears it and can still choose differently. The mirror is what lets Walton turn back when his crew demands it, where Victor could not stop himself.",
+   "ask": {
+    "question": "In what ways does Walton's situation mirror Victor's, and why does that matter to the story?",
+    "state": "found",
+    "text": "[KID K-0315, Chapter 24 (part 1 of 3)] Victor is rescued by Robert Walton's ship and begs Walton to kill the daemon if Victor dies, fearing the daemon will survive and continue his crimes. Quote: \"If I do, swear to me, Walton, that he shall not escape, that you will seek him and satisfy my vengeance in his death.\" [KID K-0040, Letter 4] The stranger revealed he had lost everything and could not begin life anew, contrasting with Walton's hope and the world before him. Quote: \"I once had a friend, the most noble of human creatures, and am entitled, therefore, to judge respecting friendship. You have hope, and the world before you, and have no cause for despair. But I--I have lost everything and cannot begin life anew.\" [KID 194, Chapter 4] I see by your eagerness and the wonder and hope which your eyes express, my friend, that you expect to be informed of the secret with which I am acquainted; that cannot be; listen patiently until the end of my story, and you will easily perceive why I am reserved upon that subject. I will not lead you on, unguarded and ardent as I then was, to your destruction and infallible misery. [KID 236, Chapter 5] \"My dear Victor,\" cried he, \"what, for God's sake, is the matter? Do not laugh in that manner. How ill you are! What is the cause of all this?\" [KID K-0132, Chapter 8] Victor flees the court in agony upon hearing Justine's condemnation, believing himself the true murderer. Quote: \"I could not sustain the horror of my situation, and when I perceived that the popular voice and the countenances of the judges had already condemned my unhappy victim, I rushed out of the court in agony.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.29,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0315",
+      "excerpt": "Victor is rescued by Robert Walton's ship and begs Walton to kill the daemon if Victor dies, fearing the daemon will survive and continue his crimes. Quote: \"If I do, swear to me, Walton, that he shall not escape, that you will seek him and satisfy my vengeance in his death.\"",
+      "kid": 315,
+      "kid_label": "K-0315",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 24 (part 1 of 3)",
+      "evidence_id": "",
+      "score": 9.0389,
+      "rerank_score": -2.5164
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0040",
+      "excerpt": "The stranger revealed he had lost everything and could not begin life anew, contrasting with Walton's hope and the world before him. Quote: \"I once had a friend, the most noble of human creatures, and am entitled, therefore, to judge respecting friendship. You have hope, and the world before you, and have no cause for despair. But I--I have lost everything and cannot begin life anew.\"",
+      "kid": 40,
+      "kid_label": "K-0040",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 4",
+      "evidence_id": "",
+      "score": 5.3481,
+      "rerank_score": -2.7741
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:194",
+      "excerpt": "I see by your eagerness and the wonder and hope which your eyes express, my friend, that you expect to be informed of the secret with which I am acquainted; that cannot be; listen patiently until the end of my story, and you will easily perceive why I am reserved upon that subject. I will not lead you on, unguarded and ardent as I then was, to your destruction and infallible misery.",
+      "kid": 194,
+      "kid_label": "194",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 4",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 4.8674,
+      "rerank_score": -2.9571
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:236",
+      "excerpt": "\"My dear Victor,\" cried he, \"what, for God's sake, is the matter? Do not laugh in that manner. How ill you are! What is the cause of all this?\"",
+      "kid": 236,
+      "kid_label": "236",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 5",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.4763,
+      "rerank_score": -2.9692
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0132",
+      "excerpt": "Victor flees the court in agony upon hearing Justine's condemnation, believing himself the true murderer. Quote: \"I could not sustain the horror of my situation, and when I perceived that the popular voice and the countenances of the judges had already condemned my unhappy victim, I rushed out of the court in agony.\"",
+      "kid": 132,
+      "kid_label": "K-0132",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 8",
+      "evidence_id": "",
+      "score": 5.5045,
+      "rerank_score": -2.9887
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q05",
+   "question": "Why does the creature ask Victor for a companion of his own kind rather than asking to be accepted by humans?",
+   "key_facts": [
+    "he has already been rejected and attacked by humans",
+    "he concludes no human will accept him because of his appearance",
+    "only a being like himself could be his companion"
+   ],
+   "expected": "He has already tried to be accepted by humans and been beaten, shot and driven away, most clearly at the De Laceys' cottage and when he saved the drowning girl. He has concluded no human will ever accept him because of his appearance, so only a being like himself could ever be his companion.",
+   "ask": {
+    "question": "Why does the creature ask Victor for a companion of his own kind rather than asking to be accepted by humans?",
+    "state": "found",
+    "text": "[KID K-0234, Chapter 16] The creature resolves to demand that Victor create a female companion for him, threatening to destroy Victor's life if he refuses. Quote: \"My companion must be of the same species and have the same defects. This being you must create.\" [KID K-0235, Chapter 17] The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\" [KID 682, Chapter 17] \"I intended to reason. This passion is detrimental to me, for you do not reflect that YOU are the cause of its excess. If any being felt emotions of benevolence towards me, I should return them a hundred and a hundredfold; for that one creature's sake I would make peace with the whole kind! But I now indulge in dreams of bliss that cannot be realized. What I ask of you is reasonable and moderate; I demand a creature of another sex, but as hideous as myself; the gratification is small, but it is all that I can receive, and it shall content me. [KID K-0238, Chapter 17] The creature promises to quit the neighbourhood of man and dwell in the wilds of South America if Victor grants his request. Quote: \"\"I swear... that with the companion you bestow I will quit the neighbourhood of man and dwell, as it may chance, in the most savage of places.\"\" [KID K-0270, Chapter 20] The monster demands Victor create a female companion, threatening vengeance if he refuses. Quote: \"You have destroyed the work which you began; what is it that you intend? Do you dare to break your promise?\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.33,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0234",
+      "excerpt": "The creature resolves to demand that Victor create a female companion for him, threatening to destroy Victor's life if he refuses. Quote: \"My companion must be of the same species and have the same defects. This being you must create.\"",
+      "kid": 234,
+      "kid_label": "K-0234",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 10.0688,
+      "rerank_score": -1.7868
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0235",
+      "excerpt": "The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\"",
+      "kid": 235,
+      "kid_label": "K-0235",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 10.304,
+      "rerank_score": -1.9293
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:682",
+      "excerpt": "\"I intended to reason. This passion is detrimental to me, for you do not reflect that YOU are the cause of its excess. If any being felt emotions of benevolence towards me, I should return them a hundred and a hundredfold; for that one creature's sake I would make peace with the whole kind! But I now indulge in dreams of bliss that cannot be realized. What I ask of you is reasonable and moderate; I demand a creature of another sex, but as hideous as myself; the gratification is small, but it is all that I can receive, and it shall content me.",
+      "kid": 682,
+      "kid_label": "682",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 17",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 10.0357,
+      "rerank_score": -2.2481
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0238",
+      "excerpt": "The creature promises to quit the neighbourhood of man and dwell in the wilds of South America if Victor grants his request. Quote: \"\"I swear... that with the companion you bestow I will quit the neighbourhood of man and dwell, as it may chance, in the most savage of places.\"\"",
+      "kid": 238,
+      "kid_label": "K-0238",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 8.9779,
+      "rerank_score": -2.2733
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0270",
+      "excerpt": "The monster demands Victor create a female companion, threatening vengeance if he refuses. Quote: \"You have destroyed the work which you began; what is it that you intend? Do you dare to break your promise?\"",
+      "kid": 270,
+      "kid_label": "K-0270",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 20",
+      "evidence_id": "",
+      "score": 6.7941,
+      "rerank_score": -2.4379
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    true
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q06",
+   "question": "Why is the creature's reading of Paradise Lost important to how he understands himself?",
+   "key_facts": [
+    "he identifies with Adam, created then abandoned by his creator",
+    "he identifies with Satan, cast out and turned bitter",
+    "the book gives him a frame for his own story"
+   ],
+   "expected": "In Paradise Lost he finds both Adam and Satan and sees himself in both: like Adam he was created and then abandoned by his creator, and like Satan he is cast out, envied and turned to bitterness. The book gives him the language to frame his own story as a created being wronged by his maker.",
+   "ask": {
+    "question": "Why is the creature's reading of Paradise Lost important to how he understands himself?",
+    "state": "found",
+    "text": "[KID K-0217, Chapter 15] The creature reads Paradise Lost and views it as true history, identifying with Adam's solitary state. Quote: \"Like Adam, I was apparently united by no link to any other being in existence; but his state was far different from mine in every other respect.\" [KID 585, Chapter 15] \"But Paradise Lost excited different and far deeper emotions. I read it, as I had read the other volumes which had fallen into my hands, as a true history. It moved every feeling of wonder and awe that the picture of an omnipotent God warring with his creatures was capable of exciting. I often referred the several situations, as their similarity struck me, to my own. Like Adam, I was apparently united by no link to any other being in existence; but his state was far different from mine in every other respect. [KID K-0216, Chapter 15] The creature finds a leathern portmanteau containing clothes and books (Paradise Lost, Plutarch's Lives, and Sorrows of Werter) in the woods. Quote: \"One night during my accustomed visit to the neighbouring wood where I collected my own food and brought home firing for my protectors, I found on the ground a leathern portmanteau containing several articles of dress and some books.\" [KID 576, Chapter 15] \"One night during my accustomed visit to the neighbouring wood where I collected my own food and brought home firing for my protectors, I found on the ground a leathern portmanteau containing several articles of dress and some books. I eagerly seized the prize and returned with it to my hovel. Fortunately the books were written in the language, the elements of which I had acquired at the cottage; they consisted of Paradise Lost, a volume of Plutarch's Lives, and the Sorrows of Werter. [KID K-0218, Chapter 15] The creature reads Sorrows of Werter and identifies with Werter's gloom and envy toward his protectors' bliss. Quote: \"But I thought Werter himself a more divine being than I had ever beheld or imagined; his character contained no pretension, but it sank deep.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.43,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0217",
+      "excerpt": "The creature reads Paradise Lost and views it as true history, identifying with Adam's solitary state. Quote: \"Like Adam, I was apparently united by no link to any other being in existence; but his state was far different from mine in every other respect.\"",
+      "kid": 217,
+      "kid_label": "K-0217",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 11.7799,
+      "rerank_score": -1.8505
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:585",
+      "excerpt": "\"But Paradise Lost excited different and far deeper emotions. I read it, as I had read the other volumes which had fallen into my hands, as a true history. It moved every feeling of wonder and awe that the picture of an omnipotent God warring with his creatures was capable of exciting. I often referred the several situations, as their similarity struck me, to my own. Like Adam, I was apparently united by no link to any other being in existence; but his state was far different from mine in every other respect.",
+      "kid": 585,
+      "kid_label": "585",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 15",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 12.1066,
+      "rerank_score": -2.0807
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0216",
+      "excerpt": "The creature finds a leathern portmanteau containing clothes and books (Paradise Lost, Plutarch's Lives, and Sorrows of Werter) in the woods. Quote: \"One night during my accustomed visit to the neighbouring wood where I collected my own food and brought home firing for my protectors, I found on the ground a leathern portmanteau containing several articles of dress and some books.\"",
+      "kid": 216,
+      "kid_label": "K-0216",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 7.838,
+      "rerank_score": -2.6032
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:576",
+      "excerpt": "\"One night during my accustomed visit to the neighbouring wood where I collected my own food and brought home firing for my protectors, I found on the ground a leathern portmanteau containing several articles of dress and some books. I eagerly seized the prize and returned with it to my hovel. Fortunately the books were written in the language, the elements of which I had acquired at the cottage; they consisted of Paradise Lost, a volume of Plutarch's Lives, and the Sorrows of Werter.",
+      "kid": 576,
+      "kid_label": "576",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 15",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.9297,
+      "rerank_score": -2.6263
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0218",
+      "excerpt": "The creature reads Sorrows of Werter and identifies with Werter's gloom and envy toward his protectors' bliss. Quote: \"But I thought Werter himself a more divine being than I had ever beheld or imagined; his character contained no pretension, but it sank deep.\"",
+      "kid": 218,
+      "kid_label": "K-0218",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 6.5246,
+      "rerank_score": -2.7062
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    true
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q07",
+   "question": "Why does Victor stay silent at Justine's trial when he knows the creature killed William?",
+   "key_facts": [
+    "he knows no one would believe a story about the creature",
+    "telling the truth would expose his own act of creation",
+    "his silence lets an innocent woman be executed"
+   ],
+   "expected": "Victor knows the creature did it but knows no one would believe him, a tale of an eight-foot creature would sound like madness, and telling the truth would expose his own crime of creating the creature. His shame and fear of disbelief keep him silent, and his silence lets an innocent woman hang.",
+   "ask": {
+    "question": "Why does Victor stay silent at Justine's trial when he knows the creature killed William?",
+    "state": "found",
+    "text": "[KID K-0119, Chapter 7] Victor resolves to stay silent about the creature being the murderer. Quote: \"I well knew that if any other had communicated such a relation to me, I should have looked upon it as the ravings of insanity. Besides, the strange nature of the animal would elude all pursuit.\" [KID K-0125, Chapter 8] Victor accompanies his family to the court for Justine's trial as a witness. Quote: \"We passed a few sad hours until eleven o'clock, when the trial was to commence. My father and the rest of the family being obliged to attend as witnesses, I accompanied them to the court.\" [KID K-0118, Chapter 7] Victor sees the creature near the murder scene and is convinced it killed William. Quote: \"A flash of lightning illuminated the object, and discovered its shape plainly to me; its gigantic stature, and the deformity of its aspect more hideous than belongs to humanity, instantly informed me that it was the wretch, the filthy daemon, to whom I had given life.\" [KID 408, Chapter 9] I know, I feel she was innocent; you are of the same opinion, and that confirms me. Alas! Victor, when falsehood can look so like the truth, who can assure themselves of certain happiness? I feel as if I were walking on the edge of a precipice, towards which thousands are crowding and endeavouring to plunge me into the abyss. William and Justine were assassinated, and the murderer escapes; he walks about the world free, and perhaps respected. But even if I were condemned to suffer on the scaffold for the same crimes, I would not change places with such a wretch.\" [KID K-0123, Chapter 7] Elizabeth believes Justine is innocent and relies on her innocence. Quote: \"She welcomed me with the greatest affection. 'Your arrival, my dear cousin,' said she, 'fills me with hope. You perhaps will find some means to justify my poor guiltless Justine.'\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.44,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0119",
+      "excerpt": "Victor resolves to stay silent about the creature being the murderer. Quote: \"I well knew that if any other had communicated such a relation to me, I should have looked upon it as the ravings of insanity. Besides, the strange nature of the animal would elude all pursuit.\"",
+      "kid": 119,
+      "kid_label": "K-0119",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 15.7761,
+      "rerank_score": -1.8728
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0125",
+      "excerpt": "Victor accompanies his family to the court for Justine's trial as a witness. Quote: \"We passed a few sad hours until eleven o'clock, when the trial was to commence. My father and the rest of the family being obliged to attend as witnesses, I accompanied them to the court.\"",
+      "kid": 125,
+      "kid_label": "K-0125",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 8",
+      "evidence_id": "",
+      "score": 13.9861,
+      "rerank_score": -2.3953
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0118",
+      "excerpt": "Victor sees the creature near the murder scene and is convinced it killed William. Quote: \"A flash of lightning illuminated the object, and discovered its shape plainly to me; its gigantic stature, and the deformity of its aspect more hideous than belongs to humanity, instantly informed me that it was the wretch, the filthy daemon, to whom I had given life.\"",
+      "kid": 118,
+      "kid_label": "K-0118",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 13.4204,
+      "rerank_score": -2.4136
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:408",
+      "excerpt": "I know, I feel she was innocent; you are of the same opinion, and that confirms me. Alas! Victor, when falsehood can look so like the truth, who can assure themselves of certain happiness? I feel as if I were walking on the edge of a precipice, towards which thousands are crowding and endeavouring to plunge me into the abyss. William and Justine were assassinated, and the murderer escapes; he walks about the world free, and perhaps respected. But even if I were condemned to suffer on the scaffold for the same crimes, I would not change places with such a wretch.\"",
+      "kid": 408,
+      "kid_label": "408",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 9",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.7682,
+      "rerank_score": -2.4731
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0123",
+      "excerpt": "Elizabeth believes Justine is innocent and relies on her innocence. Quote: \"She welcomed me with the greatest affection. 'Your arrival, my dear cousin,' said she, 'fills me with hope. You perhaps will find some means to justify my poor guiltless Justine.'\"",
+      "kid": 123,
+      "kid_label": "K-0123",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 7.4396,
+      "rerank_score": -2.4794
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q08",
+   "question": "How does Elizabeth's murder complete the pattern of the creature's revenge on Victor?",
+   "key_facts": [
+    "the creature kills everyone Victor loves, one by one",
+    "Elizabeth's death fulfils the wedding-night threat",
+    "her death leaves Victor with nothing left to lose"
+   ],
+   "expected": "The creature destroys, one by one, everyone Victor loves: William first, then Justine through the framing, then Henry Clerval in Ireland, then Elizabeth on her wedding night, and Victor's father dies of grief after it. Elizabeth is the last and most intimate, the creature's threat to be with Victor on his wedding night was aimed at her all along, and her death leaves Victor with nothing left to lose.",
+   "ask": {
+    "question": "How does Elizabeth's murder complete the pattern of the creature's revenge on Victor?",
+    "state": "found",
+    "text": "[KID K-0332, Chapter 24 (part 3 of 3)] The Creature declares his work of vengeance is complete with Victor's death. Quote: \"In his murder my crimes are consummated; the miserable series of my being is wound to its close!\" [KID K-0299, Chapter 23] The monster appears at the window and jeers at Victor over Elizabeth's corpse. Quote: \"I saw at the open window a figure the most hideous and abhorred. A grin was on the face of the monster; he seemed to jeer, as with his fiendish finger he pointed towards the corpse of my wife.\" [KID K-0232, Chapter 16] The creature murders a young boy, William Frankenstein, after the boy screams upon seeing his form and threatens to call his father, M. Frankenstein. Quote: \"Frankenstein! you belong then to my enemy--to him towards whom I have sworn eternal revenge; you shall be my first victim.\" [KID 291, Chapter 7] \"William is dead!--that sweet child, whose smiles delighted and warmed my heart, who was so gentle, yet so gay! Victor, he is murdered! [KID K-0286, Chapter 22] Victor confesses to his father that he murdered William, Justine, and Henry, believing he is the cause of their deaths. Quote: \"Justine, poor unhappy Justine, was as innocent as I, and she suffered the same charge; she died for it; and I am the cause of this--I murdered her. William, Justine, and Henry--they all died by my hands.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.43,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0332",
+      "excerpt": "The Creature declares his work of vengeance is complete with Victor's death. Quote: \"In his murder my crimes are consummated; the miserable series of my being is wound to its close!\"",
+      "kid": 332,
+      "kid_label": "K-0332",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 24 (part 3 of 3)",
+      "evidence_id": "",
+      "score": 11.3405,
+      "rerank_score": -2.4014
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0299",
+      "excerpt": "The monster appears at the window and jeers at Victor over Elizabeth's corpse. Quote: \"I saw at the open window a figure the most hideous and abhorred. A grin was on the face of the monster; he seemed to jeer, as with his fiendish finger he pointed towards the corpse of my wife.\"",
+      "kid": 299,
+      "kid_label": "K-0299",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 23",
+      "evidence_id": "",
+      "score": 8.0502,
+      "rerank_score": -2.5188
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0232",
+      "excerpt": "The creature murders a young boy, William Frankenstein, after the boy screams upon seeing his form and threatens to call his father, M. Frankenstein. Quote: \"Frankenstein! you belong then to my enemy--to him towards whom I have sworn eternal revenge; you shall be my first victim.\"",
+      "kid": 232,
+      "kid_label": "K-0232",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 9.1699,
+      "rerank_score": -2.6464
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:291",
+      "excerpt": "\"William is dead!--that sweet child, whose smiles delighted and warmed my heart, who was so gentle, yet so gay! Victor, he is murdered!",
+      "kid": 291,
+      "kid_label": "291",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 7",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.0971,
+      "rerank_score": -2.7576
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0286",
+      "excerpt": "Victor confesses to his father that he murdered William, Justine, and Henry, believing he is the cause of their deaths. Quote: \"Justine, poor unhappy Justine, was as innocent as I, and she suffered the same charge; she died for it; and I am the cause of this--I murdered her. William, Justine, and Henry--they all died by my hands.\"",
+      "kid": 286,
+      "kid_label": "K-0286",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 22",
+      "evidence_id": "",
+      "score": 7.1382,
+      "rerank_score": -2.7804
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q09",
+   "question": "What role does Safie play in the creature's education, and why does he learn alongside her?",
+   "key_facts": [
+    "Felix teaches Safie French because she does not speak it",
+    "the creature learns by listening to those lessons through the wall",
+    "that is how he gains language and then reading"
+   ],
+   "expected": "Safie is a Turkish woman who arrives at the De Lacey cottage speaking no French, so Felix teaches her the language with books and lessons. The creature watches and listens through the cottage wall and learns language the same way she does, at the same pace, which is how he gains speech and then reading.",
+   "ask": {
+    "question": "What role does Safie play in the creature's education, and why does he learn alongside her?",
+    "state": "found",
+    "text": "[KID K-0197, Chapter 13] Safie attempts to learn the cottagers' language, repeating sounds after them, and the narrator resolves to learn the same way. Quote: \"I soon perceived that although the stranger uttered articulate sounds and appeared to have a language of her own, she was neither understood by nor herself understood the cottagers... the idea instantly occurred to me that I should make use of the same instructions to the same end.\" [KID K-0198, Chapter 13] Safie learns about twenty words at the first lesson, most of which the narrator had previously understood. Quote: \"The stranger learned about twenty words at the first lesson; most of them, indeed, were those which I had before understood, but I profited by the others.\" [KID K-0215, Chapter 14] Safie fled to Germany to be with Felix after learning of his exile and her father's intention to take her back to Turkey, overcoming the loss of her attendant to reach the cottage. Quote: \"She arrived in safety at a town about twenty leagues from the cottage of De Lacey, when her attendant fell dangerously ill. Safie nursed her with the most devoted affection, but the poor girl died, and the Arabian was left alone, unacquainted with the language of the country and utterly ignorant of the customs of the world.\" [KID 561, Chapter 14] \"Safie resolved to remain with her father until the moment of his departure, before which time the Turk renewed his promise that she should be united to his deliverer; and Felix remained with them in expectation of that event; and in the meantime he enjoyed the society of the Arabian, who exhibited towards him the simplest and tenderest affection. They conversed with one another through the means of an interpreter, and sometimes with the interpretation of looks; and Safie sang to him the divine airs of her native country. [KID 643, Chapter 16] \"And now, with the world before me, whither should I bend my steps? I resolved to fly far from the scene of my misfortunes; but to me, hated and despised, every country must be equally horrible. At length the thought of you crossed my mind. I learned from your papers that you were my father, my creator; and to whom could I apply with more fitness than to him who had given me life? Among the lessons that Felix had bestowed upon Safie, geography had not been omitted; I had learned from these the relative situations of the different countries of the earth.",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.29,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0197",
+      "excerpt": "Safie attempts to learn the cottagers' language, repeating sounds after them, and the narrator resolves to learn the same way. Quote: \"I soon perceived that although the stranger uttered articulate sounds and appeared to have a language of her own, she was neither understood by nor herself understood the cottagers... the idea instantly occurred to me that I should make use of the same instructions to the same end.\"",
+      "kid": 197,
+      "kid_label": "K-0197",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 13",
+      "evidence_id": "",
+      "score": 8.3801,
+      "rerank_score": -2.5188
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0198",
+      "excerpt": "Safie learns about twenty words at the first lesson, most of which the narrator had previously understood. Quote: \"The stranger learned about twenty words at the first lesson; most of them, indeed, were those which I had before understood, but I profited by the others.\"",
+      "kid": 198,
+      "kid_label": "K-0198",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 13",
+      "evidence_id": "",
+      "score": 9.735,
+      "rerank_score": -2.6741
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0215",
+      "excerpt": "Safie fled to Germany to be with Felix after learning of his exile and her father's intention to take her back to Turkey, overcoming the loss of her attendant to reach the cottage. Quote: \"She arrived in safety at a town about twenty leagues from the cottage of De Lacey, when her attendant fell dangerously ill. Safie nursed her with the most devoted affection, but the poor girl died, and the Arabian was left alone, unacquainted with the language of the country and utterly ignorant of the customs of the world.\"",
+      "kid": 215,
+      "kid_label": "K-0215",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 14",
+      "evidence_id": "",
+      "score": 7.4586,
+      "rerank_score": -2.7171
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:561",
+      "excerpt": "\"Safie resolved to remain with her father until the moment of his departure, before which time the Turk renewed his promise that she should be united to his deliverer; and Felix remained with them in expectation of that event; and in the meantime he enjoyed the society of the Arabian, who exhibited towards him the simplest and tenderest affection. They conversed with one another through the means of an interpreter, and sometimes with the interpretation of looks; and Safie sang to him the divine airs of her native country.",
+      "kid": 561,
+      "kid_label": "561",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 14",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 4.7968,
+      "rerank_score": -2.7883
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:643",
+      "excerpt": "\"And now, with the world before me, whither should I bend my steps? I resolved to fly far from the scene of my misfortunes; but to me, hated and despised, every country must be equally horrible. At length the thought of you crossed my mind. I learned from your papers that you were my father, my creator; and to whom could I apply with more fitness than to him who had given me life? Among the lessons that Felix had bestowed upon Safie, geography had not been omitted; I had learned from these the relative situations of the different countries of the earth.",
+      "kid": 643,
+      "kid_label": "643",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 16",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.6495,
+      "rerank_score": -2.8384
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    true
+   ],
+   "grade_correct": true
+  },
+  {
+   "id": "q10",
+   "question": "Why does Victor go to the Orkney Islands to build the female creature?",
+   "key_facts": [
+    "he needs isolation so no one sees or interrupts the work",
+    "Orkney is remote and desolate",
+    "the secrecy is because he dreads the work"
+   ],
+   "expected": "He needs a remote, isolated place where no one will see or interrupt his work, far from people and from the creature's watch. Orkney is desolate and lonely, which suits secret work, and it also puts distance between him and his family while he does something he dreads.",
+   "ask": {
+    "question": "Why does Victor go to the Orkney Islands to build the female creature?",
+    "state": "found",
+    "text": "[KID K-0266, Chapter 19] Victor travels alone to the Orkneys to finish his work in solitude, fearing the monster's discovery. Quote: \"I determined to visit some remote spot of Scotland and finish my work in solitude. I did not doubt but that the monster followed me and would discover himself to me when I should have finished, that he might receive his companion.\" [KID K-0267, Chapter 19] Victor settles in a wretched hut on a remote Orkney island, working by day and walking the beach by night to listen to the waves. Quote: \"On the whole island there were but three miserable huts, and one of these was vacant when I arrived. This I hired. It contained but two rooms, and these exhibited all the squalidness of the most miserable penury.\" [KID K-0235, Chapter 17] The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\" [KID K-0244, Chapter 17] Victor resolves to dedicate himself to the abhorred task of creating the female creature to save his family from the creature's vengeance. Quote: \"Yet even thus I loved them to adoration; and to save them, I resolved to dedicate myself to my most abhorred task.\" [KID K-0239, Chapter 17] Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.29,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0266",
+      "excerpt": "Victor travels alone to the Orkneys to finish his work in solitude, fearing the monster's discovery. Quote: \"I determined to visit some remote spot of Scotland and finish my work in solitude. I did not doubt but that the monster followed me and would discover himself to me when I should have finished, that he might receive his companion.\"",
+      "kid": 266,
+      "kid_label": "K-0266",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 19",
+      "evidence_id": "",
+      "score": 7.4593,
+      "rerank_score": -1.9617
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0267",
+      "excerpt": "Victor settles in a wretched hut on a remote Orkney island, working by day and walking the beach by night to listen to the waves. Quote: \"On the whole island there were but three miserable huts, and one of these was vacant when I arrived. This I hired. It contained but two rooms, and these exhibited all the squalidness of the most miserable penury.\"",
+      "kid": 267,
+      "kid_label": "K-0267",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 19",
+      "evidence_id": "",
+      "score": 13.5269,
+      "rerank_score": -2.3789
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0235",
+      "excerpt": "The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\"",
+      "kid": 235,
+      "kid_label": "K-0235",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 12.2406,
+      "rerank_score": -2.4279
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0244",
+      "excerpt": "Victor resolves to dedicate himself to the abhorred task of creating the female creature to save his family from the creature's vengeance. Quote: \"Yet even thus I loved them to adoration; and to save them, I resolved to dedicate myself to my most abhorred task.\"",
+      "kid": 244,
+      "kid_label": "K-0244",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 8.7604,
+      "rerank_score": -2.429
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0239",
+      "excerpt": "Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\"",
+      "kid": 239,
+      "kid_label": "K-0239",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 11.9019,
+      "rerank_score": -2.4485
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    true
+   ],
+   "grade_correct": true
+  },
+  {
+   "id": "q11",
+   "question": "How does the creature's behaviour toward the De Lacey family differ from his behaviour toward Victor's family, and what does that show?",
+   "key_facts": [
+    "he secretly helps the De Laceys with firewood and food",
+    "he destroys Victor's family in revenge for being abandoned",
+    "the contrast shows he became vengeful after rejection, not born evil"
+   ],
+   "expected": "Toward the De Laceys he is secretly benevolent: he brings them firewood, clears snow, leaves food, and does them good without reward, because they show him kindness and affection from a distance. Toward Victor's family he is vengeful and destructive because Victor abandoned and rejected him. The contrast shows he was not born evil; he became vengeful after being rejected.",
+   "ask": {
+    "question": "How does the creature's behaviour toward the De Lacey family differ from his behaviour toward Victor's family, and what does that show?",
+    "state": "found",
+    "text": "[KID K-0227, Chapter 16] The creature declares everlasting war against the species and especially against his creator after being spurned by the De Lacey family. Quote: \"I declared everlasting war against the species, and more than all, against him who had formed me and sent me forth to this insupportable misery.\" [KID K-0228, Chapter 16] The creature resolves to return to the cottage to win over the old De Lacey first, hoping the family will then accept him. Quote: \"I ought to have familiarized the old De Lacey to me, and by degrees to have discovered myself to the rest of his family, when they should have been prepared for my approach.\" [KID K-0225, Chapter 15] The creature reveals his true identity and plea for protection to De Lacey just as Felix, Safie, and Agatha return. Quote: \"Now is the time! Save and protect me! You and your family are the friends whom I seek. Do not you desert me in the hour of trial!\" [KID K-0229, Chapter 16] The creature burns down the De Lacey cottage in a fit of rage after being rejected and wounded by a rustic. Quote: \"I lighted the dry branch of a tree and danced with fury around the devoted cottage... I fired the straw, and the heath, and bushes, which I had collected.\" [KID K-0223, Chapter 15] The creature decides to approach the old De Lacey alone when his children are away, hoping the blind man cannot judge his countenance. Quote: \"I had sagacity enough to discover that the unnatural hideousness of my person was the chief object of horror with those who had formerly beheld me.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.33,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0227",
+      "excerpt": "The creature declares everlasting war against the species and especially against his creator after being spurned by the De Lacey family. Quote: \"I declared everlasting war against the species, and more than all, against him who had formed me and sent me forth to this insupportable misery.\"",
+      "kid": 227,
+      "kid_label": "K-0227",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 14.8072,
+      "rerank_score": -2.3443
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0228",
+      "excerpt": "The creature resolves to return to the cottage to win over the old De Lacey first, hoping the family will then accept him. Quote: \"I ought to have familiarized the old De Lacey to me, and by degrees to have discovered myself to the rest of his family, when they should have been prepared for my approach.\"",
+      "kid": 228,
+      "kid_label": "K-0228",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 15.9103,
+      "rerank_score": -2.3993
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0225",
+      "excerpt": "The creature reveals his true identity and plea for protection to De Lacey just as Felix, Safie, and Agatha return. Quote: \"Now is the time! Save and protect me! You and your family are the friends whom I seek. Do not you desert me in the hour of trial!\"",
+      "kid": 225,
+      "kid_label": "K-0225",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 11.414,
+      "rerank_score": -2.4212
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0229",
+      "excerpt": "The creature burns down the De Lacey cottage in a fit of rage after being rejected and wounded by a rustic. Quote: \"I lighted the dry branch of a tree and danced with fury around the devoted cottage... I fired the straw, and the heath, and bushes, which I had collected.\"",
+      "kid": 229,
+      "kid_label": "K-0229",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 8.1564,
+      "rerank_score": -2.4397
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0223",
+      "excerpt": "The creature decides to approach the old De Lacey alone when his children are away, hoping the blind man cannot judge his countenance. Quote: \"I had sagacity enough to discover that the unnatural hideousness of my person was the chief object of horror with those who had formerly beheld me.\"",
+      "kid": 223,
+      "kid_label": "K-0223",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 7.4273,
+      "rerank_score": -2.4969
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q12",
+   "question": "What does Victor's father Alphonse misunderstand about Victor's distress after William's death?",
+   "key_facts": [
+    "Alphonse thinks the distress is grief over William or love for Elizabeth",
+    "he tries to comfort Victor with talk of marriage and the future",
+    "he never guesses Victor created the creature"
+   ],
+   "expected": "Alphonse thinks Victor's distress is ordinary grief over William, and later suspects it is love-sickness or anxiety about Elizabeth, and he tries to comfort him with talk of marriage and the future. He never guesses the real cause, that Victor created the creature and knows it killed William, so his well-meant comfort misses the truth entirely.",
+   "ask": {
+    "question": "What does Victor's father Alphonse misunderstand about Victor's distress after William's death?",
+    "state": "found",
+    "text": "[KID K-0120, Chapter 7] Victor travels to Geneva after receiving the letter about William's death. Quote: \"To go instantly to Geneva: come with me, Henry, to order the horses.\" [KID K-0136, Chapter 9] Victor's father advises him to control his grief to avoid adding to the family's unhappiness and to fulfill his duty to the survivors. Quote: \"\"Do you think, Victor, that I do not suffer also?... It is also a duty owed to yourself, for excessive sorrow prevents improvement or enjoyment...\"\" [KID K-0287, Chapter 22] Victor's father dismisses his confession as delirium or imagination, not believing Victor's claims of guilt. Quote: \"when I thus accused myself, he sometimes seemed to desire an explanation, and at others he appeared to consider it as the offspring of delirium.\" [KID K-0248, Chapter 18] Victor's father observes a change in Victor's health and spirits, and suspects Victor may regard Elizabeth as a sister or have met another woman he loves. Quote: \"I confess, my son, that I have always looked forward to your marriage with our dear Elizabeth as the tie of our domestic comfort and the stay of my declining years. You were attached to each other from your earliest infancy...\" [KID K-0286, Chapter 22] Victor confesses to his father that he murdered William, Justine, and Henry, believing he is the cause of their deaths. Quote: \"Justine, poor unhappy Justine, was as innocent as I, and she suffered the same charge; she died for it; and I am the cause of this--I murdered her. William, Justine, and Henry--they all died by my hands.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.57,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0120",
+      "excerpt": "Victor travels to Geneva after receiving the letter about William's death. Quote: \"To go instantly to Geneva: come with me, Henry, to order the horses.\"",
+      "kid": 120,
+      "kid_label": "K-0120",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 16.4092,
+      "rerank_score": -2.4864
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0136",
+      "excerpt": "Victor's father advises him to control his grief to avoid adding to the family's unhappiness and to fulfill his duty to the survivors. Quote: \"\"Do you think, Victor, that I do not suffer also?... It is also a duty owed to yourself, for excessive sorrow prevents improvement or enjoyment...\"\"",
+      "kid": 136,
+      "kid_label": "K-0136",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 9",
+      "evidence_id": "",
+      "score": 6.5424,
+      "rerank_score": -2.5099
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0287",
+      "excerpt": "Victor's father dismisses his confession as delirium or imagination, not believing Victor's claims of guilt. Quote: \"when I thus accused myself, he sometimes seemed to desire an explanation, and at others he appeared to consider it as the offspring of delirium.\"",
+      "kid": 287,
+      "kid_label": "K-0287",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 22",
+      "evidence_id": "",
+      "score": 7.9727,
+      "rerank_score": -2.5129
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0248",
+      "excerpt": "Victor's father observes a change in Victor's health and spirits, and suspects Victor may regard Elizabeth as a sister or have met another woman he loves. Quote: \"I confess, my son, that I have always looked forward to your marriage with our dear Elizabeth as the tie of our domestic comfort and the stay of my declining years. You were attached to each other from your earliest infancy...\"",
+      "kid": 248,
+      "kid_label": "K-0248",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 18",
+      "evidence_id": "",
+      "score": 7.0866,
+      "rerank_score": -2.5492
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0286",
+      "excerpt": "Victor confesses to his father that he murdered William, Justine, and Henry, believing he is the cause of their deaths. Quote: \"Justine, poor unhappy Justine, was as innocent as I, and she suffered the same charge; she died for it; and I am the cause of this--I murdered her. William, Justine, and Henry--they all died by my hands.\"",
+      "kid": 286,
+      "kid_label": "K-0286",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 22",
+      "evidence_id": "",
+      "score": 5.4454,
+      "rerank_score": -2.6506
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    true,
+    true
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q13",
+   "question": "Why does the final chase between Victor and the creature take place in the Arctic, and what does the setting mean?",
+   "key_facts": [
+    "the Arctic's desolation matches the creature's isolation and Victor's desolation",
+    "it is where Walton's ship is trapped, closing the frame",
+    "it is a place with no people left to harm or lose"
+   ],
+   "expected": "The creature flees north to the desolate Arctic and Victor follows, because the ice and emptiness match the creature's isolation and Victor's own desolation. It is also where Walton's ship is trapped, so the chase ends where the frame story began, and the Arctic is the one place with no people left for the creature to harm or Victor to lose.",
+   "ask": {
+    "question": "Why does the final chase between Victor and the creature take place in the Arctic, and what does the setting mean?",
+    "state": "found",
+    "text": "[KID K-0314, Chapter 24 (part 1 of 3)] A massive crack in the ice creates a sea between Victor and the daemon, leaving Victor on a shrinking ice raft as his dogs die. Quote: \"In a few minutes a tumultuous sea rolled between me and my enemy, and I was left drifting on a scattered piece of ice that was continually lessening.\" [KID K-0239, Chapter 17] Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\" [KID K-0119, Chapter 7] Victor resolves to stay silent about the creature being the murderer. Quote: \"I well knew that if any other had communicated such a relation to me, I should have looked upon it as the ravings of insanity. Besides, the strange nature of the animal would elude all pursuit.\" [KID 1062, Chapter 24] Great God! what a scene has just taken place! I am yet dizzy with the remembrance of it. I hardly know whether I shall have the power to detail it; yet the tale which I have recorded would be incomplete without this final and wonderful catastrophe. I entered the cabin where lay the remains of my ill-fated and admirable friend. Over him hung a form which I cannot find words to describe--gigantic in stature, yet uncouth and distorted in its proportions. [KID 876, Chapter 21] Yet one duty remained to me, the recollection of which finally triumphed over my selfish despair. It was necessary that I should return without delay to Geneva, there to watch over the lives of those I so fondly loved and to lie in wait for the murderer, that if any chance led me to the place of his concealment, or if he dared again to blast me by his presence, I might, with unfailing aim, put an end to the existence of the monstrous image which I had endued with the mockery of a soul still more monstrous.",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.2,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0314",
+      "excerpt": "A massive crack in the ice creates a sea between Victor and the daemon, leaving Victor on a shrinking ice raft as his dogs die. Quote: \"In a few minutes a tumultuous sea rolled between me and my enemy, and I was left drifting on a scattered piece of ice that was continually lessening.\"",
+      "kid": 314,
+      "kid_label": "K-0314",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 24 (part 1 of 3)",
+      "evidence_id": "",
+      "score": 8.5523,
+      "rerank_score": -2.8847
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0239",
+      "excerpt": "Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\"",
+      "kid": 239,
+      "kid_label": "K-0239",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 8.8454,
+      "rerank_score": -2.8854
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0119",
+      "excerpt": "Victor resolves to stay silent about the creature being the murderer. Quote: \"I well knew that if any other had communicated such a relation to me, I should have looked upon it as the ravings of insanity. Besides, the strange nature of the animal would elude all pursuit.\"",
+      "kid": 119,
+      "kid_label": "K-0119",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 7",
+      "evidence_id": "",
+      "score": 6.4897,
+      "rerank_score": -2.9776
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:1062",
+      "excerpt": "Great God! what a scene has just taken place! I am yet dizzy with the remembrance of it. I hardly know whether I shall have the power to detail it; yet the tale which I have recorded would be incomplete without this final and wonderful catastrophe. I entered the cabin where lay the remains of my ill-fated and admirable friend. Over him hung a form which I cannot find words to describe--gigantic in stature, yet uncouth and distorted in its proportions.",
+      "kid": 1062,
+      "kid_label": "1062",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 24",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.8183,
+      "rerank_score": -2.9803
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:876",
+      "excerpt": "Yet one duty remained to me, the recollection of which finally triumphed over my selfish despair. It was necessary that I should return without delay to Geneva, there to watch over the lives of those I so fondly loved and to lie in wait for the murderer, that if any chance led me to the place of his concealment, or if he dared again to blast me by his presence, I might, with unfailing aim, put an end to the existence of the monstrous image which I had endued with the mockery of a soul still more monstrous.",
+      "kid": 876,
+      "kid_label": "876",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 21",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.9108,
+      "rerank_score": -3.0475
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q14",
+   "question": "How does Mary Shelley use Walton's letters as a frame, and what does the nesting of stories do?",
+   "key_facts": [
+    "Walton's letters frame the novel and Victor's story is told inside them",
+    "the creature's story is nested inside Victor's story",
+    "the nesting keeps the question of blame open"
+   ],
+   "expected": "Walton's letters to his sister Margaret open and close the novel, Victor tells his life to Walton, and the creature tells his life to Victor, so the story is nested three deep. Each teller is unreliable in his own way and each one passes the tale to a listener who judges it, which keeps the reader at a distance and makes the question of who is to blame stay open.",
+   "ask": {
+    "question": "How does Mary Shelley use Walton's letters as a frame, and what does the nesting of stories do?",
+    "state": "found",
+    "text": "[KID 5, Front matter] Mary Wollstonecraft (Godwin) Shelley [KID 556, Chapter 14] \"I have copies of these letters, for I found means, during my residence in the hovel, to procure the implements of writing; and the letters were often in the hands of Felix or Agatha. Before I depart I will give them to you; they will prove the truth of my tale; but at present, as the sun is already far declined, I shall only have time to repeat the substance of them to you. [KID K-0023, Letter 2] Walton asks his sister to continue writing to him by every opportunity, as he may receive her letters on occasions when he needs them most to support his spirits. Quote: \"Continue for the present to write to me by every opportunity: I may receive your letters on some occasions when I need them most to support my spirits.\" [KID K-0315, Chapter 24 (part 1 of 3)] Victor is rescued by Robert Walton's ship and begs Walton to kill the daemon if Victor dies, fearing the daemon will survive and continue his crimes. Quote: \"If I do, swear to me, Walton, that he shall not escape, that you will seek him and satisfy my vengeance in his death.\" [KID 802, Chapter 20] The sun had far descended, and I still sat on the shore, satisfying my appetite, which had become ravenous, with an oaten cake, when I saw a fishing-boat land close to me, and one of the men brought me a packet; it contained letters from Geneva, and one from Clerval entreating me to join him. He said that he was wearing away his time fruitlessly where he was, that letters from the friends he had formed in London desired his return to complete the negotiation they had entered into for his Indian enterprise.",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.25,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:5",
+      "excerpt": "Mary Wollstonecraft (Godwin) Shelley",
+      "kid": 5,
+      "kid_label": "5",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Front matter",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 21.3269,
+      "rerank_score": -2.8671
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:556",
+      "excerpt": "\"I have copies of these letters, for I found means, during my residence in the hovel, to procure the implements of writing; and the letters were often in the hands of Felix or Agatha. Before I depart I will give them to you; they will prove the truth of my tale; but at present, as the sun is already far declined, I shall only have time to repeat the substance of them to you.",
+      "kid": 556,
+      "kid_label": "556",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 14",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 4.7827,
+      "rerank_score": -2.897
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0023",
+      "excerpt": "Walton asks his sister to continue writing to him by every opportunity, as he may receive her letters on occasions when he needs them most to support his spirits. Quote: \"Continue for the present to write to me by every opportunity: I may receive your letters on some occasions when I need them most to support my spirits.\"",
+      "kid": 23,
+      "kid_label": "K-0023",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 2",
+      "evidence_id": "",
+      "score": 5.0571,
+      "rerank_score": -2.9494
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0315",
+      "excerpt": "Victor is rescued by Robert Walton's ship and begs Walton to kill the daemon if Victor dies, fearing the daemon will survive and continue his crimes. Quote: \"If I do, swear to me, Walton, that he shall not escape, that you will seek him and satisfy my vengeance in his death.\"",
+      "kid": 315,
+      "kid_label": "K-0315",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 24 (part 1 of 3)",
+      "evidence_id": "",
+      "score": 5.6762,
+      "rerank_score": -3.0229
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:802",
+      "excerpt": "The sun had far descended, and I still sat on the shore, satisfying my appetite, which had become ravenous, with an oaten cake, when I saw a fishing-boat land close to me, and one of the men brought me a packet; it contained letters from Geneva, and one from Clerval entreating me to join him. He said that he was wearing away his time fruitlessly where he was, that letters from the friends he had formed in London desired his return to complete the negotiation they had entered into for his Indian enterprise.",
+      "kid": 802,
+      "kid_label": "802",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 20",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 4.2668,
+      "rerank_score": -3.0373
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q15",
+   "question": "Why does the creature save a drowning girl and then get shot for it, and what does he take from that?",
+   "key_facts": [
+    "he saves a drowning girl out of benevolence",
+    "her companion shoots him for seizing her",
+    "he takes it as proof humans repay good with violence"
+   ],
+   "expected": "He sees a girl drowning in a stream and pulls her out, acting from the benevolence he learned with the De Laceys, and her companion, a man, shoots him in the shoulder for seizing her. He takes from it the final proof that humans repay his good deeds with violence and that his appearance alone condemns him, which hardens him into revenge.",
+   "ask": {
+    "question": "Why does the creature save a drowning girl and then get shot for it, and what does he take from that?",
+    "state": "found",
+    "text": "[KID K-0231, Chapter 16] The creature saves a young girl from drowning in a river but is shot by a rustic who sees him, leading to his wound and rage. Quote: \"I rushed from my hiding-place and with extreme labour, from the force of the current, saved her and dragged her to shore.\" [KID K-0229, Chapter 16] The creature burns down the De Lacey cottage in a fit of rage after being rejected and wounded by a rustic. Quote: \"I lighted the dry branch of a tree and danced with fury around the devoted cottage... I fired the straw, and the heath, and bushes, which I had collected.\" [KID K-0174, Chapter 11] The creature observes a young girl fetching milk and a young man helping her, noting their gentle demeanor and the young man's melancholy countenance. Quote: \"I beheld a young creature, with a pail on her head, passing before my hovel. The girl was young and of gentle demeanour, unlike what I have since found cottagers and farmhouse servants to be.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.71,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0231",
+      "excerpt": "The creature saves a young girl from drowning in a river but is shot by a rustic who sees him, leading to his wound and rage. Quote: \"I rushed from my hiding-place and with extreme labour, from the force of the current, saved her and dragged her to shore.\"",
+      "kid": 231,
+      "kid_label": "K-0231",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 27.1813,
+      "rerank_score": -1.9071
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0229",
+      "excerpt": "The creature burns down the De Lacey cottage in a fit of rage after being rejected and wounded by a rustic. Quote: \"I lighted the dry branch of a tree and danced with fury around the devoted cottage... I fired the straw, and the heath, and bushes, which I had collected.\"",
+      "kid": 229,
+      "kid_label": "K-0229",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 12.3753,
+      "rerank_score": -2.689
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0174",
+      "excerpt": "The creature observes a young girl fetching milk and a young man helping her, noting their gentle demeanor and the young man's melancholy countenance. Quote: \"I beheld a young creature, with a pail on her head, passing before my hovel. The girl was young and of gentle demeanour, unlike what I have since found cottagers and farmhouse servants to be.\"",
+      "kid": 174,
+      "kid_label": "K-0174",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 11",
+      "evidence_id": "",
+      "score": 8.7699,
+      "rerank_score": -3.2822
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q16",
+   "question": "Why is the timing of the creature's animation, a dreary night in November at one in the morning, significant?",
+   "key_facts": [
+    "it happens on a dreary November night at one in the morning",
+    "the dark dead hour matches the unnaturalness of the act",
+    "Victor flees at once, so the creature's first experience is abandonment"
+   ],
+   "expected": "Victor brings the creature to life on a dreary night of November, at one in the morning, in the rain, after two years of work. The dark, cold, dead hour matches the unnaturalness of the act and the horror of what he has made, and the moment his eyes open and the creature breathes, Victor is seized with disgust and flees, so the creature's first experience of life is abandonment in the dark.",
+   "ask": {
+    "question": "Why is the timing of the creature's animation, a dreary night in November at one in the morning, significant?",
+    "state": "found",
+    "text": "[KID 213, Chapter 5] It was on a dreary night of November that I beheld the accomplishment of my toils. With an anxiety that almost amounted to agony, I collected the instruments of life around me, that I might infuse a spark of being into the lifeless thing that lay at my feet. It was already one in the morning; the rain pattered dismally against the panes, and my candle was nearly burnt out, when, by the glimmer of the half-extinguished light, I saw the dull yellow eye of the creature open; it breathed hard, and a convulsive motion agitated its limbs. [KID K-0104, Chapter 5] Victor creates the Creature on a dreary November night, bringing it to life with a spark. Quote: \"It was on a dreary night of November that I beheld the accomplishment of my toils.\" [KID K-0080, Chapter 4] Victor discovers the cause of generation and life, becoming capable of bestowing animation on lifeless matter. Quote: \"After days and nights of incredible labour and fatigue, I succeeded in discovering the cause of generation and life; nay, more, I became myself capable of bestowing animation upon lifeless matter.\" [KID K-0082, Chapter 4] Victor hesitates on how to employ his power to bestow animation, debating creating a being like himself or simpler. Quote: \"When I found so astonishing a power placed within my hands, I hesitated a long time concerning the manner in which I should employ it.\" [KID 191, Chapter 4] Remember, I am not recording the vision of a madman. The sun does not more certainly shine in the heavens than that which I now affirm is true. Some miracle might have produced it, yet the stages of the discovery were distinct and probable. After days and nights of incredible labour and fatigue, I succeeded in discovering the cause of generation and life; nay, more, I became myself capable of bestowing animation upon lifeless matter.",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.5,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:213",
+      "excerpt": "It was on a dreary night of November that I beheld the accomplishment of my toils. With an anxiety that almost amounted to agony, I collected the instruments of life around me, that I might infuse a spark of being into the lifeless thing that lay at my feet. It was already one in the morning; the rain pattered dismally against the panes, and my candle was nearly burnt out, when, by the glimmer of the half-extinguished light, I saw the dull yellow eye of the creature open; it breathed hard, and a convulsive motion agitated its limbs.",
+      "kid": 213,
+      "kid_label": "213",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 5",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 15.3529,
+      "rerank_score": -1.9772
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0104",
+      "excerpt": "Victor creates the Creature on a dreary November night, bringing it to life with a spark. Quote: \"It was on a dreary night of November that I beheld the accomplishment of my toils.\"",
+      "kid": 104,
+      "kid_label": "K-0104",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 5",
+      "evidence_id": "",
+      "score": 21.0091,
+      "rerank_score": -2.3506
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0080",
+      "excerpt": "Victor discovers the cause of generation and life, becoming capable of bestowing animation on lifeless matter. Quote: \"After days and nights of incredible labour and fatigue, I succeeded in discovering the cause of generation and life; nay, more, I became myself capable of bestowing animation upon lifeless matter.\"",
+      "kid": 80,
+      "kid_label": "K-0080",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 4",
+      "evidence_id": "",
+      "score": 9.6957,
+      "rerank_score": -2.8065
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0082",
+      "excerpt": "Victor hesitates on how to employ his power to bestow animation, debating creating a being like himself or simpler. Quote: \"When I found so astonishing a power placed within my hands, I hesitated a long time concerning the manner in which I should employ it.\"",
+      "kid": 82,
+      "kid_label": "K-0082",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 4",
+      "evidence_id": "",
+      "score": 5.6309,
+      "rerank_score": -2.8927
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:191",
+      "excerpt": "Remember, I am not recording the vision of a madman. The sun does not more certainly shine in the heavens than that which I now affirm is true. Some miracle might have produced it, yet the stages of the discovery were distinct and probable. After days and nights of incredible labour and fatigue, I succeeded in discovering the cause of generation and life; nay, more, I became myself capable of bestowing animation upon lifeless matter.",
+      "kid": 191,
+      "kid_label": "191",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 4",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.1558,
+      "rerank_score": -2.9044
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q17",
+   "question": "Why does Justine confess to a murder she did not commit?",
+   "key_facts": [
+    "her confessor pressures her to confess to save her soul",
+    "the planted locket is treated as proof against her",
+    "the false confession seals her execution"
+   ],
+   "expected": "Justine is innocent but her confessor pressures her, telling her that confessing will save her soul and that the evidence, the locket found in her pocket, condemns her anyway. She confesses falsely because she is frightened, isolated and persuaded that a false confession is her only hope of mercy, and the confession seals her execution.",
+   "ask": {
+    "question": "Why does Justine confess to a murder she did not commit?",
+    "state": "found",
+    "text": "[KID K-0130, Chapter 8] Justine confesses to the crime, but later claims it was a false confession made to obtain absolution under pressure from her confessor. Quote: \"I did confess, but I confessed a lie. I confessed, that I might obtain absolution; but now that falsehood lies heavier at my heart than all my other sins.\" [KID 382, Chapter 8] \"Oh, Justine! Forgive me for having for one moment distrusted you. Why did you confess? But do not mourn, dear girl. Do not fear. I will proclaim, I will prove your innocence. I will melt the stony hearts of your enemies by my tears and prayers. You shall not die! You, my playfellow, my companion, my sister, perish on the scaffold! No! No! I never could survive so horrible a misfortune.\" [KID K-0286, Chapter 22] Victor confesses to his father that he murdered William, Justine, and Henry, believing he is the cause of their deaths. Quote: \"Justine, poor unhappy Justine, was as innocent as I, and she suffered the same charge; she died for it; and I am the cause of this--I murdered her. William, Justine, and Henry--they all died by my hands.\" [KID 373, Chapter 8] This was a dire blow to poor Elizabeth, who had relied with firmness upon Justine's innocence. \"Alas!\" said she. \"How shall I ever again believe in human goodness? Justine, whom I loved and esteemed as my sister, how could she put on those smiles of innocence only to betray? Her mild eyes seemed incapable of any severity or guile, and yet she has committed a murder.\" [KID 343, Chapter 7] This speech calmed me. I was firmly convinced in my own mind that Justine, and indeed every human being, was guiltless of this murder. I had no fear, therefore, that any circumstantial evidence could be brought forward strong enough to convict her. My tale was not one to announce publicly; its astounding horror would be looked upon as madness by the vulgar. Did any one indeed exist, except I, the creator, who would believe, unless his senses convinced him, in the existence of the living monument of presumption and rash ignorance which I had let loose upon the world?",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.5,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0130",
+      "excerpt": "Justine confesses to the crime, but later claims it was a false confession made to obtain absolution under pressure from her confessor. Quote: \"I did confess, but I confessed a lie. I confessed, that I might obtain absolution; but now that falsehood lies heavier at my heart than all my other sins.\"",
+      "kid": 130,
+      "kid_label": "K-0130",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 8",
+      "evidence_id": "",
+      "score": 7.9637,
+      "rerank_score": -1.8028
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:382",
+      "excerpt": "\"Oh, Justine! Forgive me for having for one moment distrusted you. Why did you confess? But do not mourn, dear girl. Do not fear. I will proclaim, I will prove your innocence. I will melt the stony hearts of your enemies by my tears and prayers. You shall not die! You, my playfellow, my companion, my sister, perish on the scaffold! No! No! I never could survive so horrible a misfortune.\"",
+      "kid": 382,
+      "kid_label": "382",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 8",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 8.3913,
+      "rerank_score": -2.2359
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0286",
+      "excerpt": "Victor confesses to his father that he murdered William, Justine, and Henry, believing he is the cause of their deaths. Quote: \"Justine, poor unhappy Justine, was as innocent as I, and she suffered the same charge; she died for it; and I am the cause of this--I murdered her. William, Justine, and Henry--they all died by my hands.\"",
+      "kid": 286,
+      "kid_label": "K-0286",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 22",
+      "evidence_id": "",
+      "score": 10.2538,
+      "rerank_score": -2.3346
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:373",
+      "excerpt": "This was a dire blow to poor Elizabeth, who had relied with firmness upon Justine's innocence. \"Alas!\" said she. \"How shall I ever again believe in human goodness? Justine, whom I loved and esteemed as my sister, how could she put on those smiles of innocence only to betray? Her mild eyes seemed incapable of any severity or guile, and yet she has committed a murder.\"",
+      "kid": 373,
+      "kid_label": "373",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 8",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 6.5763,
+      "rerank_score": -2.3768
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:343",
+      "excerpt": "This speech calmed me. I was firmly convinced in my own mind that Justine, and indeed every human being, was guiltless of this murder. I had no fear, therefore, that any circumstantial evidence could be brought forward strong enough to convict her. My tale was not one to announce publicly; its astounding horror would be looked upon as madness by the vulgar. Did any one indeed exist, except I, the creator, who would believe, unless his senses convinced him, in the existence of the living monument of presumption and rash ignorance which I had let loose upon the world?",
+      "kid": 343,
+      "kid_label": "343",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 7",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 5.4863,
+      "rerank_score": -2.3977
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    true
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q18",
+   "question": "Why does Victor agree to create a female creature at all, after refusing at first?",
+   "key_facts": [
+    "the creature promises to leave Europe and live in the wilderness with a companion",
+    "Victor is moved by pity and by fear of refusal",
+    "he promises, then later breaks the promise"
+   ],
+   "expected": "The creature argues his case with eloquence, promises that if he has a companion he will leave Europe and live with her in the deserts of South America where no human will ever see them, and appeals to Victor's pity and sense of duty as his creator. Victor is moved by the creature's suffering and afraid of what he will do if refused, so he promises, and only later destroys her when the fear of a new race outweighs the promise.",
+   "ask": {
+    "question": "Why does Victor agree to create a female creature at all, after refusing at first?",
+    "state": "found",
+    "text": "[KID K-0239, Chapter 17] Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\" [KID K-0236, Chapter 17] Victor initially refuses the creature's demand, declaring he will never consent to create another like him. Quote: \"\"I do refuse it,\" I replied; \"and no torture shall ever extort a consent from me.\"\" [KID K-0244, Chapter 17] Victor resolves to dedicate himself to the abhorred task of creating the female creature to save his family from the creature's vengeance. Quote: \"Yet even thus I loved them to adoration; and to save them, I resolved to dedicate myself to my most abhorred task.\" [KID K-0235, Chapter 17] The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\" [KID K-0270, Chapter 20] The monster demands Victor create a female companion, threatening vengeance if he refuses. Quote: \"You have destroyed the work which you began; what is it that you intend? Do you dare to break your promise?\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.57,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0239",
+      "excerpt": "Victor eventually consents to create the female creature, on condition that the creature swears to quit Europe forever after receiving her. Quote: \"\"I consent to your demand, on your solemn oath to quit Europe forever, and every other place in the neighbourhood of man, as soon as I shall deliver into your hands a female who will accompany you in your exile.\"\"",
+      "kid": 239,
+      "kid_label": "K-0239",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 15.6442,
+      "rerank_score": -1.6943
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0236",
+      "excerpt": "Victor initially refuses the creature's demand, declaring he will never consent to create another like him. Quote: \"\"I do refuse it,\" I replied; \"and no torture shall ever extort a consent from me.\"\"",
+      "kid": 236,
+      "kid_label": "K-0236",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 14.7631,
+      "rerank_score": -2.0643
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0244",
+      "excerpt": "Victor resolves to dedicate himself to the abhorred task of creating the female creature to save his family from the creature's vengeance. Quote: \"Yet even thus I loved them to adoration; and to save them, I resolved to dedicate myself to my most abhorred task.\"",
+      "kid": 244,
+      "kid_label": "K-0244",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 8.7604,
+      "rerank_score": -2.0941
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0235",
+      "excerpt": "The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\"",
+      "kid": 235,
+      "kid_label": "K-0235",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 18.4265,
+      "rerank_score": -2.1026
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0270",
+      "excerpt": "The monster demands Victor create a female companion, threatening vengeance if he refuses. Quote: \"You have destroyed the work which you began; what is it that you intend? Do you dare to break your promise?\"",
+      "kid": 270,
+      "kid_label": "K-0270",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 20",
+      "evidence_id": "",
+      "score": 20.2968,
+      "rerank_score": -2.1736
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    true
+   ],
+   "grade_correct": true
+  },
+  {
+   "id": "q19",
+   "question": "What does the creature mean when he says he will be with Victor on his wedding night, and why does Victor misunderstand it?",
+   "key_facts": [
+    "the threat is aimed at Elizabeth, not Victor",
+    "Victor assumes the creature will kill him",
+    "he leaves Elizabeth alone, letting the creature reach her"
+   ],
+   "expected": "The creature means he will kill Elizabeth on Victor's wedding night, taking the person Victor loves most on the night he is happiest. Victor misunderstands because he assumes the threat is aimed at himself, he thinks the creature will kill him, so he spends the wedding night watching for his own death and leaves Elizabeth alone, which lets the creature reach her.",
+   "ask": {
+    "question": "What does the creature mean when he says he will be with Victor on his wedding night, and why does Victor misunderstand it?",
+    "state": "found",
+    "text": "[KID K-0289, Chapter 22] Victor resolves not to delay his marriage to Elizabeth, fearing the daemon's threat on his wedding night will harm her if he postpones. Quote: \"I resolved, therefore, that if my immediate union with my cousin would conduce either to hers or my father's happiness, my adversary's designs against my life should not retard it a single hour.\" [KID K-0234, Chapter 16] The creature resolves to demand that Victor create a female companion for him, threatening to destroy Victor's life if he refuses. Quote: \"My companion must be of the same species and have the same defects. This being you must create.\" [KID K-0235, Chapter 17] The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\" [KID K-0109, Chapter 5] The Creature stands at the bedside and watches Victor while he sleeps. Quote: \"He held up the curtain of the bed; and his eyes, if eyes they may be called, were fixed on me.\" [KID K-0290, Chapter 22] Victor and Elizabeth travel to Geneva after their marriage preparations, stopping at Evian for the night before continuing their journey. Quote: \"After the ceremony was performed a large party assembled at my father's, but it was agreed that Elizabeth and I should commence our journey by water, sleeping that night at Evian and continuing our voyage on the following day.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.43,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0289",
+      "excerpt": "Victor resolves not to delay his marriage to Elizabeth, fearing the daemon's threat on his wedding night will harm her if he postpones. Quote: \"I resolved, therefore, that if my immediate union with my cousin would conduce either to hers or my father's happiness, my adversary's designs against my life should not retard it a single hour.\"",
+      "kid": 289,
+      "kid_label": "K-0289",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 22",
+      "evidence_id": "",
+      "score": 12.1161,
+      "rerank_score": -2.6335
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0234",
+      "excerpt": "The creature resolves to demand that Victor create a female companion for him, threatening to destroy Victor's life if he refuses. Quote: \"My companion must be of the same species and have the same defects. This being you must create.\"",
+      "kid": 234,
+      "kid_label": "K-0234",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 5.1871,
+      "rerank_score": -2.651
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0235",
+      "excerpt": "The creature demands that Victor create a female companion for him so he can live in sympathy and avoid further misery. Quote: \"\"You must create a female for me with whom I can live in the interchange of those sympathies necessary for my being.\"\"",
+      "kid": 235,
+      "kid_label": "K-0235",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 17",
+      "evidence_id": "",
+      "score": 5.6898,
+      "rerank_score": -2.7214
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0109",
+      "excerpt": "The Creature stands at the bedside and watches Victor while he sleeps. Quote: \"He held up the curtain of the bed; and his eyes, if eyes they may be called, were fixed on me.\"",
+      "kid": 109,
+      "kid_label": "K-0109",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 5",
+      "evidence_id": "",
+      "score": 7.1419,
+      "rerank_score": -2.7683
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0290",
+      "excerpt": "Victor and Elizabeth travel to Geneva after their marriage preparations, stopping at Evian for the night before continuing their journey. Quote: \"After the ceremony was performed a large party assembled at my father's, but it was agreed that Elizabeth and I should commence our journey by water, sleeping that night at Evian and continuing our voyage on the following day.\"",
+      "kid": 290,
+      "kid_label": "K-0290",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 22",
+      "evidence_id": "",
+      "score": 5.8244,
+      "rerank_score": -2.8139
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q20",
+   "question": "How does the creature learn what he looks like, and what effect does that knowledge have on him?",
+   "key_facts": [
+    "he sees his reflection in a pool and is horrified",
+    "Victor's journal describes his creation and Victor's disgust",
+    "it convinces him he can never be loved"
+   ],
+   "expected": "He first sees his own reflection in a pool of water and is horrified, and he later finds Victor's journal in the pocket of a coat he took, which describes the creature's creation and Victor's disgust at his appearance. Learning he is hideous explains why everyone flees him, and it turns his confusion into a settled conviction that he can never be loved.",
+   "ask": {
+    "question": "How does the creature learn what he looks like, and what effect does that knowledge have on him?",
+    "state": "found",
+    "text": "[KID K-0184, Chapter 12] The creature resolves to learn the cottagers' language before revealing himself, believing it might enable them to overlook his deformity. Quote: \"I ought not to make the attempt until I had first become master of their language, which knowledge might enable me to make them overlook the deformity of my figure.\" [KID K-0164, Chapter 11] The creature awakens in the forest near Ingolstadt, disoriented and overwhelmed by sensory input, and learns to distinguish sensations over time. Quote: \"It is with considerable difficulty that I remember the original era of my being; all the events of that period appear confused and indistinct.\" [KID 542, Chapter 13] I was, besides, endued with a figure hideously deformed and loathsome; I was not even of the same nature as man. I was more agile than they and could subsist upon coarser diet; I bore the extremes of heat and cold with less injury to my frame; my stature far exceeded theirs. When I looked around I saw and heard of none like me. Was I, then, a monster, a blot upon the earth, from which all men fled and whom all men disowned? [KID K-0230, Chapter 16] The creature resolves to travel to Geneva to seek his creator, Victor Frankenstein, for pity and redress. Quote: \"I learned from your papers that you were my father, my creator; and to whom could I apply with more fitness than to him who had given me life?\" [KID K-0182, Chapter 12] The creature learns the names of familiar objects and the cottagers: 'fire,' 'milk,' 'bread,' 'wood,' 'father,' 'Agatha,' and 'Felix.' Quote: \"By great application, however, and after having remained during the space of several revolutions of the moon in my hovel, I discovered the names that were given to some of the most familiar objects of discourse; I learned and applied the words, 'fire,' 'milk,' 'bread,' and 'wood.'\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.5,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0184",
+      "excerpt": "The creature resolves to learn the cottagers' language before revealing himself, believing it might enable them to overlook his deformity. Quote: \"I ought not to make the attempt until I had first become master of their language, which knowledge might enable me to make them overlook the deformity of my figure.\"",
+      "kid": 184,
+      "kid_label": "K-0184",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 12",
+      "evidence_id": "",
+      "score": 10.4397,
+      "rerank_score": -2.6498
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0164",
+      "excerpt": "The creature awakens in the forest near Ingolstadt, disoriented and overwhelmed by sensory input, and learns to distinguish sensations over time. Quote: \"It is with considerable difficulty that I remember the original era of my being; all the events of that period appear confused and indistinct.\"",
+      "kid": 164,
+      "kid_label": "K-0164",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 11",
+      "evidence_id": "",
+      "score": 6.9521,
+      "rerank_score": -2.692
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:542",
+      "excerpt": "I was, besides, endued with a figure hideously deformed and loathsome; I was not even of the same nature as man. I was more agile than they and could subsist upon coarser diet; I bore the extremes of heat and cold with less injury to my frame; my stature far exceeded theirs. When I looked around I saw and heard of none like me. Was I, then, a monster, a blot upon the earth, from which all men fled and whom all men disowned?",
+      "kid": 542,
+      "kid_label": "542",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 13",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 5.4326,
+      "rerank_score": -2.7178
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0230",
+      "excerpt": "The creature resolves to travel to Geneva to seek his creator, Victor Frankenstein, for pity and redress. Quote: \"I learned from your papers that you were my father, my creator; and to whom could I apply with more fitness than to him who had given me life?\"",
+      "kid": 230,
+      "kid_label": "K-0230",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 16",
+      "evidence_id": "",
+      "score": 7.4731,
+      "rerank_score": -2.7763
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0182",
+      "excerpt": "The creature learns the names of familiar objects and the cottagers: 'fire,' 'milk,' 'bread,' 'wood,' 'father,' 'Agatha,' and 'Felix.' Quote: \"By great application, however, and after having remained during the space of several revolutions of the moon in my hovel, I discovered the names that were given to some of the most familiar objects of discourse; I learned and applied the words, 'fire,' 'milk,' 'bread,' and 'wood.'\"",
+      "kid": 182,
+      "kid_label": "K-0182",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 12",
+      "evidence_id": "",
+      "score": 6.9521,
+      "rerank_score": -2.7952
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    true
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q21",
+   "question": "Why does Victor fall into a months-long nervous fever after creating the creature?",
+   "key_facts": [
+    "he collapses into a nervous fever lasting months after the creation",
+    "Henry Clerval nurses him through it",
+    "the illness is guilt and horror at what he made"
+   ],
+   "expected": "After the creature comes alive Victor is seized with horror and disgust, flees his workshop, and collapses into a nervous fever that lasts months, nursed by Henry Clerval. The illness is the physical form of his guilt and terror: he has done what he set out to do and cannot bear what he made, and the fever keeps him from having to face it.",
+   "ask": {
+    "question": "Why does Victor fall into a months-long nervous fever after creating the creature?",
+    "state": "found",
+    "text": "[KID K-0110, Chapter 5] Victor falls into a nervous fever and is confined to his room for several months. Quote: \"This was the commencement of a nervous fever which confined me for several months.\" [KID K-0278, Chapter 21] Victor falls into a feverish illness lasting two months, during which he raves about being the murderer of William, Justine, and Clerval, and sometimes feels the monster's grasp on his neck. Quote: \"I lay for two months on the point of death; my ravings, as I afterwards heard, were frightful; I called myself the murderer of William, of Justine, and of Clerval. Sometimes I felt the fingers of the monster already grasping my neck\" [KID 239, Chapter 5] This was the commencement of a nervous fever which confined me for several months. During all that time Henry was my only nurse. I afterwards learned that, knowing my father's advanced age and unfitness for so long a journey, and how wretched my sickness would make Elizabeth, he spared them this grief by concealing the extent of my disorder. He knew that I could not have a more kind and attentive nurse than himself; and, firm in the hope he felt of my recovery, he did not doubt that, instead of doing harm, he performed the kindest action that he could towards them. [KID 325, Chapter 7] I remembered also the nervous fever with which I had been seized just at the time that I dated my creation, and which would give an air of delirium to a tale otherwise so utterly improbable. I well knew that if any other had communicated such a relation to me, I should have looked upon it as the ravings of insanity. Besides, the strange nature of the animal would elude all pursuit, even if I were so far credited as to persuade my relatives to commence it. And then of what use would be pursuit? Who could arrest a creature capable of scaling the overhanging sides of Mont Saleve? [KID K-0107, Chapter 5] Victor flees his room and spends the night walking the courtyard in agitation, fearing the Creature. Quote: \"I rushed out of the room and continued a long time traversing my bed-chamber, unable to compose my mind to sleep.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.57,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0110",
+      "excerpt": "Victor falls into a nervous fever and is confined to his room for several months. Quote: \"This was the commencement of a nervous fever which confined me for several months.\"",
+      "kid": 110,
+      "kid_label": "K-0110",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 5",
+      "evidence_id": "",
+      "score": 23.6424,
+      "rerank_score": -1.678
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0278",
+      "excerpt": "Victor falls into a feverish illness lasting two months, during which he raves about being the murderer of William, Justine, and Clerval, and sometimes feels the monster's grasp on his neck. Quote: \"I lay for two months on the point of death; my ravings, as I afterwards heard, were frightful; I called myself the murderer of William, of Justine, and of Clerval. Sometimes I felt the fingers of the monster already grasping my neck\"",
+      "kid": 278,
+      "kid_label": "K-0278",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 21",
+      "evidence_id": "",
+      "score": 10.1419,
+      "rerank_score": -2.0364
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:239",
+      "excerpt": "This was the commencement of a nervous fever which confined me for several months. During all that time Henry was my only nurse. I afterwards learned that, knowing my father's advanced age and unfitness for so long a journey, and how wretched my sickness would make Elizabeth, he spared them this grief by concealing the extent of my disorder. He knew that I could not have a more kind and attentive nurse than himself; and, firm in the hope he felt of my recovery, he did not doubt that, instead of doing harm, he performed the kindest action that he could towards them.",
+      "kid": 239,
+      "kid_label": "239",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 5",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 8.6168,
+      "rerank_score": -2.4009
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:325",
+      "excerpt": "I remembered also the nervous fever with which I had been seized just at the time that I dated my creation, and which would give an air of delirium to a tale otherwise so utterly improbable. I well knew that if any other had communicated such a relation to me, I should have looked upon it as the ravings of insanity. Besides, the strange nature of the animal would elude all pursuit, even if I were so far credited as to persuade my relatives to commence it. And then of what use would be pursuit? Who could arrest a creature capable of scaling the overhanging sides of Mont Saleve?",
+      "kid": 325,
+      "kid_label": "325",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 7",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 10.6446,
+      "rerank_score": -2.4594
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0107",
+      "excerpt": "Victor flees his room and spends the night walking the courtyard in agitation, fearing the Creature. Quote: \"I rushed out of the room and continued a long time traversing my bed-chamber, unable to compose my mind to sleep.\"",
+      "kid": 107,
+      "kid_label": "K-0107",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 5",
+      "evidence_id": "",
+      "score": 9.1724,
+      "rerank_score": -2.5141
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    true,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q22",
+   "question": "What is Henry Clerval's role in the story, and why does his murder matter more than a stranger's death would?",
+   "key_facts": [
+    "Clerval is Victor's closest friend and a foil to his obsessive science",
+    "Clerval nurses Victor through his fever",
+    "his murder breaks Victor because Clerval kept him human"
+   ],
+   "expected": "Clerval is Victor's closest friend from childhood, a healthy, humanist foil to Victor's obsessive science, who nurses Victor through his fever and restores him to life and study. The creature murders him in Ireland and leaves the body where Victor will find it, which breaks Victor completely, because Clerval is the one person who kept Victor human, and his death is the creature's revenge reaching Victor's dearest friend.",
+   "ask": {
+    "question": "What is Henry Clerval's role in the story, and why does his murder matter more than a stranger's death would?",
+    "state": "found",
+    "text": "[KID K-0277, Chapter 21] Victor is brought into the room where Henry Clerval's body lies and immediately recognizes him, crying out in horror and agony. Quote: \"the lifeless form of Henry Clerval stretched before me. I gasped for breath, and throwing myself on the body, I exclaimed, 'Have my murderous machinations deprived you also, my dearest Henry, of life?'\" [KID K-0265, Chapter 19] Victor is tormented by fear that the monster will kill Clerval if he is absent, and he follows Clerval closely to protect him. Quote: \"Sometimes I thought that the fiend followed me and might expedite my remissness by murdering my companion. When these thoughts possessed me, I would not quit Henry for a moment, but followed him as his shadow, to protect him from the fancied rage of his destroyer.\" [KID K-0111, Chapter 5] Henry Clerval arrives in Ingolstadt and nurses Victor back to health. Quote: \"My dear Frankenstein,\" [KID 947, Chapter 23] The death of William, the execution of Justine, the murder of Clerval, and lastly of my wife; even at that moment I knew not that my only remaining friends were safe from the malignity of the fiend; my father even now might be writhing under his grasp, and Ernest might be dead at his feet. This idea made me shudder and recalled me to action. I started up and resolved to return to Geneva with all possible speed. [KID 865, Chapter 21] The name of my unfortunate and murdered friend was an agitation too great to be endured in my weak state; I shed tears. \"Alas! Yes, my father,\" replied I; \"some destiny of the most horrible kind hangs over me, and I must live to fulfil it, or surely I should have died on the coffin of Henry.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.25,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0277",
+      "excerpt": "Victor is brought into the room where Henry Clerval's body lies and immediately recognizes him, crying out in horror and agony. Quote: \"the lifeless form of Henry Clerval stretched before me. I gasped for breath, and throwing myself on the body, I exclaimed, 'Have my murderous machinations deprived you also, my dearest Henry, of life?'\"",
+      "kid": 277,
+      "kid_label": "K-0277",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 21",
+      "evidence_id": "",
+      "score": 11.7275,
+      "rerank_score": -2.604
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0265",
+      "excerpt": "Victor is tormented by fear that the monster will kill Clerval if he is absent, and he follows Clerval closely to protect him. Quote: \"Sometimes I thought that the fiend followed me and might expedite my remissness by murdering my companion. When these thoughts possessed me, I would not quit Henry for a moment, but followed him as his shadow, to protect him from the fancied rage of his destroyer.\"",
+      "kid": 265,
+      "kid_label": "K-0265",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 19",
+      "evidence_id": "",
+      "score": 7.3994,
+      "rerank_score": -2.6412
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0111",
+      "excerpt": "Henry Clerval arrives in Ingolstadt and nurses Victor back to health. Quote: \"My dear Frankenstein,\"",
+      "kid": 111,
+      "kid_label": "K-0111",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 5",
+      "evidence_id": "",
+      "score": 5.2312,
+      "rerank_score": -2.7104
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:947",
+      "excerpt": "The death of William, the execution of Justine, the murder of Clerval, and lastly of my wife; even at that moment I knew not that my only remaining friends were safe from the malignity of the fiend; my father even now might be writhing under his grasp, and Ernest might be dead at his feet. This idea made me shudder and recalled me to action. I started up and resolved to return to Geneva with all possible speed.",
+      "kid": 947,
+      "kid_label": "947",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 23",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 5.8289,
+      "rerank_score": -2.8122
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:865",
+      "excerpt": "The name of my unfortunate and murdered friend was an agitation too great to be endured in my weak state; I shed tears. \"Alas! Yes, my father,\" replied I; \"some destiny of the most horrible kind hangs over me, and I must live to fulfil it, or surely I should have died on the coffin of Henry.\"",
+      "kid": 865,
+      "kid_label": "865",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 21",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 7.709,
+      "rerank_score": -2.8326
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    true,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q23",
+   "question": "Why does Walton decide to turn his ship back instead of pushing on to the North Pole?",
+   "key_facts": [
+    "his crew demands to turn back from the ice",
+    "Victor's story warned him against sacrificing everything for ambition",
+    "he chooses his men's lives over the glory of the pole"
+   ],
+   "expected": "Walton's crew, trapped in the ice and facing death, demand to turn back, and Walton, having heard Victor's whole story as a warning against sacrificing everything for a grand ambition, agrees. He chooses the lives of his men and his own return over the glory of reaching the pole, which is the choice Victor never made, and it is the one way Walton proves he learned from Victor's tale.",
+   "ask": {
+    "question": "Why does Walton decide to turn his ship back instead of pushing on to the North Pole?",
+    "state": "found",
+    "text": "[KID K-0003, Letter 1] Walton imagines the North Pole as a region of beauty and perpetual sunlight, where snow and frost are banished and the sun is forever visible just skirting the horizon. Quote: \"Inspirited by this wind of promise, my daydreams become more fervent and vivid. I try in vain to be persuaded that the pole is the seat of frost and desolation; it ever presents itself to my imagination as the region of beauty and delight.\" [KID K-0010, Letter 1] Walton requests his sister's leave to trust preceding navigators regarding the North Pole's wonders, believing he may discover a land surpassing every region hitherto discovered. Quote: \"with your leave, my sister, I will put some trust in preceding navigators--there snow and frost are banished; and, sailing over a calm sea, we may be wafted to a land surpassing in wonders and in beauty every region hitherto discovered on the habitable globe.\" [KID 1041, Chapter 24] I spoke; I told them to retire and consider of what had been said, that I would not lead them farther north if they strenuously desired the contrary, but that I hoped that, with reflection, their courage would return. They retired and I turned towards my friend, but he was sunk in languor and almost deprived of life. [KID 1007, Chapter 24] Walton, in continuation. [KID K-0021, Letter 2] Walton alludes to the Ancient Mariner, stating he will kill no albatross and fears he may return worn and woeful like that figure. Quote: \"I am going to unexplored regions, to 'the land of mist and snow,' but I shall kill no albatross; therefore do not be alarmed for my safety or if I should come back to you as worn and woeful as the 'Ancient Mariner.'\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.33,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0003",
+      "excerpt": "Walton imagines the North Pole as a region of beauty and perpetual sunlight, where snow and frost are banished and the sun is forever visible just skirting the horizon. Quote: \"Inspirited by this wind of promise, my daydreams become more fervent and vivid. I try in vain to be persuaded that the pole is the seat of frost and desolation; it ever presents itself to my imagination as the region of beauty and delight.\"",
+      "kid": 3,
+      "kid_label": "K-0003",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 1",
+      "evidence_id": "",
+      "score": 14.5341,
+      "rerank_score": -2.5786
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0010",
+      "excerpt": "Walton requests his sister's leave to trust preceding navigators regarding the North Pole's wonders, believing he may discover a land surpassing every region hitherto discovered. Quote: \"with your leave, my sister, I will put some trust in preceding navigators--there snow and frost are banished; and, sailing over a calm sea, we may be wafted to a land surpassing in wonders and in beauty every region hitherto discovered on the habitable globe.\"",
+      "kid": 10,
+      "kid_label": "K-0010",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 1",
+      "evidence_id": "",
+      "score": 6.9795,
+      "rerank_score": -2.6322
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:1041",
+      "excerpt": "I spoke; I told them to retire and consider of what had been said, that I would not lead them farther north if they strenuously desired the contrary, but that I hoped that, with reflection, their courage would return. They retired and I turned towards my friend, but he was sunk in languor and almost deprived of life.",
+      "kid": 1041,
+      "kid_label": "1041",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 24",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 8.4543,
+      "rerank_score": -2.7319
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:1007",
+      "excerpt": "Walton, in continuation.",
+      "kid": 1007,
+      "kid_label": "1007",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 24",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 5.9833,
+      "rerank_score": -2.8245
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0021",
+      "excerpt": "Walton alludes to the Ancient Mariner, stating he will kill no albatross and fears he may return worn and woeful like that figure. Quote: \"I am going to unexplored regions, to 'the land of mist and snow,' but I shall kill no albatross; therefore do not be alarmed for my safety or if I should come back to you as worn and woeful as the 'Ancient Mariner.'\"",
+      "kid": 21,
+      "kid_label": "K-0021",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 2",
+      "evidence_id": "",
+      "score": 8.0258,
+      "rerank_score": -2.8411
+     }
+    ]
+   },
+   "grade_facts_present": [
+    true,
+    false,
+    false
+   ],
+   "grade_correct": false
+  },
+  {
+   "id": "q24",
+   "question": "How does the creature's final speech to Walton change how we judge him?",
+   "key_facts": [
+    "he says he was once benevolent and became vengeful only after rejection",
+    "he says his crimes made him hate himself",
+    "he says he will end his own life by fire"
+   ],
+   "expected": "Speaking over Victor's dead body, the creature says he was once benevolent and became miserable and vengeful only after being rejected and denied sympathy, that his crimes have made him hate himself, and that he will now end his own life by fire. He asks Walton to understand that he suffered as much as he made others suffer, which reframes him from a monster into a being ruined by his creator's abandonment.",
+   "ask": {
+    "question": "How does the creature's final speech to Walton change how we judge him?",
+    "state": "found",
+    "text": "[KID K-0040, Letter 4] The stranger revealed he had lost everything and could not begin life anew, contrasting with Walton's hope and the world before him. Quote: \"I once had a friend, the most noble of human creatures, and am entitled, therefore, to judge respecting friendship. You have hope, and the world before you, and have no cause for despair. But I--I have lost everything and cannot begin life anew.\" [KID 1062, Chapter 24] Great God! what a scene has just taken place! I am yet dizzy with the remembrance of it. I hardly know whether I shall have the power to detail it; yet the tale which I have recorded would be incomplete without this final and wonderful catastrophe. I entered the cabin where lay the remains of my ill-fated and admirable friend. Over him hung a form which I cannot find words to describe--gigantic in stature, yet uncouth and distorted in its proportions. [KID K-0020, Letter 2] Walton is determined to proceed with his voyage and will not act rashly, relying on his prudence and considerateness regarding the safety of others. Quote: \"Those are as fixed as fate, and my voyage is only now delayed until the weather shall permit my embarkation.\" [KID K-0224, Chapter 15] The creature enters the cottage and speaks with the old De Lacey, who offers friendship based on sincerity of words despite blindness to his appearance. Quote: \"By your language, stranger, I suppose you are my countryman; are you French?\" [KID K-0015, Letter 2] Walton hired the master after hearing of his kindliness of heart and the respect and obedience paid to him by his crew, as Walton dislikes the usual brutality on board ship. Quote: \"I have never believed it to be necessary, and when I heard of a mariner equally noted for his kindliness of heart and the respect and obedience paid to him by his crew, I felt myself peculiarly fortunate in being able to secure his services.\"",
+    "status": "WEAK_SUPPORT",
+    "confidence": 0.17,
+    "low_confidence": true,
+    "ranked_by": "rerank",
+    "rerank": {
+     "used": true,
+     "model": "nvidia/nemotron-3.5-rerank-8b",
+     "error": null
+    },
+    "provenance": [
+     {
+      "source": "k_record",
+      "content": "kid:K-0040",
+      "excerpt": "The stranger revealed he had lost everything and could not begin life anew, contrasting with Walton's hope and the world before him. Quote: \"I once had a friend, the most noble of human creatures, and am entitled, therefore, to judge respecting friendship. You have hope, and the world before you, and have no cause for despair. But I--I have lost everything and cannot begin life anew.\"",
+      "kid": 40,
+      "kid_label": "K-0040",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 4",
+      "evidence_id": "",
+      "score": 5.9038,
+      "rerank_score": -2.5461
+     },
+     {
+      "source": "frankenstein.txt",
+      "content": "kid:1062",
+      "excerpt": "Great God! what a scene has just taken place! I am yet dizzy with the remembrance of it. I hardly know whether I shall have the power to detail it; yet the tale which I have recorded would be incomplete without this final and wonderful catastrophe. I entered the cabin where lay the remains of my ill-fated and admirable friend. Over him hung a form which I cannot find words to describe--gigantic in stature, yet uncouth and distorted in its proportions.",
+      "kid": 1062,
+      "kid_label": "1062",
+      "kind": "passage",
+      "authority": 2,
+      "section": "Chapter 24",
+      "evidence_id": "canonical_d16932b2bfefc798",
+      "score": 5.0036,
+      "rerank_score": -2.8712
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0020",
+      "excerpt": "Walton is determined to proceed with his voyage and will not act rashly, relying on his prudence and considerateness regarding the safety of others. Quote: \"Those are as fixed as fate, and my voyage is only now delayed until the weather shall permit my embarkation.\"",
+      "kid": 20,
+      "kid_label": "K-0020",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 2",
+      "evidence_id": "",
+      "score": 4.8791,
+      "rerank_score": -2.8887
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0224",
+      "excerpt": "The creature enters the cottage and speaks with the old De Lacey, who offers friendship based on sincerity of words despite blindness to his appearance. Quote: \"By your language, stranger, I suppose you are my countryman; are you French?\"",
+      "kid": 224,
+      "kid_label": "K-0224",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Chapter 15",
+      "evidence_id": "",
+      "score": 10.8149,
+      "rerank_score": -2.8957
+     },
+     {
+      "source": "k_record",
+      "content": "kid:K-0015",
+      "excerpt": "Walton hired the master after hearing of his kindliness of heart and the respect and obedience paid to him by his crew, as Walton dislikes the usual brutality on board ship. Quote: \"I have never believed it to be necessary, and when I heard of a mariner equally noted for his kindliness of heart and the respect and obedience paid to him by his crew, I felt myself peculiarly fortunate in being able to secure his services.\"",
+      "kid": 15,
+      "kid_label": "K-0015",
+      "kind": "k_entry",
+      "authority": 8,
+      "section": "Letter 2",
+      "evidence_id": "",
+      "score": 5.0008,
+      "rerank_score": -2.9103
+     }
+    ]
+   },
+   "grade_facts_present": [
+    false,
+    false,
+    false
+   ],
+   "grade_correct": false
+  }
+ ],
+ "summary": {
+  "answered_found": 24,
+  "not_found": 0,
+  "status": {
+   "WEAK_SUPPORT": 24
+  },
+  "correct": 3,
+  "key_facts_present": 32,
+  "key_facts_total": 72,
+  "grader": "one reader (the worker), meaning-based, from the returned excerpts",
+  "baseline": {
+   "answered": 5,
+   "not_found": 19,
+   "correct": 0,
+   "key_facts": 4
+  }
+ }
+}

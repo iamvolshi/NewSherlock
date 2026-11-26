@@ -1,0 +1,66 @@
+{
+ "label": "before",
+ "entry_count": 1158,
+ "queries": [
+  {
+   "query": "Project Gutenberg license donation",
+   "top3": [
+    {
+     "kid": 1147,
+     "section": "Chapter 24",
+     "excerpt": "Section 4. Information about Donations to the Project Gutenberg Literary Archive Foundation"
+    },
+    {
+     "kid": 1126,
+     "section": "Chapter 24",
+     "excerpt": "Royalty payments should be clearly marked as such and sent to the Project Gutenberg Literary Archive Foundation at the address specified in "
+    },
+    {
+     "kid": 1106,
+     "section": "Chapter 24",
+     "excerpt": "To protect the Project Gutenberg-tm mission of promoting the free distribution of electronic works, by using or distributing this work (or a"
+    }
+   ]
+  },
+  {
+   "query": "How does Mary Shelley use Walton's letters as a frame?",
+   "top3": [
+    {
+     "kid": 13,
+     "section": "Front matter",
+     "excerpt": "Mary Wollstonecraft (Godwin) Shelley"
+    },
+    {
+     "kid": 4,
+     "section": "Front matter",
+     "excerpt": "Author: Mary Wollstonecraft (Godwin) Shelley"
+    },
+    {
+     "kid": 1,
+     "section": "Front matter",
+     "excerpt": "Project Gutenberg's Frankenstein, by Mary Wollstonecraft (Godwin) Shelley"
+    }
+   ]
+  },
+  {
+   "query": "donation Foundation tax deductible",
+   "top3": [
+    {
+     "kid": 1144,
+     "section": "Chapter 24",
+     "excerpt": "The Project Gutenberg Literary Archive Foundation is a non profit 501(c)(3) educational corporation organized under the laws of the state of"
+    },
+    {
+     "kid": 1151,
+     "section": "Chapter 24",
+     "excerpt": "International donations are gratefully accepted, but we cannot make any statements concerning tax treatment of donations received from outsi"
+    },
+    {
+     "kid": 1147,
+     "section": "Chapter 24",
+     "excerpt": "Section 4. Information about Donations to the Project Gutenberg Literary Archive Foundation"
+    }
+   ]
+  }
+ ]
+}
