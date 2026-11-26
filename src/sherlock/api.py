@@ -81,6 +81,7 @@ from sherlock.reasoning import reason
 from sherlock.report import build_report, render_report
 from sherlock.repository import FileSherlockRepository, SherlockRepositoryError
 from sherlock.retrieval import retrieve
+from sherlock.search_service import add_search_routes
 
 DEFAULT_CASE_STORE = ".sherlock"
 _VALID_CASE_ID = re.compile(r"^investigation_[0-9a-fA-F]{16}$")
@@ -863,6 +864,8 @@ def create_app(
         }
 
     add_export_routes(app, _require_owned_case)
+
+    add_search_routes(app, binding=_binding, store_root=store_root)
 
     @app.get("/api/readiness")
     def readiness() -> JSONResponse:

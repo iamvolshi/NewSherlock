@@ -1,0 +1,19 @@
+# Render blueprint: Sherlock search service. Routes: /api/search/* (see docs/sherlock-search-contract.md).
+services:
+  - type: web
+    name: sherlock-search
+    runtime: docker
+    dockerfilePath: ./Dockerfile.search
+    healthCheckPath: /api/search/health
+    autoDeploy: false
+    disk:
+      name: sherlock-cases
+      mountPath: /app/.sherlock
+      sizeGB: 1
+    envVars:
+      - key: SHERLOCK_SEARCH_API_KEY
+        sync: false          # set in the Render dashboard; callers send it as X-API-Key
+      - key: SHERLOCK_SEARCH_CORS_ORIGINS
+        sync: false          # comma list of app origins; unset = *
+      - key: SHERLOCK_SEARCH_CORPUS_DIR
+        value: /app/corpus

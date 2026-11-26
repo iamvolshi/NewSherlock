@@ -1,0 +1,324 @@
+"""HTTP search service: overview -> nouns -> graph -> ask, for one corpus per case.
+
+Mounted on the Sherlock FastAPI app by ``add_search_routes``. The contract is
+``docs/sherlock-search-contract.md``. A corpus is registered through Sherlock
+intake as canonical ERIE evidence; the passage view is built deterministically
+by ``sherlock.search_index`` (no model calls).
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import re
+import tempfile
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from sherlock import search_index as ix
+from sherlock.binding import SherlockBinding
+from sherlock.exceptions import SherlockError
+from sherlock.intake import register_file
+from sherlock.investigation import open_investigation
+
+__all__ = ["add_search_routes"]
+
+_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+STAGES = ("overview", "nouns", "graph")
+MAX_BATCH = 200
+MAX_TEXT_BYTES = 20 * 1024 * 1024
+FOUND_AT = 0.5  # share of question terms the best passage must contain
+
+
+class CreateBody(BaseModel):
+    case_id: str | None = None
+    name: str
+
+
+class LoadBody(BaseModel):
+    text: str | None = None
+    filename: str | None = None
+    path: str | None = None
+
+
+class RetrieveBody(BaseModel):
+    query: str
+    limit: int = 10
+
+
+class AskBody(BaseModel):
+    question: str
+
+
+class BatchBody(BaseModel):
+    questions: list[str | dict[str, Any]]
+
+
+class _Store:
+    """Per-case JSON files under ``<root>/search/<case_id>/``."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root / "search"
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+
+    def path(self, case_id: str, name: str) -> Path:
+        return self.root / case_id / f"{name}.json"
+
+    def read(self, case_id: str, name: str) -> Any | None:
+        p = self.path(case_id, name)
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    def write(self, case_id: str, name: str, data: Any) -> None:
+        p = self.path(case_id, name)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
+
+    def drop_derived(self, case_id: str) -> None:
+        for n in STAGES:
+            self.path(case_id, n).unlink(missing_ok=True)
+
+
+def _slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:63]
+    return s or "case"
+
+
+def add_search_routes(
+    app: FastAPI,
+    *,
+    binding: Callable[[], SherlockBinding],
+    store_root: Path,
+) -> None:
+    store = _Store(Path(store_root))
+
+    origins = [o.strip() for o in os.environ.get("SHERLOCK_SEARCH_CORS_ORIGINS", "*").split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["*"],
+        allow_credentials=False,
+    )
+
+    def auth(x_api_key: str = Header(default="")) -> None:
+        key = os.environ.get("SHERLOCK_SEARCH_API_KEY", "")
+        if key and not hmac.compare_digest(x_api_key, key):
+            raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
+
+    def meta_of(case_id: str) -> dict[str, Any]:
+        if not _ID.match(case_id):
+            raise HTTPException(status_code=404, detail="case not found")
+        meta = store.read(case_id, "meta")
+        if meta is None:
+            raise HTTPException(status_code=404, detail="case not found")
+        return dict(meta)
+
+    def status_of(case_id: str, meta: dict[str, Any]) -> dict[str, Any]:
+        loaded = store.path(case_id, "entries").exists()
+        stages = {"load": loaded, **{s: store.path(case_id, s).exists() for s in STAGES}}
+        return {
+            "case_id": case_id,
+            "name": meta["name"],
+            "stages": stages,
+            "ready": all(stages.values()),
+            "entry_count": meta.get("entry_count", 0),
+            "word_count": meta.get("word_count", 0),
+            "erie_evidence_ids": meta.get("erie_evidence_ids", []),
+        }
+
+    def need(case_id: str, stage: str) -> None:
+        """409 unless every stage up to and including ``stage`` is done."""
+        order = ["load", *STAGES]
+        missing = [
+            s for s in order[: order.index(stage) + 1]
+            if not store.path(case_id, "entries" if s == "load" else s).exists()
+        ]
+        if missing:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "stage_incomplete",
+                    "missing": missing,
+                    "detail": "Sherlock works in order: load, overview, nouns, graph, then questions.",
+                },
+            )
+
+    def entries_of(case_id: str) -> list[dict[str, Any]]:
+        need(case_id, "graph")
+        return list(store.read(case_id, "entries"))
+
+    def run_stage(case_id: str, meta: dict[str, Any], stage: str) -> None:
+        need(case_id, "load" if stage == "overview" else STAGES[STAGES.index(stage) - 1])
+        entries = store.read(case_id, "entries")
+        if stage == "overview":
+            out = ix.build_overview(entries, case_id, meta["source"])
+        elif stage == "nouns":
+            out = ix.build_nouns(entries, case_id)
+        else:
+            out = ix.build_graph(entries, store.read(case_id, "nouns"), case_id)
+        store.write(case_id, stage, out)
+
+    def view(e: dict[str, Any], meta: dict[str, Any]) -> dict[str, Any]:
+        out = ix.public_entry(e)
+        ids = meta.get("erie_evidence_ids", [])
+        out["evidence_id"] = ids[0] if ids else ""
+        return out
+
+    def answer(case_id: str, meta: dict[str, Any], entries: list[dict[str, Any]], q: str) -> dict[str, Any]:
+        q = (q or "").strip()
+        if not q:
+            raise HTTPException(status_code=422, detail="question is empty")
+        hits = ix.search(entries, q, limit=3)
+        conf = ix.confidence(hits[0][1], q) if hits else 0.0
+        if not hits or conf < FOUND_AT:
+            return {"question": q, "state": "not_found", "text": "", "status": "NO_SUPPORT",
+                    "confidence": conf, "provenance": []}
+        prov = []
+        for score, e in hits:
+            v = view(e, meta)
+            prov.append({
+                "source": e["source"], "content": f"kid:{e['kid']}", "excerpt": e["excerpt"],
+                "kid": e["kid"], "authority": e["authority"], "section": e["section"],
+                "evidence_id": v["evidence_id"], "score": score,
+            })
+        text = " ".join(f"[KID {p['kid']}, {p['section']}] {p['excerpt']}" for p in prov)
+        return {"question": q, "state": "found", "text": text, "status": "SUPPORTED",
+                "confidence": conf, "provenance": prov}
+
+    dep = [Depends(auth)]
+    base = "/api/search"
+
+    @app.get(f"{base}/health")
+    def search_health() -> dict[str, Any]:
+        return {"ok": True, "service": "sherlock-search", "version": "1"}
+
+    @app.post(f"{base}/cases", status_code=201, dependencies=dep)
+    def search_create(body: CreateBody) -> dict[str, Any]:
+        case_id = body.case_id or _slug(body.name)
+        if not _ID.match(case_id):
+            raise HTTPException(status_code=422, detail="invalid case_id")
+        with store.lock:
+            if store.read(case_id, "meta") is not None:
+                raise HTTPException(status_code=409, detail="case already exists")
+            meta = {"name": body.name.strip() or case_id, "source": ""}
+            store.write(case_id, "meta", meta)
+        return status_of(case_id, meta)
+
+    @app.get(f"{base}/cases", dependencies=dep)
+    def search_list() -> dict[str, Any]:
+        ids = sorted(p.name for p in store.root.iterdir() if p.is_dir() and (p / "meta.json").exists())
+        return {"cases": [status_of(i, meta_of(i)) for i in ids]}
+
+    @app.get(base + "/cases/{case_id}", dependencies=dep)
+    def search_status(case_id: str) -> dict[str, Any]:
+        return status_of(case_id, meta_of(case_id))
+
+    @app.post(base + "/cases/{case_id}/load", dependencies=dep)
+    def search_load(case_id: str, body: LoadBody) -> dict[str, Any]:
+        meta = meta_of(case_id)
+        if body.text is not None:
+            text = body.text
+            filename = Path(body.filename or "corpus.txt").name
+        elif body.path:
+            corpus = os.environ.get("SHERLOCK_SEARCH_CORPUS_DIR", "")
+            if not corpus:
+                raise HTTPException(status_code=403, detail="SHERLOCK_SEARCH_CORPUS_DIR is not set")
+            root = Path(corpus).resolve()
+            target = (root / body.path).resolve()
+            if root != target and root not in target.parents:
+                raise HTTPException(status_code=403, detail="path is outside the corpus directory")
+            if not target.is_file():
+                raise HTTPException(status_code=404, detail="corpus file not found")
+            text = target.read_text(encoding="utf-8-sig", errors="replace")
+            filename = target.name
+        else:
+            raise HTTPException(status_code=422, detail="give text or path")
+        if not text.strip():
+            raise HTTPException(status_code=422, detail="corpus is empty")
+        if len(text.encode("utf-8")) > MAX_TEXT_BYTES:
+            raise HTTPException(status_code=413, detail="corpus too large")
+        text = text.replace("\r\n", "\n")
+        with store.lock:
+            store.drop_derived(case_id)
+            # Intake: register the file as canonical ERIE evidence.
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / filename
+                p.write_text(text, encoding="utf-8")
+                try:
+                    ctx = open_investigation(binding(), meta["name"], meta["name"])
+                    ctx = register_file(ctx, str(p), source_location=filename)
+                except SherlockError as exc:
+                    raise HTTPException(status_code=422, detail=f"intake failed: {exc}") from None
+            entries = ix.build_entries(text, filename)
+            if not entries:
+                raise HTTPException(status_code=422, detail="no passages found")
+            meta.update(
+                source=filename,
+                erie_evidence_ids=sorted(ctx.workspace.evidence_ids),
+                entry_count=len(entries),
+                word_count=sum(e["words"] for e in entries),
+            )
+            store.write(case_id, "entries", entries)
+            store.write(case_id, "meta", meta)
+            for s in STAGES:  # fixed order
+                run_stage(case_id, meta, s)
+        return status_of(case_id, meta)
+
+    @app.post(base + "/cases/{case_id}/stages/{stage}", dependencies=dep)
+    def search_stage(case_id: str, stage: str) -> dict[str, Any]:
+        meta = meta_of(case_id)
+        if stage not in STAGES:
+            raise HTTPException(status_code=404, detail="unknown stage")
+        with store.lock:
+            run_stage(case_id, meta, stage)
+            for later in STAGES[STAGES.index(stage) + 1:]:  # stale downstream
+                store.path(case_id, later).unlink(missing_ok=True)
+        return status_of(case_id, meta)
+
+    def getter(stage: str) -> Callable[[str], Any]:
+        def _get(case_id: str) -> Any:
+            meta_of(case_id)
+            need(case_id, stage)
+            return store.read(case_id, stage)
+        _get.__name__ = f"search_get_{stage}"
+        return _get
+
+    for st in STAGES:
+        app.get(f"{base}/cases/{{case_id}}/{st}", dependencies=dep)(getter(st))
+
+    @app.post(base + "/cases/{case_id}/retrieve", dependencies=dep)
+    def search_retrieve(case_id: str, body: RetrieveBody) -> dict[str, Any]:
+        meta = meta_of(case_id)
+        entries = entries_of(case_id)
+        if not body.query.strip() or not 1 <= body.limit <= 100:
+            raise HTTPException(status_code=422, detail="query required; limit 1-100")
+        res = [{**view(e, meta), "score": s} for s, e in ix.search(entries, body.query, body.limit)]
+        return {"query": body.query.strip(), "count": len(res), "results": res}
+
+    @app.post(base + "/cases/{case_id}/ask", dependencies=dep)
+    def search_ask(case_id: str, body: AskBody) -> dict[str, Any]:
+        meta = meta_of(case_id)
+        return answer(case_id, meta, entries_of(case_id), body.question)
+
+    @app.post(base + "/cases/{case_id}/batch", dependencies=dep)
+    def search_batch(case_id: str, body: BatchBody) -> JSONResponse:
+        meta = meta_of(case_id)
+        entries = entries_of(case_id)
+        if not body.questions or len(body.questions) > MAX_BATCH:
+            raise HTTPException(status_code=422, detail=f"1-{MAX_BATCH} questions")
+        out = []
+        for item in body.questions:
+            qid, q = (item.get("id"), item.get("question")) if isinstance(item, dict) else (None, item)
+            out.append({"id": qid, **answer(case_id, meta, entries, str(q or ""))})
+        return JSONResponse({"count": len(out), "answers": out})
