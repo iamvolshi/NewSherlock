@@ -33,6 +33,12 @@ All under `/api/search` (full shapes in `docs/sherlock-search-contract.md`).
 
 **Order is enforced.** Before overview, nouns and graph all exist, `ask`, `retrieve`, `batch` and the three GETs answer 409 `stage_incomplete` with the missing stages. A stage run refuses if its predecessor is missing. Re-running a stage deletes the later stages. Tested.
 
+## Record-read routes (added for the app)
+
+Under `/api/search/cases/{id}/`: `GET entries`, `belief-pool?at=ms`, `chain?kid&subject`, `kidmap`, `lessons`, `questions`, `record/{account}`; `POST curator/ask`, `chat`. Shapes in the contract. Entries are Sherlock's own passages (state confirmed, authority 2, times = load moment, hash-chained `prev_hash`). `lessons` is always `[]`; `questions` is `[]` unless supplied at load. `chat` is retrieval only (no model, persona ignored) and returns a ChatTurn with `links` over the `[KID n, section]` tags. Stand-in run: 1,119 entries; belief-pool 1,119 at load time and 0 one ms before; kidmap 1,119. Sample: `record-routes-sample.json`.
+
+Unproven: the real app has not consumed these shapes (checked against `seam.ts` by reading only). `questions` and `curator/ask` are not in `seam.ts`, so they follow the contract's own choice (plain list; same reply as `ask`).
+
 ## Run it
 
 Local: `python -m sherlock serve --host 127.0.0.1 --port 8090 --case-store .sherlock`. Base URL `http://127.0.0.1:8090`.
@@ -48,7 +54,7 @@ Render: `render.yaml` + `Dockerfile.search`. ERIE is a private wheel, so `.build
 | | Passed |
 |---|---|
 | `katie-writer` baseline (full `tests/`) | 693 |
-| This branch | 707 (+14 new, 0 failures) |
+| This branch | 712 (+19 new, 0 failures) |
 
 Checked that new behaviour fails without the fix: the last-paragraph drop (found by the Chapter 1 section test failing before the fix) and the possessive merge (`Orrin's` counted as its own noun when the fix is removed).
 

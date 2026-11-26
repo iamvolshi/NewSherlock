@@ -187,3 +187,75 @@ def test_possessive_counts_as_the_same_noun() -> None:
     nouns = ix.build_nouns(ix.build_entries(text, "t.txt"), "c")["nouns"]
     assert {n["noun"]: n["count"] for n in nouns}["Orrin"] == 3
     assert not any(n["noun"].endswith("s") and n["noun"].startswith("Orrin") for n in nouns)
+
+
+# ---- record-read routes (seam shapes) ----
+
+SEAM_KEYS = {"id", "kid", "subject", "state", "authority", "pool", "k_start", "t_time",
+             "e_time", "k_time", "evidence", "reason", "prev_hash"}
+
+
+def test_record_routes_blocked_until_ready(client: TestClient) -> None:
+    cid = _case(client)
+    for path in ("entries", "belief-pool?at=1", "chain?kid=1&subject=x", "kidmap"):
+        assert client.get(f"{B}/cases/{cid}/{path}").status_code == 409
+    assert client.post(f"{B}/cases/{cid}/chat", json={"message": "Orrin"}).status_code == 409
+    assert client.post(f"{B}/cases/{cid}/curator/ask", json={"question": "Orrin"}).status_code == 409
+
+
+def test_entries_belief_pool_chain_kidmap(client: TestClient) -> None:
+    cid = _case(client)
+    _load(client, cid)
+    rows = client.get(f"{B}/cases/{cid}/entries").json()
+    assert rows and set(rows[0]) == SEAM_KEYS
+    assert [r["kid"] for r in rows] == list(range(1, len(rows) + 1))
+    assert rows[0]["prev_hash"] == "" and rows[1]["prev_hash"] and rows[1]["prev_hash"] != rows[2]["prev_hash"]
+    assert all(r["state"] == "confirmed" and r["authority"] == 2 and r["pool"] == cid for r in rows)
+    loaded = int(rows[0]["k_start"])
+    assert len(client.get(f"{B}/cases/{cid}/belief-pool", params={"at": loaded}).json()) == len(rows)
+    assert client.get(f"{B}/cases/{cid}/belief-pool", params={"at": loaded - 1}).json() == []
+    ch = client.get(f"{B}/cases/{cid}/chain", params={"kid": 2, "subject": rows[1]["subject"]}).json()
+    assert [r["kid"] for r in ch] == [2]
+    assert client.get(f"{B}/cases/{cid}/chain", params={"kid": 2, "subject": "nope"}).json() == []
+    km = client.get(f"{B}/cases/{cid}/kidmap").json()
+    assert km["2"] == rows[1]["subject"] and len(km) == len(rows)
+
+
+def test_lessons_empty_questions_and_record(client: TestClient) -> None:
+    cid = _case(client)
+    r = client.post(f"{B}/cases/{cid}/load", json={"text": CORPUS, "filename": "harbor.txt",
+                                                    "questions": ["Who is Orrin?", {"id": "x", "question": "Where?"}]})
+    assert r.status_code == 200
+    assert client.get(f"{B}/cases/{cid}/lessons").json() == []
+    assert client.get(f"{B}/cases/{cid}/questions").json() == [
+        {"id": "1", "question": "Who is Orrin?"}, {"id": "x", "question": "Where?"}]
+    rec = client.get(f"{B}/cases/{cid}/record/acct-sherlock-harbor-txt").json()
+    assert rec["account_id"] == "acct-sherlock-harbor-txt"
+    assert set(rec["fields"]) == {"Front matter", "Letter 1", "Letter 2", "Chapter 1"}
+    assert set(rec["fields"]["Letter 1"][0]) == SEAM_KEYS
+    assert client.get(f"{B}/cases/{cid}/record/{cid}").status_code == 200
+    assert client.get(f"{B}/cases/{cid}/record/acct-other").status_code == 404
+
+
+def test_questions_empty_when_none_supplied(client: TestClient) -> None:
+    cid = _case(client)
+    _load(client, cid)
+    assert client.get(f"{B}/cases/{cid}/questions").json() == []
+
+
+def test_chat_is_chatturn_with_links_and_curator_ask_matches_ask(client: TestClient) -> None:
+    cid = _case(client)
+    _load(client, cid)
+    t = client.post(f"{B}/cases/{cid}/chat", json={"message": "Where did Pell keep the brass compass?",
+                                                    "persona": "Elara"}).json()
+    assert t["known"] is True and t["engines"]["erie"]["state"] == "found"
+    reply = t["engines"]["arche"]["reply"]
+    assert t["engines"]["katie"] == [] and t["engines"]["lessons_in_prompt"]["injected"] == []
+    assert t["links"]
+    for ln in t["links"]:
+        assert reply[ln["start"]:ln["end"]].startswith(f"[KID {ln['kid']},")
+        assert ln["entry_id"] == f"e-{ln['kid']}"
+    miss = client.post(f"{B}/cases/{cid}/chat", json={"message": "speed of a zeppelin"}).json()
+    assert miss["known"] is False and miss["engines"]["arche"]["reply"] == "" and miss["links"] == []
+    q = {"question": "Who studied lichen?"}
+    assert client.post(f"{B}/cases/{cid}/curator/ask", json=q).json() == client.post(f"{B}/cases/{cid}/ask", json=q).json()

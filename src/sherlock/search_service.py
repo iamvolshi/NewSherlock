@@ -14,6 +14,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from sherlock import search_index as ix
+from sherlock import search_record as rec
 from sherlock.binding import SherlockBinding
 from sherlock.exceptions import SherlockError
 from sherlock.intake import register_file
@@ -47,6 +49,13 @@ class LoadBody(BaseModel):
     text: str | None = None
     filename: str | None = None
     path: str | None = None
+    questions: list[str | dict[str, Any]] | None = None
+
+
+class ChatBody(BaseModel):
+    message: str
+    persona: str | None = None
+    register: str | None = None
 
 
 class RetrieveBody(BaseModel):
@@ -268,6 +277,12 @@ def add_search_routes(
                 erie_evidence_ids=sorted(ctx.workspace.evidence_ids),
                 entry_count=len(entries),
                 word_count=sum(e["words"] for e in entries),
+                loaded_ms=int(time.time() * 1000),
+                questions=[
+                    {"id": str(q.get("id", i + 1)), "question": str(q.get("question", ""))}
+                    if isinstance(q, dict) else {"id": str(i + 1), "question": q}
+                    for i, q in enumerate(body.questions or [])
+                ],
             )
             store.write(case_id, "entries", entries)
             store.write(case_id, "meta", meta)
@@ -322,3 +337,51 @@ def add_search_routes(
             qid, q = (item.get("id"), item.get("question")) if isinstance(item, dict) else (None, item)
             out.append({"id": qid, **answer(case_id, meta, entries, str(q or ""))})
         return JSONResponse({"count": len(out), "answers": out})
+
+    # ---- record-read routes (seam shapes), see the contract doc ----
+
+    def seam_rows(case_id: str) -> list[dict[str, Any]]:
+        meta = meta_of(case_id)
+        return rec.to_seam_entries(entries_of(case_id), case_id, int(meta.get("loaded_ms", 0)))
+
+    @app.get(base + "/cases/{case_id}/entries", dependencies=dep)
+    def search_entries(case_id: str) -> list[dict[str, Any]]:
+        return seam_rows(case_id)
+
+    @app.get(base + "/cases/{case_id}/belief-pool", dependencies=dep)
+    def search_belief_pool(case_id: str, at: int) -> list[dict[str, Any]]:
+        return [r for r in seam_rows(case_id) if int(r["k_start"]) <= at < int(r["k_time"])]
+
+    @app.get(base + "/cases/{case_id}/chain", dependencies=dep)
+    def search_chain(case_id: str, kid: int, subject: str) -> list[dict[str, Any]]:
+        return [r for r in seam_rows(case_id) if r["kid"] == kid and r["subject"] == subject]
+
+    @app.get(base + "/cases/{case_id}/kidmap", dependencies=dep)
+    def search_kidmap(case_id: str) -> dict[str, str]:
+        return {str(r["kid"]): r["subject"] for r in seam_rows(case_id)}
+
+    @app.get(base + "/cases/{case_id}/lessons", dependencies=dep)
+    def search_lessons(case_id: str) -> list[Any]:
+        meta_of(case_id)
+        return []  # Sherlock records no lessons
+
+    @app.get(base + "/cases/{case_id}/questions", dependencies=dep)
+    def search_questions(case_id: str) -> list[dict[str, Any]]:
+        return list(meta_of(case_id).get("questions", []))
+
+    @app.get(base + "/cases/{case_id}/record/{account}", dependencies=dep)
+    def search_record(case_id: str, account: str) -> dict[str, Any]:
+        meta = meta_of(case_id)
+        rows = seam_rows(case_id)
+        if account not in rec.account_ids(case_id, meta["source"]):
+            raise HTTPException(status_code=404, detail="account not found")
+        return {"account_id": account, "fields": rec.group_by_subject(rows)}
+
+    @app.post(base + "/cases/{case_id}/curator/ask", dependencies=dep)
+    def search_curator_ask(case_id: str, body: AskBody) -> dict[str, Any]:
+        return search_ask(case_id, body)
+
+    @app.post(base + "/cases/{case_id}/chat", dependencies=dep)
+    def search_chat(case_id: str, body: ChatBody) -> dict[str, Any]:
+        meta = meta_of(case_id)
+        return rec.chat_turn(body.message, answer(case_id, meta, entries_of(case_id), body.message))
