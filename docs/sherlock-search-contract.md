@@ -158,6 +158,62 @@ Same shape the app already renders for ERIE answers (`AskResult`), extended:
 Max 200. Returns `{"count": int, "answers": [{"id": str|null, ...AskResult}]}` in
 input order.
 
+## Record-read routes (seam shapes)
+
+These serve the app's existing seam (`audit-ui/src/adapter/seam.ts`) from Sherlock's
+own case record: the passages intake registered. All need the case to be `ready`
+(same 409 rule). Times are Unix-ms strings. Nothing here is invented: where Sherlock
+has no data the answer is an empty list.
+
+### Entry (seam `Entry`, returned by entries / belief-pool / chain / record)
+```
+{
+  "id": "e-17", "kid": 17, "subject": "Chapter 3",
+  "state": "confirmed",          // always: a source passage is recorded, never revised here
+  "authority": 2, "pool": "<case_id>",
+  "k_start": "<load ms>", "t_time": "<load ms>", "e_time": "<load ms>",
+  "k_time": "253402300799000",   // end of live interval; far future = still live
+  "evidence": "<passage text>",
+  "reason": "ingested from <source>, <section>",
+  "prev_hash": "<sha256 hex of the previous entry's hash + kid + evidence>"  // "" for kid 1
+}
+```
+`pool` is the case id. Times are the moment of the load, the only time Sherlock knows.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/cases/{id}/entries` | `Entry[]` in KID order |
+| GET | `/cases/{id}/belief-pool?at=<ms>` | `Entry[]` live at `at` (`k_start <= at < k_time`); `[]` before the load |
+| GET | `/cases/{id}/chain?kid=<int>&subject=<str>` | `Entry[]` for that KID and subject (one entry; `[]` if none) |
+| GET | `/cases/{id}/kidmap` | `{"17": "Chapter 3", ...}` (KID -> subject) |
+| GET | `/cases/{id}/lessons` | `Lesson[]`. Always `[]`: Sherlock records no lessons |
+| GET | `/cases/{id}/questions` | `[{"id": str, "question": str}]` supplied at load (`questions` field of `load`); `[]` if none |
+| GET | `/cases/{id}/record/{account}` | `{"account_id": str, "fields": {subject: Entry[]}}`. `account` is the case id or `acct-sherlock-<slug of source file>`; 404 otherwise |
+| POST | `/cases/{id}/curator/ask` | body `{"question": str}`; same reply as `ask` (`AskResult`) |
+| POST | `/cases/{id}/chat` | body `{"message": str, "persona"?: str, "register"?: str}`; ask part only (below) |
+
+`load` also accepts optional `"questions": [str | {"id": str, "question": str}]`.
+
+### POST chat reply (seam `ChatTurn`)
+Sherlock runs retrieval only. It makes no model call and ignores `persona` / `register`;
+the app keeps the persona turn where it is.
+```
+{
+  "message": "<the user's message>",
+  "known": bool,                         // state == found
+  "step": null, "total_steps": 0,
+  "engines": {
+    "arche": {"reply": "[KID 17, Chapter 3] <excerpt> [KID 20, ...] <excerpt>"},
+    "erie": AskResult | null,            // the ask result; null when not found
+    "elle": null, "elle_promoted": null,
+    "lessons_in_prompt": {"subjects": [], "injected": [], "held": []},
+    "katie": []
+  },
+  "links": [{"start": int, "end": int, "kid": int, "subject": str, "entry_id": "e-17"}]
+}
+```
+`links` spans cover each `[KID n, section]` tag inside `engines.arche.reply` (UTF-16
+code units, end exclusive). `reply` is `""` and `links` is `[]` when not found.
 ## Errors
 `{"detail": ...}` for 400/401/403/404/422; 409 as above.
 
