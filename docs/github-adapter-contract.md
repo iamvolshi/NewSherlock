@@ -5,8 +5,7 @@ about it. Same service, same answer shape as the Frankenstein search.
 
 Base path: `/api/github`. Same auth and CORS as `/api/search`:
 `X-API-Key` when `SHERLOCK_SEARCH_API_KEY` is set; the app's origin must be in
-`SHERLOCK_SEARCH_CORS_ORIGINS`. Methods used: GET, POST (no DELETE, no new
-CORS method). `X-Sherlock-Session` is a request header, allowed by the
+`SHERLOCK_SEARCH_CORS_ORIGINS`. Methods used: GET, POST (no DELETE, no new CORS method). `X-Sherlock-Session` is a request header, allowed by the
 existing `allow_headers: *`.
 
 ## Scope: the session token
@@ -65,7 +64,7 @@ shortly; header `Retry-After: 15`).
      "files_listed": 120,          // text-candidate files found under the folder
      "files_ingested": 40,
      "files_skipped": 80,
-     "skipped": {"binary": 60, "too_large": 3, "ignored_dir": 10, "over_file_cap": 7},
+     "skipped": {"binary": 60, "too_large": 3, "ignored_dir": 10, "over_file_cap": 7},  // also: empty, over_total_cap, fetch_failed, rejected
      "bytes_ingested": 123456,
      "passages": 310,              // KID range 1..passages
      "truncated": false,           // true when a cap or a truncated GitHub tree cut the list
@@ -112,3 +111,4 @@ never logged or returned.
 
 Contract written before the code. Any change after the app worker starts is
 noted in the REPORT.
+Note (added at build): a `409 not_ready` body is `{"detail": {"error": "not_ready", "message", "state", "last_error"}}`. Connection resets to GitHub are retried twice.

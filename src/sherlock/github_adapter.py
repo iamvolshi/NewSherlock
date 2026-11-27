@@ -128,13 +128,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def default_transport(url: str, headers: dict[str, str], max_bytes: int) -> tuple[int, dict[str, str], bytes]:
     req = urllib.request.Request(url, headers=headers)  # noqa: S310 (host checked by the caller)
     opener = urllib.request.build_opener(_NoRedirect)
-    try:
-        with opener.open(req, timeout=TIMEOUT) as r:
-            return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read(max_bytes + 1)
-    except urllib.error.HTTPError as e:
-        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read(4096)
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise GhError("github_error", f"could not reach GitHub: {type(e).__name__}") from None
+    for attempt in range(3):  # connection resets happen; retry network errors only
+        try:
+            with opener.open(req, timeout=TIMEOUT) as r:
+                return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read(max_bytes + 1)
+        except urllib.error.HTTPError as e:
+            return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read(4096)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if attempt == 2:
+                raise GhError("github_error", f"could not reach GitHub: {type(e).__name__}") from None
+            time.sleep(0.5 * (attempt + 1))
+    raise AssertionError("unreachable")
 
 
 def _get(transport: Transport, url: str, max_bytes: int) -> tuple[int, dict[str, str], bytes]:
@@ -224,7 +228,12 @@ def fetch_texts(t: Target, branch: str, files: list[dict[str, Any]], transport: 
     """Yield (path, text) one file at a time; the raw bytes are dropped after each."""
     for b in files:
         url = f"https://{RAW_HOST}/{t.owner}/{t.repo}/{quote(branch, safe='')}/{quote(b['path'], safe='/')}"
-        status, _, data = _get(transport, url, CAPS["max_file_bytes"])
+        try:
+            status, _, data = _get(transport, url, CAPS["max_file_bytes"])
+        except GhError as e:
+            if e.code == "github_rate_limited":
+                raise
+            status, data = 0, b""
         if status != 200:
             skipped["fetch_failed"] = skipped.get("fetch_failed", 0) + 1
             continue
@@ -374,7 +383,7 @@ def add_github_routes(app: FastAPI, hooks: Any, dep: list[Any]) -> None:
         if st is None or st["state"] == "detached":
             raise _err(404, "no_repo_attached", "attach a repo first")
         if st["state"] != "ready" or not hooks.ready(case):
-            raise _err(409, "not_ready", f"repo is {st['state']}", state=st["state"], error=st.get("error"))
+            raise _err(409, "not_ready", f"repo is {st['state']}", state=st["state"], last_error=st.get("error"))
         if not body.question.strip():
             raise _err(422, "empty_question", "question is empty")
         out = hooks.ask(case, body.question)
