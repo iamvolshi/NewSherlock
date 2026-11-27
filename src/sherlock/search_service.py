@@ -12,11 +12,13 @@ import hmac
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -29,6 +31,7 @@ from sherlock import search_record as rec
 from sherlock import search_rerank as rr
 from sherlock.binding import SherlockBinding
 from sherlock.exceptions import SherlockError
+from sherlock.github_adapter import add_github_routes
 from sherlock.intake import register_file
 from sherlock.investigation import open_investigation
 
@@ -41,6 +44,7 @@ MAX_TEXT_BYTES = 20 * 1024 * 1024
 FOUND_AT = 0.5  # below this share of question terms the best hit is flagged low confidence
 CANDIDATES = 30  # first-stage hits handed to the reranker
 ANSWER_MIN, ANSWER_MAX = 3, 5  # hits returned: at least 3, up to 5 if the reranker rates them close
+GH_PREFIX = "gh-"  # cases owned by sherlock.github_adapter
 
 
 class CreateBody(BaseModel):
@@ -130,8 +134,9 @@ def add_search_routes(
         if key and not hmac.compare_digest(x_api_key, key):
             raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
 
-    def meta_of(case_id: str) -> dict[str, Any]:
-        if not _ID.match(case_id):
+    def meta_of(case_id: str, *, internal: bool = False) -> dict[str, Any]:
+        # "gh-" cases belong to the GitHub adapter: reachable only through its session routes.
+        if not _ID.match(case_id) or (case_id.startswith(GH_PREFIX) and not internal):
             raise HTTPException(status_code=404, detail="case not found")
         meta = store.read(case_id, "meta")
         if meta is None:
@@ -220,7 +225,8 @@ def add_search_routes(
                 "source": e["source"], "content": f"kid:{label}", "excerpt": e["excerpt"],
                 "kid": e["kid"], "kid_label": label, "kind": "k_entry" if e.get("kind") == "k_entry" else "passage",
                 "authority": e["authority"], "section": e["section"],
-                "evidence_id": v["evidence_id"], "score": by_kid[id(e)],
+                "evidence_id": e.get("evidence_id") or v["evidence_id"], "score": by_kid[id(e)],
+                **{k: e[k] for k in ("repo", "branch", "path") if k in e},
             }
             if logit is not None:
                 p["rerank_score"] = round(logit, 4)
@@ -231,6 +237,63 @@ def add_search_routes(
                 "confidence": conf, "low_confidence": low,
                 "ranked_by": "rerank" if info["used"] else "erie", "rerank": info,
                 "provenance": prov}
+
+    def load_files(case_id: str, name: str, files: Any, *, repo: str, branch: str,
+                   on_file: Callable[[], bool] | None = None) -> dict[str, Any]:
+        """Intake each (path, text) as its own ERIE evidence, index it, run the stages.
+
+        ``files`` is an iterator, so one file's text is held at a time before indexing.
+        ``on_file`` returns False to stop (detach). Used by the GitHub adapter.
+        """
+        with store.lock:
+            store.write(case_id, "meta", {"name": name, "source": f"{repo}@{branch}"})
+            store.drop_derived(case_id)
+            store.path(case_id, "entries").unlink(missing_ok=True)
+        ctx = open_investigation(binding(), name, name)
+        entries: list[dict[str, Any]] = []
+        rejected = 0
+        for path, text in files:
+            if on_file is not None and not on_file():
+                raise InterruptedError("detached")
+            before = set(ctx.workspace.evidence_ids)
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "f.txt"
+                p.write_text(text, encoding="utf-8")
+                try:
+                    ctx = register_file(ctx, str(p), source_location=f"{repo}@{branch}:{path}")
+                except SherlockError:
+                    rejected += 1
+                    continue
+            ev = sorted(set(ctx.workspace.evidence_ids) - before)
+            for e in ix.build_entries(text, f"{repo}@{branch}:{path}"):
+                e.update(kid=len(entries) + 1, section=path, subject=path, kind="file",
+                         repo=repo, branch=branch, path=path, evidence_id=ev[0] if ev else "")
+                entries.append(e)
+        if not entries:
+            raise ValueError("no passages found")
+        meta = {"name": name, "source": f"{repo}@{branch}", "erie_evidence_ids": sorted(ctx.workspace.evidence_ids),
+                "entry_count": len(entries), "k_entry_count": 0,
+                "word_count": sum(e["words"] for e in entries), "loaded_ms": int(time.time() * 1000)}
+        with store.lock:
+            store.write(case_id, "entries", entries)
+            store.write(case_id, "kentries", [])
+            store.write(case_id, "meta", meta)
+            for s in STAGES:
+                run_stage(case_id, meta, s)
+        return {"passages": len(entries), "rejected": rejected}
+
+    def ask_case(case_id: str, question: str) -> dict[str, Any]:
+        meta = meta_of(case_id, internal=True)
+        return answer(case_id, meta, entries_of(case_id), question)
+
+    def drop_case(case_id: str) -> None:
+        with store.lock:
+            shutil.rmtree(store.root / case_id, ignore_errors=True)
+
+    add_github_routes(app, SimpleNamespace(
+        store=store, load_files=load_files, ask=ask_case, drop=drop_case, ready=lambda c: all(
+            store.path(c, "entries" if s == "load" else s).exists() for s in ("load", *STAGES)),
+    ), [Depends(auth)])
 
     dep = [Depends(auth)]
     base = "/api/search"
@@ -253,7 +316,8 @@ def add_search_routes(
 
     @app.get(f"{base}/cases", dependencies=dep)
     def search_list() -> dict[str, Any]:
-        ids = sorted(p.name for p in store.root.iterdir() if p.is_dir() and (p / "meta.json").exists())
+        ids = sorted(p.name for p in store.root.iterdir()
+                     if p.is_dir() and (p / "meta.json").exists() and not p.name.startswith(GH_PREFIX))
         return {"cases": [status_of(i, meta_of(i)) for i in ids]}
 
     @app.get(base + "/cases/{case_id}", dependencies=dep)
