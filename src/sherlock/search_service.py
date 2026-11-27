@@ -32,6 +32,7 @@ from sherlock import search_rerank as rr
 from sherlock.binding import SherlockBinding
 from sherlock.exceptions import SherlockError
 from sherlock.github_adapter import add_github_routes
+from sherlock.rosie import add_rosie_routes
 from sherlock.intake import register_file
 from sherlock.investigation import open_investigation
 
@@ -44,7 +45,7 @@ MAX_TEXT_BYTES = 20 * 1024 * 1024
 FOUND_AT = 0.5  # below this share of question terms the best hit is flagged low confidence
 CANDIDATES = 30  # first-stage hits handed to the reranker
 ANSWER_MIN, ANSWER_MAX = 3, 5  # hits returned: at least 3, up to 5 if the reranker rates them close
-GH_PREFIX = "gh-"  # cases owned by sherlock.github_adapter
+GH_PREFIX = ("gh-", "ro-", "rt-", "rp-")  # cases owned by the GitHub adapter and Rosie
 
 
 class CreateBody(BaseModel):
@@ -135,7 +136,7 @@ def add_search_routes(
             raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
 
     def meta_of(case_id: str, *, internal: bool = False) -> dict[str, Any]:
-        # "gh-" cases belong to the GitHub adapter: reachable only through its session routes.
+        # "gh-"/"ro-" cases belong to the adapters: reachable only through their session routes.
         if not _ID.match(case_id) or (case_id.startswith(GH_PREFIX) and not internal):
             raise HTTPException(status_code=404, detail="case not found")
         meta = store.read(case_id, "meta")
@@ -226,7 +227,7 @@ def add_search_routes(
                 "kid": e["kid"], "kid_label": label, "kind": "k_entry" if e.get("kind") == "k_entry" else "passage",
                 "authority": e["authority"], "section": e["section"],
                 "evidence_id": e.get("evidence_id") or v["evidence_id"], "score": by_kid[id(e)],
-                **{k: e[k] for k in ("repo", "branch", "path") if k in e},
+                **{k: e[k] for k in ("repo", "branch", "path", "machine", "folder") if k in e},
             }
             if logit is not None:
                 p["rerank_score"] = round(logit, 4)
@@ -239,12 +240,14 @@ def add_search_routes(
                 "provenance": prov}
 
     def load_files(case_id: str, name: str, files: Any, *, repo: str, branch: str,
-                   on_file: Callable[[], bool] | None = None) -> dict[str, Any]:
+                   on_file: Callable[[], bool] | None = None, machine: str | None = None) -> dict[str, Any]:
         """Intake each (path, text) as its own ERIE evidence, index it, run the stages.
 
         ``files`` is an iterator, so one file's text is held at a time before indexing.
         ``on_file`` returns False to stop (detach). Used by the GitHub adapter.
+        ``machine`` set (Rosie): provenance is ``machine:path`` and ``repo`` is the folder label.
         """
+        loc = (lambda p: f"{machine}:{p}") if machine else (lambda p: f"{repo}@{branch}:{p}")
         with store.lock:
             store.write(case_id, "meta", {"name": name, "source": f"{repo}@{branch}"})
             store.drop_derived(case_id)
@@ -260,14 +263,15 @@ def add_search_routes(
                 p = Path(tmp) / "f.txt"
                 p.write_text(text, encoding="utf-8")
                 try:
-                    ctx = register_file(ctx, str(p), source_location=f"{repo}@{branch}:{path}")
+                    ctx = register_file(ctx, str(p), source_location=loc(path))
                 except SherlockError:
                     rejected += 1
                     continue
             ev = sorted(set(ctx.workspace.evidence_ids) - before)
-            for e in ix.build_entries(text, f"{repo}@{branch}:{path}"):
-                e.update(kid=len(entries) + 1, section=path, subject=path, kind="file",
-                         repo=repo, branch=branch, path=path, evidence_id=ev[0] if ev else "")
+            for e in ix.build_entries(text, loc(path)):
+                e.update(kid=len(entries) + 1, section=path, subject=path, kind="file", path=path,
+                         evidence_id=ev[0] if ev else "",
+                         **({"machine": machine, "folder": repo} if machine else {"repo": repo, "branch": branch}))
                 entries.append(e)
         if not entries:
             raise ValueError("no passages found")
@@ -290,10 +294,12 @@ def add_search_routes(
         with store.lock:
             shutil.rmtree(store.root / case_id, ignore_errors=True)
 
-    add_github_routes(app, SimpleNamespace(
+    hooks = SimpleNamespace(
         store=store, load_files=load_files, ask=ask_case, drop=drop_case, ready=lambda c: all(
             store.path(c, "entries" if s == "load" else s).exists() for s in ("load", *STAGES)),
-    ), [Depends(auth)])
+    )
+    add_github_routes(app, hooks, [Depends(auth)])
+    add_rosie_routes(app, hooks, [Depends(auth)])
 
     dep = [Depends(auth)]
     base = "/api/search"

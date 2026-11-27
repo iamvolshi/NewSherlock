@@ -126,7 +126,7 @@ person's disk and has no route that writes, deletes or runs anything on it.
    `binary` (extension list, NUL byte, not valid UTF-8), `ignored_dir` (`.git`,
    `node_modules`, `vendor`, `dist`, `build`, `.venv`, ... same list as the
    GitHub adapter), `too_large`, `empty`, `over_file_cap`, `over_total_cap`,
-   `bad_path`. When a cap is full, `full` is `true`: Rosie stops sending.
+   `bad_path`, `duplicate` (same path sent twice). When a cap is full, `full` is `true`: Rosie stops sending.
 3. `POST /api/rosie/agent/finish` (bearer)
    `{"ingest_id": "i-9f8e7d6c", "skipped": {"binary": 40, "ignored_dir": 300}}`
    `skipped` is what Rosie herself skipped before sending (merged into the

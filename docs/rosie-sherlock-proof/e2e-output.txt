@@ -1,0 +1,24 @@
+Sherlock on http://127.0.0.1:52226
+app: status before pairing -> Rosie is not paired yet. Download her and use your pairing code.
+app: pairing code MVRG-9ASP (valid 600s)
+Rosie paired: machine_id=m-73de87a7b2c9, token saved (43 chars)
+app: status -> Rosie is here. Choose a folder.
+app: choose-folder -> (202, {'requested': True})
+Rosie got command: choose_folder
+Rosie uploaded 4 files: accepted=3 rejected=[{'path': 'node_modules/x/index.js', 'reason': 'ignored_dir'}]
+Rosie finished: 202 {'state': 'indexing'}
+app: status -> state=ready files_read=3 skipped={'ignored_dir': 1, 'binary': 2} passages=4 :: Ready. 3 files read, 3 skipped, 4 passages.
+ask: 'Where is the passphrase kept?' -> WEAK_SUPPORT | machine=Proof-PC path=src/vault.py KID 4 source=Proof-PC:src/vault.py
+     excerpt: "def vault_door(): return 'zebra-quartz-passphrase is kept in the vault'"
+ask: 'How many glowing lanternfish are in the net?' -> WEAK_SUPPORT | machine=Proof-PC path=src/count.py KID 3 source=Proof-PC:src/count.py
+     excerpt: 'def count_fish(net): """Return how many glowing lanternfish are in the net.""" return len('
+other person asks the same -> no_folder_attached
+other person status -> not_paired
+Rosie says bye -> state=ready connection=asleep :: Ready. 3 files read, 3 skipped, 4 passages. Rosie is asleep, but your folder is still here.
+ask while asleep -> 200
+choose-folder while asleep -> rosie_asleep
+Rosie got command: detach
+detach -> {'state': 'detached'}; ask after -> no_folder_attached
+unpair -> {'state': 'not_paired'}
+old machine token after unpair -> invalid_machine_token
+folder unchanged on disk (sha256 before == after): True
