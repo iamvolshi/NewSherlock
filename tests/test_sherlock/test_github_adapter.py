@@ -159,6 +159,33 @@ def test_total_cap(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> None:
     assert st["files_ingested"] == 1 and st["skipped"] == {"over_total_cap": 1}
 
 
+def test_status_names_every_file_with_fate(client: TestClient) -> None:
+    files = {
+        "README.md": README.encode(),
+        "src/fish.py": CODE.encode(),
+        "logo.png": b"\x89PNG\x00\x01",
+        "memo.docx": b"PK\x03\x04\x00\x00binary-zip",
+        "empty.txt": b"",
+        "node_modules/x/index.js": b"x=1",
+    }
+    st = attach(client, files)
+    assert st["state"] == "ready"
+    by_path = {f["path"]: f for f in st["files"]}
+    assert sorted(by_path) == sorted(files)
+    assert [f["path"] for f in st["files"]] == sorted(files)  # sorted by path
+    assert by_path["README.md"]["fate"] == "read" and by_path["README.md"]["passages"] >= 1
+    assert by_path["src/fish.py"]["fate"] == "read" and by_path["src/fish.py"]["passages"] >= 1
+    assert by_path["logo.png"] == {"path": "logo.png", "fate": "skipped", "reason": "binary"}
+    assert by_path["memo.docx"] == {"path": "memo.docx", "fate": "skipped", "reason": "binary"}
+    assert by_path["empty.txt"] == {"path": "empty.txt", "fate": "skipped", "reason": "empty"}
+    assert by_path["node_modules/x/index.js"] == {
+        "path": "node_modules/x/index.js", "fate": "skipped", "reason": "ignored_dir"}
+    read = [f for f in st["files"] if f["fate"] == "read"]
+    assert len(read) == st["files_ingested"] == 2
+    assert len(st["files"]) - len(read) == st["files_skipped"] == 4
+    assert sum(f["passages"] for f in read) == st["passages"]
+
+
 def test_folder_filter(client: TestClient) -> None:
     client.app.state.github_transport = make_transport({"README.md": README.encode(), "src/a.py": CODE.encode()})
     client.post(f"{G}/attach", json={"repo": "o/r", "folder": "src"}, headers={"X-Sherlock-Session": TOK_A})

@@ -256,6 +256,8 @@ def add_search_routes(
         ctx = open_investigation(binding(), name, name)
         entries: list[dict[str, Any]] = []
         rejected = 0
+        per_file: dict[str, int] = {}
+        rejected_paths: list[str] = []
         for path, text in files:
             if on_file is not None and not on_file():
                 raise InterruptedError("detached")
@@ -267,9 +269,12 @@ def add_search_routes(
                     ctx = register_file(ctx, str(p), source_location=f"{repo}@{branch}:{path}")
                 except SherlockError:
                     rejected += 1
+                    rejected_paths.append(path)
                     continue
             ev = sorted(set(ctx.workspace.evidence_ids) - before)
-            for e in ix.build_entries(text, f"{repo}@{branch}:{path}"):
+            built = ix.build_entries(text, f"{repo}@{branch}:{path}")
+            per_file[path] = len(built)
+            for e in built:
                 e.update(kid=len(entries) + 1, section=path, subject=path, kind="file",
                          repo=repo, branch=branch, path=path, evidence_id=ev[0] if ev else "")
                 entries.append(e)
@@ -284,7 +289,8 @@ def add_search_routes(
             store.write(case_id, "meta", meta)
             for s in STAGES:
                 run_stage(case_id, meta, s)
-        return {"passages": len(entries), "rejected": rejected}
+        return {"passages": len(entries), "rejected": rejected,
+                "per_file": per_file, "rejected_paths": rejected_paths}
 
     def ask_case(case_id: str, question: str) -> dict[str, Any]:
         meta = meta_of(case_id, internal=True)
