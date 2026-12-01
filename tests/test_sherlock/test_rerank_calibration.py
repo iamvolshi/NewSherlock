@@ -37,6 +37,17 @@ def test_mild_negative_logit_with_low_coverage_is_weak(client: TestClient, monke
     assert a["status"] == "WEAK_SUPPORT" and a["low_confidence"] is True
 
 
+MIDDLE = "Where did Pell keep the brass compass tomorrow evening?"  # about two thirds of the terms
+
+
+def test_mild_negative_logit_with_two_thirds_coverage_is_weak(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _load(client)
+    _rerank(monkeypatch, -1.5)
+    a = _ask(client, MIDDLE)
+    assert 0.5 <= a["confidence"] < 0.75
+    assert a["status"] == "WEAK_SUPPORT" and a["low_confidence"] is True
+
+
 def test_logit_below_floor_is_weak_even_with_full_coverage(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     _load(client)
     _rerank(monkeypatch, -3.5)

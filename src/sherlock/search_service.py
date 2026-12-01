@@ -41,6 +41,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 STAGES = ("overview", "nouns", "graph")
 MAX_BATCH = 200
 MAX_TEXT_BYTES = 20 * 1024 * 1024
+RERANK_COVER = 0.75  # rerank path: a negative logit needs this share of question terms to count as supported (picked on the demo battery, checked on 24 Frankenstein questions)
 FOUND_AT = 0.5  # below this share of question terms the best hit is flagged low confidence
 CANDIDATES = 30  # first-stage hits handed to the reranker
 ANSWER_MIN, ANSWER_MAX = 3, 5  # hits returned: at least 3, up to 5 if the reranker rates them close
@@ -215,7 +216,7 @@ def add_search_routes(
             conf = ix.confidence(keep[0][1], q)
             # shortcut: logits are uncalibrated; a mildly negative logit alone is not weak when the
             # hit holds the question's terms. Below FLOOR_LOGIT it is weak whatever the coverage.
-            low = (best < rr.LOW_LOGIT and conf < FOUND_AT) or best < rr.FLOOR_LOGIT
+            low = (best < rr.LOW_LOGIT and conf < RERANK_COVER) or best < rr.FLOOR_LOGIT
         else:
             keep = ranked[:ANSWER_MIN]
             conf = ix.confidence(keep[0][1], q)

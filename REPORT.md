@@ -17,3 +17,15 @@ Correct = all 3 key facts, graded earlier by one reader (me; `_proof/sherlock-fi
 **Demo battery** (iamvolshi/hackenstein-demo attached locally, live reranker, questions written by me from the repo text): 6 answerable all SUPPORTED with the right file on top (a1-a6). Traps: voicemail content WEAK_SUPPORT (0.40), grant amount WEAK_SUPPORT (0.25), phone number NO_SUPPORT. Raw: `demo_after.json`. Before-fix demo run not done (expected all WEAK).
 
 **Unproven.** Live Render result (waits for Darren's redeploy). Demo battery questions are mine, not Darren's. Frankenstein grading is one reader.
+## Variant B: coverage gate (second commit, the one to ship)
+
+`low = (best < LOW_LOGIT and conf < RERANK_COVER) or best < FLOOR_LOGIT`, `RERANK_COVER = 0.75` in `search_service.py`. Picked on the demo battery: answerable coverage is 0.75-1.0, traps 0.4 and 0.25. Extra test: coverage near two thirds is WEAK.
+
+| | Plain formula (commit 1, cover 0.5) | Gate (commit 2, cover 0.75) |
+|---|---|---|
+| Demo answerable SUPPORTED | 6/6 | 6/6 |
+| Demo traps | WEAK, WEAK, NO_SUPPORT | WEAK, WEAK, NO_SUPPORT |
+| Frankenstein SUPPORTED | 9 (1 correct, 8 not fully correct) | 0 |
+| Not-fully-correct made SUPPORTED | 8 | 0 |
+
+The gate meets the bar. Cost: the one correct SUPPORTED-able answer (q18, coverage 0.57) stays WEAK, so Frankenstein stays 0 SUPPORTED, same as before. Frankenstein max coverage among top hits is 0.71, so 0.75 is a tight margin. Demo thresholds were fit on 6 questions; one reader graded Frankenstein. Unproven: live Render.
