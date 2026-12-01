@@ -30,13 +30,14 @@ import os
 import urllib.request
 from typing import Any
 
-__all__ = ["DEFAULT_MODEL", "KEEP_MARGIN", "LOW_LOGIT", "post_json", "rerank"]
+__all__ = ["DEFAULT_MODEL", "KEEP_MARGIN", "FLOOR_LOGIT", "LOW_LOGIT", "post_json", "rerank"]
 
 DEFAULT_MODEL = "nvidia/nemotron-3.5-rerank-8b"
 HOSTED = "https://ai.api.nvidia.com/v1/retrieval/{model}/reranking"
 HOSTED_CHAT_HOST = "integrate.api.nvidia.com"
 KEEP_MARGIN = 1.0  # keep extra hits within this many logits of the best
-LOW_LOGIT = 0.0  # best logit under this: the answer is flagged low confidence
+LOW_LOGIT = 0.0  # best logit under this AND low term coverage: flagged low confidence
+FLOOR_LOGIT = -3.0  # best logit under this: flagged low confidence whatever the coverage
 TIMEOUT = 20
 
 

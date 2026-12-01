@@ -212,11 +212,14 @@ def add_search_routes(
             best = ranked[0][0]
             keep = [r for i, r in enumerate(ranked)
                     if i < ANSWER_MIN or (i < ANSWER_MAX and best - r[0] <= rr.KEEP_MARGIN)]
-            low = best < rr.LOW_LOGIT
+            conf = ix.confidence(keep[0][1], q)
+            # shortcut: logits are uncalibrated; a mildly negative logit alone is not weak when the
+            # hit holds the question's terms. Below FLOOR_LOGIT it is weak whatever the coverage.
+            low = (best < rr.LOW_LOGIT and conf < FOUND_AT) or best < rr.FLOOR_LOGIT
         else:
             keep = ranked[:ANSWER_MIN]
-            low = ix.confidence(keep[0][1], q) < FOUND_AT
-        conf = ix.confidence(keep[0][1], q)
+            conf = ix.confidence(keep[0][1], q)
+            low = conf < FOUND_AT
         prov = []
         for logit, e in keep:
             v = view(e, meta) if e.get("kind") != "k_entry" else {"evidence_id": ""}
