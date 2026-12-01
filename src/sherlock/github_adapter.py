@@ -196,27 +196,34 @@ def _rank(path: str) -> tuple[int, int, str]:
     return (0 if base.startswith("readme") else 1, path.count("/"), path)
 
 
-def select_files(blobs: list[dict[str, Any]], skipped: dict[str, int]) -> list[dict[str, Any]]:
-    """Apply the skip rules and caps to a tree listing. Counts reasons in ``skipped``."""
-    def skip(reason: str) -> None:
+def select_files(blobs: list[dict[str, Any]], skipped: dict[str, int],
+                 fates: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Apply the skip rules and caps to a tree listing. Counts reasons in ``skipped``.
+
+    When ``fates`` is given, every skipped file is named in it with its reason,
+    so the status can identify each file, not just count the skips.
+    """
+    def skip(path: str, reason: str) -> None:
         skipped[reason] = skipped.get(reason, 0) + 1
+        if fates is not None:
+            fates[path] = {"path": path, "fate": "skipped", "reason": reason}
 
     keep, total = [], 0
     for b in sorted(blobs, key=lambda b: _rank(b["path"])):
         parts = b["path"].split("/")
         ext = parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
         if any(p in IGNORED_DIRS for p in parts[:-1]) or parts[-1] in IGNORED_NAMES:
-            skip("ignored_dir")
+            skip(b["path"], "ignored_dir")
         elif ext in BINARY_EXT:
-            skip("binary")
+            skip(b["path"], "binary")
         elif b.get("size", 0) > CAPS["max_file_bytes"]:
-            skip("too_large")
+            skip(b["path"], "too_large")
         elif b.get("size", 0) == 0:
-            skip("empty")
+            skip(b["path"], "empty")
         elif len(keep) >= CAPS["max_files"]:
-            skip("over_file_cap")
+            skip(b["path"], "over_file_cap")
         elif total + b.get("size", 0) > CAPS["max_total_bytes"]:
-            skip("over_total_cap")
+            skip(b["path"], "over_total_cap")
         else:
             keep.append(b)
             total += b.get("size", 0)
@@ -224,8 +231,17 @@ def select_files(blobs: list[dict[str, Any]], skipped: dict[str, int]) -> list[d
 
 
 def fetch_texts(t: Target, branch: str, files: list[dict[str, Any]], transport: Transport,
-                skipped: dict[str, int], progress: dict[str, Any]) -> Iterator[tuple[str, str]]:
-    """Yield (path, text) one file at a time; the raw bytes are dropped after each."""
+                skipped: dict[str, int], progress: dict[str, Any],
+                fates: dict[str, dict[str, Any]] | None = None) -> Iterator[tuple[str, str]]:
+    """Yield (path, text) one file at a time; the raw bytes are dropped after each.
+
+    When ``fates`` is given, each file's outcome is named in it: read, or
+    skipped with the reason.
+    """
+    def fate(path: str, kind: str, reason: str | None = None) -> None:
+        if fates is not None:
+            fates[path] = {"path": path, "fate": kind, "reason": reason}
+
     for b in files:
         url = f"https://{RAW_HOST}/{t.owner}/{t.repo}/{quote(branch, safe='')}/{quote(b['path'], safe='/')}"
         try:
@@ -236,16 +252,21 @@ def fetch_texts(t: Target, branch: str, files: list[dict[str, Any]], transport: 
             status, data = 0, b""
         if status != 200:
             skipped["fetch_failed"] = skipped.get("fetch_failed", 0) + 1
+            fate(b["path"], "skipped", "fetch_failed")
             continue
         if len(data) > CAPS["max_file_bytes"]:
             skipped["too_large"] = skipped.get("too_large", 0) + 1
+            fate(b["path"], "skipped", "too_large")
         elif _is_binary(data) or not data.strip():
             skipped["binary"] = skipped.get("binary", 0) + 1
+            fate(b["path"], "skipped", "binary")
         elif progress["bytes_ingested"] + len(data) > CAPS["max_total_bytes"]:
             skipped["over_total_cap"] = skipped.get("over_total_cap", 0) + 1
+            fate(b["path"], "skipped", "over_total_cap")
         else:
             progress["bytes_ingested"] += len(data)
             progress["files_ingested"] += 1
+            fate(b["path"], "read")
             yield b["path"], data.decode("utf-8").replace("\r\n", "\n")
 
 
@@ -293,25 +314,38 @@ def add_github_routes(app: FastAPI, hooks: Any, dep: list[Any]) -> None:
         return dict(st) if st else None
 
     def run(case: str, t: Target, st: dict[str, Any], cancel: threading.Event) -> None:
+        fates: dict[str, dict[str, Any]] = {}
+
+        def sync_files() -> None:
+            st["files"] = [fates[p] for p in sorted(fates)]
+
         try:
             st["state"] = "fetching"
             transport = app.state.github_transport
             branch, blobs, truncated = list_repo_files(t, transport)
             st.update(branch=branch, files_listed=len(blobs), truncated=truncated)
-            chosen = select_files(blobs, st["skipped"])
+            chosen = select_files(blobs, st["skipped"], fates)
+            sync_files()
             if not chosen:
                 raise GhError("no_text_files", "no text or code files found under that folder")
             st["truncated"] = truncated or any(k in st["skipped"] for k in ("over_file_cap", "over_total_cap"))
-            texts = fetch_texts(t, branch, chosen, transport, st["skipped"], st)
+            texts = fetch_texts(t, branch, chosen, transport, st["skipped"], st, fates)
 
             def alive() -> bool:
                 st["state"] = "indexing" if st["files_ingested"] else "fetching"
+                sync_files()
                 return not cancel.is_set()
 
             out = hooks.load_files(case, t.slug, texts, repo=t.slug, branch=branch, on_file=alive)
             if out["rejected"]:
                 st["skipped"]["rejected"] = out["rejected"]
                 st["files_ingested"] -= out["rejected"]
+                for p in out.get("rejected_paths", []):
+                    fates[p] = {"path": p, "fate": "skipped", "reason": "rejected"}
+            for p, n in out.get("per_file", {}).items():
+                if p in fates and fates[p]["fate"] == "read":
+                    fates[p]["passages"] = n
+            sync_files()
             st["passages"] = out["passages"]
             if cancel.is_set():
                 raise InterruptedError("detached")
@@ -357,7 +391,7 @@ def add_github_routes(app: FastAPI, hooks: Any, dep: list[Any]) -> None:
             hooks.drop(case)  # one repo per session: replace the previous one
             st = {"state": "queued", "repo": t.slug, "branch": t.branch, "folder": t.folder, "commit": None,
                   "files_listed": 0, "files_ingested": 0, "files_skipped": 0, "skipped": {}, "bytes_ingested": 0,
-                  "passages": 0, "truncated": False, "error": None, "caps": dict(CAPS),
+                  "passages": 0, "truncated": False, "error": None, "caps": dict(CAPS), "files": [],
                   "started_ms": int(time.time() * 1000), "finished_ms": 0}
             jobs[case], cancels[case] = st, threading.Event()
         threading.Thread(target=run, args=(case, t, st, cancels[case]), daemon=True).start()
@@ -367,6 +401,7 @@ def add_github_routes(app: FastAPI, hooks: Any, dep: list[Any]) -> None:
         out = dict(st)
         out["files_skipped"] = sum(st["skipped"].values())
         out["skipped"] = dict(st["skipped"])
+        out["files"] = [dict(f) for f in st.get("files", [])]
         return out
 
     @app.get(f"{base}/status", dependencies=dep)

@@ -67,6 +67,9 @@ shortly; header `Retry-After: 15`).
      "skipped": {"binary": 60, "too_large": 3, "ignored_dir": 10, "over_file_cap": 7},  // also: empty, over_total_cap, fetch_failed, rejected
      "bytes_ingested": 123456,
      "passages": 310,              // KID range 1..passages
+     "files": [                    // every listed file, named with its fate, sorted by path
+       {"path": "README.md", "fate": "read", "reason": null, "passages": 4},
+       {"path": "logo.png", "fate": "skipped", "reason": "binary"}],
      "truncated": false,           // true when a cap or a truncated GitHub tree cut the list
      "error": null,                // or {"code": "...", "message": "...", "reset_at": 1790000000?}
      "caps": {"max_file_bytes": 200000, "max_files": 300, "max_total_bytes": 3000000},
